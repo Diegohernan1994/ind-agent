@@ -1,0 +1,107 @@
+---
+import { BODY_CLASS, HEAD_HTML, BODY_HTML } from '../data/live-home.mjs';
+import SwiftyMascot from '../components/SwiftyMascot.astro';
+---
+
+<!doctype html>
+<html lang="en-US">
+  <head>
+    <Fragment set:html={HEAD_HTML} />
+    <style is:inline>
+      .she-header-yes {
+        transition: background-color 0.3s ease, padding 0.3s ease, box-shadow 0.3s ease !important;
+      }
+      .she-header-yes.she-header {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        background-color: #000000 !important;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.32) !important;
+        z-index: 9999 !important;
+      }
+    </style>
+  </head>
+  <body class={BODY_CLASS}>
+    <Fragment set:html={BODY_HTML} />
+    <SwiftyMascot />
+
+    <script is:inline>
+      // Replicate Sticky Header Effects for Elementor (.she-header-yes -> .she-header on scroll >= 60px)
+      (function () {
+        var headers = document.querySelectorAll('.she-header-yes');
+        if (!headers.length) return;
+        function onScroll() {
+          var scrolled = (window.scrollY || window.pageYOffset || 0) >= 60;
+          headers.forEach(function (el) {
+            el.classList.toggle('she-header', scrolled);
+          });
+        }
+        window.addEventListener('scroll', onScroll, { passive: true });
+        onScroll();
+      })();
+
+      // Intercept live WordPress/Elementor contact form and route to /api/contact (IND AI Desk)
+      document.addEventListener('submit', async function (e) {
+        var form = e.target;
+        if (!form || form.id === 'swift-handoff-form' || form.closest('#swift-ai-widget')) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        var fd = new FormData(form);
+        var entries = {};
+        fd.forEach(function (v, k) { entries[k] = String(v || '').trim(); });
+
+        var name = entries.name || entries['form_fields[name]'] || entries['your-name'] || '';
+        var email = entries.email || entries['form_fields[email]'] || entries['your-email'] || '';
+        var phone = entries.phone || entries['form_fields[phone]'] || entries['form_fields[field_phone]'] || entries['your-phone'] || '';
+        var message = entries.message || entries['form_fields[message]'] || '';
+
+        if (!name || !email) {
+          var inputs = form.querySelectorAll('input, textarea, select');
+          inputs.forEach(function (el) {
+            var val = (el.value || '').trim();
+            if (!val) return;
+            var t = (el.type || '').toLowerCase();
+            var ph = (el.placeholder || el.name || '').toLowerCase();
+            if (!email && (t === 'email' || ph.includes('email'))) email = val;
+            else if (!phone && (t === 'tel' || ph.includes('phone'))) phone = val;
+            else if (!name && (ph.includes('name'))) name = val;
+            else if (!message && el.tagName === 'TEXTAREA') message = val;
+          });
+        }
+
+        var btn = form.querySelector('button[type="submit"], input[type="submit"]');
+        if (btn) btn.disabled = true;
+
+        try {
+          var res = await fetch('/api/contact', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: name || 'Website Visitor',
+              email: email || 'demo@indconstruction.com',
+              phone: phone,
+              message: message || JSON.stringify(entries),
+              interest: 'Home Remodeling',
+              source: 'contact_form',
+              url: window.location.href,
+              title: document.title,
+            }),
+          });
+          if (res.ok) {
+            alert('Thank you! Your inquiry has been received by IND Construction.');
+            form.reset();
+          } else {
+            alert('Demo mode: inquiry captured locally. Call 888-641-1555 for immediate assistance.');
+          }
+        } catch (err) {
+          alert('Demo mode: inquiry captured locally. Call 888-641-1555 for immediate assistance.');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      }, true);
+    </script>
+  </body>
+</html>

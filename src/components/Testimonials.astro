@@ -1,0 +1,320 @@
+---
+const reviews = [
+  {
+    platform: 'Houzz',
+    name: 'Alex M.',
+    city: 'Los Angeles, CA',
+    quote:
+      'We recently completed a full kitchen remodel with IND Construction, and we couldn’t be happier with the results. After 25 years in our home with the same dated kitchen, we knew it was time for a major upgrade and IND delivered in every way.',
+  },
+  {
+    platform: 'Yelp',
+    name: 'Shannon K.',
+    city: 'Alhambra, CA',
+    quote:
+      'IND was extremely helpful in walking us through the remodeling process from start to finish as we previously had very limited knowledge and didn’t exactly know where to start. Out of all proposals/quotes we received, IND provided us with the most detailed proposal and fairest quote which ultimately ensured that we went with the best choice.',
+  },
+  {
+    platform: 'Google',
+    name: 'Justyna W.',
+    city: 'Redondo Beach, CA',
+    quote:
+      'We hired IND Construction for several projects in our house including major bathroom remodel, replacing entry doors, replacing patio doors and windows, exterior paint and siding. We had worked with many contractors before and IND is definitely the one we would use for any future projects.',
+  },
+  {
+    platform: 'Facebook',
+    name: 'Kacey R.',
+    city: 'Los Angeles, CA',
+    quote:
+      'From start to finish, they handled everything, permits submitted and approved, a clear timeline, and work that started on time and wrapped up ahead of schedule. There was never any pressure around change orders, every adjustment was talked through with full transparency on pros and cons.',
+  },
+];
+
+const awards = [
+  { src: '/media/live/houzz-2025.png', alt: 'Best of Houzz 2025' },
+  { src: '/media/live/houzz-2024.png', alt: 'Best of Houzz 2024' },
+  { src: '/media/live/houzz-2023.png', alt: 'Best of Houzz 2023' },
+  { src: '/media/live/houzz-2022.png', alt: 'Best of Houzz 2022' },
+  { src: '/media/live/angi-2024.png', alt: 'Angi Super Service Award 2024' },
+  { src: '/media/live/angi-2023.png', alt: 'Angi Super Service Award 2023' },
+  { src: '/media/live/angi-2022.png', alt: 'Angi Super Service Award 2022' },
+  { src: '/media/live/nextdoor-2022.png', alt: 'Nextdoor Neighborhood Favorite 2022' },
+  { src: '/media/live/nextdoor-2021.png', alt: 'Nextdoor Neighborhood Favorite 2021' },
+  { src: '/media/live/bbb.svg', alt: 'BBB Accredited Business' },
+  { src: '/media/live/nkba.png', alt: 'NKBA Member' },
+  { src: '/media/live/nari.png', alt: 'NARI Member' },
+];
+---
+
+<section class="testimonials-section" id="testimonials">
+  <div class="container">
+    <div class="section-head">
+      <span class="eyebrow">testimonials</span>
+      <h2 class="section-title">What Los Angeles homeowners say</h2>
+      <p class="section-subtitle">
+        Verified reviews across Houzz, Yelp, Google, and Facebook.
+      </p>
+    </div>
+
+    <div class="reviews-grid">
+      {reviews.map((r) => (
+        <article class="review-card">
+          <div class="review-top">
+            <span class="review-platform">Posted on <strong>{r.platform}</strong></span>
+            <span class="review-stars" aria-label="5 out of 5 stars">★★★★★</span>
+          </div>
+          <p class="review-quote">“{r.quote}”</p>
+          <div class="review-author">
+            <strong>{r.name}</strong>
+            <span>{r.city}</span>
+          </div>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<section class="awards-section" id="awards">
+  <div class="container">
+    <div class="awards-head">
+      <span class="eyebrow">AWARDS &amp; RECOGNITIONS</span>
+      <h2 class="section-title">Recognized craftsmanship year after year</h2>
+      <p class="section-subtitle">
+        At IND Construction, we take pride in our work and the recognition we have received from
+        both industry peers and satisfied clients. Our commitment to quality craftsmanship,
+        outstanding customer service, and innovative solutions has earned us several prestigious
+        awards and recognitions.
+      </p>
+    </div>
+
+    <div class="awards-grid">
+      {awards.map((a) => (
+        <div class="award-tile">
+          <img src={a.src} alt={a.alt} loading="lazy" width="120" height="80" />
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<section class="financing-section" id="financing">
+  <div class="financing-bg" aria-hidden="true">
+    <img src="/media/live/financing-bg.jpg" alt="" loading="lazy" />
+    <div class="financing-scrim"></div>
+  </div>
+  <div class="container financing-grid">
+    <div class="financing-copy">
+      <span class="eyebrow">FINANCING</span>
+      <h2 class="section-title">Flexible financing for your remodel</h2>
+      <p>
+        Whether you’re remodeling your kitchen, adding a new wing to your home, or embarking on any
+        other renovation project, our commitment is to make the process as seamless as possible. By
+        working with HFS, we ensure you have access to a range of financing solutions that make it
+        easier to achieve your vision.
+      </p>
+      <p>
+        Let us handle the details of your project while you focus on enjoying the transformation.
+        With IND Construction and HFS, your dream home is within reach.
+      </p>
+      <a href="#contact" class="btn btn-primary">Ask About Financing</a>
+    </div>
+    <div class="financing-card">
+      <img src="/media/live/hfs-financing.jpg" alt="HFS Financial — Home Improvement Loans" loading="lazy" width="420" height="220" />
+      <p>Financing partner for kitchens, bathrooms, ADUs, additions, and full home renovations.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .testimonials-section {
+    padding: clamp(4rem, 7vw, 6.25rem) 0;
+    background: var(--white);
+  }
+
+  .section-head,
+  .awards-head {
+    max-width: 720px;
+    margin-bottom: 3rem;
+  }
+
+  .reviews-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+
+  .review-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .review-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: 0.88rem;
+    color: var(--muted);
+  }
+
+  .review-platform strong {
+    color: var(--ink);
+  }
+
+  .review-stars {
+    color: #f59e0b;
+    letter-spacing: 0.08em;
+    font-size: 0.98rem;
+  }
+
+  .review-quote {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 1rem;
+    line-height: 1.6;
+    flex: 1;
+  }
+
+  .review-author strong {
+    display: block;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .review-author span {
+    font-size: 0.88rem;
+    color: var(--muted);
+  }
+
+  .awards-section {
+    padding: clamp(4rem, 7vw, 5.75rem) 0;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .awards-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .award-tile {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 1rem;
+    height: 108px;
+    display: grid;
+    place-items: center;
+  }
+
+  .award-tile img {
+    max-height: 76px;
+    max-width: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+  }
+
+  .financing-section {
+    position: relative;
+    padding: clamp(4.25rem, 7vw, 6.25rem) 0;
+    background: var(--ink);
+    color: var(--white);
+    overflow: hidden;
+  }
+
+  .financing-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  .financing-bg img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .financing-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(95deg, rgba(26, 29, 32, 0.94) 0%, rgba(26, 29, 32, 0.82) 100%);
+  }
+
+  .financing-grid {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 1.25fr 0.75fr;
+    gap: clamp(2rem, 4vw, 4rem);
+    align-items: center;
+  }
+
+  .financing-copy .section-title {
+    color: var(--white);
+  }
+
+  .financing-copy p {
+    margin: 0 0 1.2rem;
+    font-size: 1.04rem;
+    line-height: 1.6;
+    color: rgba(255, 255, 255, 0.86);
+    max-width: 620px;
+  }
+
+  .financing-copy .btn {
+    margin-top: 0.65rem;
+  }
+
+  .financing-card {
+    background: var(--white);
+    color: var(--ink);
+    border-radius: var(--radius);
+    padding: 1.6rem;
+    text-align: center;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .financing-card img {
+    margin: 0 auto 1rem;
+    max-height: 110px;
+    width: auto;
+    object-fit: contain;
+  }
+
+  .financing-card p {
+    margin: 0;
+    font-size: 0.94rem;
+    color: var(--muted);
+  }
+
+  @media (max-width: 1020px) {
+    .awards-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 820px) {
+    .reviews-grid,
+    .financing-grid {
+      grid-template-columns: 1fr;
+    }
+    .awards-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 520px) {
+    .awards-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

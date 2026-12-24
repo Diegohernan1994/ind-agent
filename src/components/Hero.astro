@@ -1,0 +1,206 @@
+<section class="hero" id="top">
+  <div class="hero-bg" aria-hidden="true">
+    <picture>
+      <source media="(max-width: 720px)" srcset="/media/live/hero-mobile.jpg" />
+      <img src="/media/live/hero-desktop.jpg" alt="" class="hero-img" loading="eager" fetchpriority="high" />
+    </picture>
+    <div class="hero-scrim"></div>
+  </div>
+
+  <div class="container hero-content">
+    <div class="hero-copy">
+      <div class="hero-badge">
+        <span class="badge-dot" aria-hidden="true"></span>
+        CSLB Lic# 937833 · Insured &amp; Bonded
+      </div>
+      <h1>Los Angeles’ Award-Winning Boutique Construction Company</h1>
+      <p class="hero-lead">
+        Full-service residential remodeling, kitchen &amp; bathroom renovations, ADUs, home
+        additions, exteriors, and architectural design-build across Los Angeles.
+      </p>
+
+      <div class="hero-ctas">
+        <a href="#contact" class="btn btn-primary">Schedule A Consultation!</a>
+        <button type="button" class="btn btn-outline-light" id="hero-ask-ai">
+          Ask Indie · AI Advisor
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="trust-strip">
+    <div class="container trust-inner">
+      <span class="trust-label">Top-Rated Builders</span>
+      <div class="trust-ratings">
+        <div class="rating-pill">
+          <img src="/media/badge-google.png" alt="Google" width="90" height="28" loading="eager" />
+          <strong>4.9</strong>
+        </div>
+        <div class="rating-pill">
+          <img src="/media/badge-yelp.png" alt="Yelp" width="76" height="28" loading="eager" />
+          <strong>5.0</strong>
+        </div>
+        <div class="rating-pill">
+          <img src="/media/badge-houzz.png" alt="Houzz" width="82" height="28" loading="eager" />
+          <strong>5.0</strong>
+        </div>
+        <div class="rating-pill">
+          <img src="/media/badge-facebook.png" alt="Facebook" width="90" height="28" loading="eager" />
+          <strong>4.9</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .hero {
+    position: relative;
+    background: var(--ink);
+    color: var(--white);
+    overflow: hidden;
+  }
+
+  .hero-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  .hero-bg picture,
+  .hero-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+  }
+
+  .hero-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      95deg,
+      rgba(26, 29, 32, 0.88) 0%,
+      rgba(26, 29, 32, 0.68) 54%,
+      rgba(26, 29, 32, 0.34) 100%
+    );
+  }
+
+  .hero-content {
+    position: relative;
+    z-index: 1;
+    padding: clamp(5.5rem, 11vw, 9rem) 0 clamp(4.5rem, 8vw, 7rem);
+  }
+
+  .hero-copy {
+    max-width: 720px;
+  }
+
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.45rem 0.95rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    font-size: 0.86rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    margin-bottom: 1.4rem;
+  }
+
+  .badge-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--gold);
+  }
+
+  h1 {
+    margin: 0 0 1.25rem;
+    font-size: clamp(2.4rem, 5vw, 4.1rem);
+    font-weight: 800;
+    line-height: 1.04;
+    letter-spacing: -0.025em;
+  }
+
+  .hero-lead {
+    margin: 0 0 2.1rem;
+    font-size: clamp(1.06rem, 1.5vw, 1.24rem);
+    line-height: 1.55;
+    color: rgba(255, 255, 255, 0.9);
+    max-width: 600px;
+  }
+
+  .hero-ctas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.95rem;
+  }
+
+  .trust-strip {
+    position: relative;
+    z-index: 1;
+    background: rgba(255, 255, 255, 0.98);
+    border-bottom: 1px solid var(--border);
+    padding: 1.15rem 0;
+  }
+
+  .trust-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+  }
+
+  .trust-label {
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+
+  .trust-ratings {
+    display: flex;
+    align-items: center;
+    gap: 1.75rem;
+    flex-wrap: wrap;
+  }
+
+  .rating-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .rating-pill img {
+    height: 26px;
+    width: auto;
+    object-fit: contain;
+  }
+
+  .rating-pill strong {
+    font-size: 1.1rem;
+    font-weight: 800;
+    color: var(--orange);
+  }
+
+  @media (max-width: 720px) {
+    .trust-ratings {
+      gap: 1rem;
+    }
+    .rating-pill img {
+      height: 22px;
+    }
+  }
+</style>
+
+<script>
+  document.getElementById('hero-ask-ai')?.addEventListener('click', () => {
+    document.getElementById('swift-ai-toggle')?.click();
+  });
+</script>

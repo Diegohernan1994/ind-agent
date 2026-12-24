@@ -1,0 +1,338 @@
+<section class="contact-section" id="contact">
+  <div class="container contact-grid">
+    <div class="contact-info">
+      <span class="eyebrow">CONTACT US</span>
+      <h2 class="section-title">Get in touch with our expert agents</h2>
+      <p class="section-subtitle">
+        Book your estimate today! Share your project goals and our Encino team will follow up
+        directly.
+      </p>
+
+      <div class="contact-cards">
+        <a href="tel:8886411555" class="info-card">
+          <span class="info-label">Have any question?</span>
+          <strong>888-641-1555</strong>
+        </a>
+        <a href="mailto:info@indconstruction.com" class="info-card">
+          <span class="info-label">Write email</span>
+          <strong>info@indconstruction.com</strong>
+        </a>
+        <div class="info-card">
+          <span class="info-label">Office Address</span>
+          <strong>16430 Ventura Blvd #208, Encino, CA 91436</strong>
+        </div>
+      </div>
+
+      <p class="ai-hint">
+        Prefer a quick Q&amp;A first?
+        <button type="button" class="text-btn" id="contact-open-ai">Chat with Indie · AI Advisor</button>
+      </p>
+    </div>
+
+    <form class="contact-form" id="ind-contact-form" novalidate>
+      <div class="form-row">
+        <label>
+          Name *
+          <input type="text" name="name" required placeholder="Your full name" autocomplete="name" />
+        </label>
+        <label>
+          Phone Number *
+          <input type="tel" name="phone" required placeholder="(888) 641-1555" autocomplete="tel" />
+        </label>
+      </div>
+
+      <label>
+        Email Address *
+        <input type="email" name="email" required placeholder="you@example.com" autocomplete="email" />
+      </label>
+
+      <div class="form-row">
+        <label>
+          Please select a service
+          <select name="interest">
+            <option value="Home Remodeling">Home Remodeling</option>
+            <option value="Kitchen Remodeling">Kitchen Remodeling</option>
+            <option value="Bathroom Remodeling">Bathroom Remodeling</option>
+            <option value="Additions">Additions</option>
+            <option value="ADU">ADU</option>
+            <option value="Millwork">Millwork</option>
+            <option value="Landscape & Hardscape">Landscape &amp; Hardscape</option>
+            <option value="Driveways">Driveways</option>
+            <option value="Decks">Decks</option>
+            <option value="Roofing">Roofing</option>
+            <option value="Stucco">Stucco</option>
+            <option value="Architectural Design">Architectural Design</option>
+            <option value="Structural Engineering">Structural Engineering</option>
+            <option value="Interior Design">Interior Design</option>
+            <option value="3D Models">3D Models</option>
+            <option value="Others">Others (if any)</option>
+          </select>
+        </label>
+
+        <label>
+          How did you hear about us?
+          <select name="referral">
+            <option value="Google">Google</option>
+            <option value="Social Media">Social Media (Facebook, LinkedIn, etc.)</option>
+            <option value="Email">Email</option>
+            <option value="Blog">Blog</option>
+            <option value="Friend or Co-worker">Friend or Co-worker</option>
+            <option value="Yelp">Yelp</option>
+            <option value="Houzz">Houzz</option>
+            <option value="Nextdoor">Nextdoor</option>
+          </select>
+        </label>
+      </div>
+
+      <label>
+        Special Note (if any)
+        <textarea name="message" rows="3" placeholder="Tell us about your project, city, or timeline..."></textarea>
+      </label>
+
+      <label class="consent-row">
+        <input type="checkbox" name="sms_consent" />
+        <span>
+          I consent to receive text messages about info about our products, answer to your inquiry,
+          and appointment schedule from IND CONSTRUCTION LLC at the phone number I provided. I
+          acknowledge that my consent is not a condition of purchase. Msg &amp; data rates may apply.
+          Reply HELP for assistance or STOP to opt out.
+        </span>
+      </label>
+
+      <button type="submit" class="btn btn-primary submit-btn" id="contact-submit-btn">
+        Schedule A Consultation!
+      </button>
+      <p class="form-status" id="contact-form-status" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</section>
+
+<style>
+  .contact-section {
+    padding: clamp(4.25rem, 7vw, 6.5rem) 0;
+    background: var(--white);
+  }
+
+  .contact-grid {
+    display: grid;
+    grid-template-columns: 0.9fr 1.1fr;
+    gap: clamp(2.5rem, 5vw, 4.5rem);
+    align-items: start;
+  }
+
+  .contact-cards {
+    display: grid;
+    gap: 0.85rem;
+    margin: 2rem 0 1.5rem;
+  }
+
+  .info-card {
+    display: block;
+    padding: 1rem 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    transition: border-color 0.16s ease;
+  }
+
+  a.info-card:hover {
+    border-color: var(--orange);
+  }
+
+  .info-label {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 0.2rem;
+  }
+
+  .info-card strong {
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--ink);
+  }
+
+  .ai-hint {
+    margin: 0;
+    font-size: 0.96rem;
+    color: var(--muted);
+  }
+
+  .text-btn {
+    border: none;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-weight: 800;
+    color: var(--orange);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .contact-form {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: clamp(1.5rem, 3vw, 2.25rem);
+    display: grid;
+    gap: 1.05rem;
+  }
+
+  .form-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  label {
+    display: grid;
+    gap: 0.38rem;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .consent-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    font-size: 0.76rem;
+    font-weight: 500;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+
+  .consent-row input[type='checkbox'] {
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    flex-shrink: 0;
+  }
+
+  input,
+  select,
+  textarea {
+    width: 100%;
+    padding: 0.74rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid #d1d1ca;
+    background: var(--white);
+    font-family: inherit;
+    font-size: 0.96rem;
+    color: var(--ink);
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  input:focus,
+  select:focus,
+  textarea:focus {
+    border-color: var(--orange);
+    box-shadow: 0 0 0 3px rgba(240, 74, 35, 0.14);
+  }
+
+  .submit-btn {
+    width: 100%;
+    margin-top: 0.2rem;
+  }
+
+  .form-status {
+    margin: 0;
+    min-height: 1.3em;
+    font-size: 0.94rem;
+    font-weight: 600;
+  }
+
+  .form-status.is-ok {
+    color: #0e7a48;
+  }
+
+  .form-status.is-err {
+    color: #c62828;
+  }
+
+  @media (max-width: 900px) {
+    .contact-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .form-row {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  document.getElementById('contact-open-ai')?.addEventListener('click', () => {
+    document.getElementById('swift-ai-toggle')?.click();
+  });
+
+  const form = document.getElementById('ind-contact-form') as HTMLFormElement | null;
+  const statusEl = document.getElementById('contact-form-status');
+  const submitBtn = document.getElementById('contact-submit-btn') as HTMLButtonElement | null;
+
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!statusEl || !submitBtn) return;
+
+    const data = new FormData(form);
+    const name = String(data.get('name') || '').trim();
+    const email = String(data.get('email') || '').trim();
+    const phone = String(data.get('phone') || '').trim();
+
+    if (!name || !email || !phone) {
+      statusEl.textContent = 'Please complete your name, phone number, and email address.';
+      statusEl.className = 'form-status is-err';
+      return;
+    }
+
+    submitBtn.disabled = true;
+    statusEl.textContent = 'Sending request...';
+    statusEl.className = 'form-status';
+
+    const params = new URLSearchParams(window.location.search);
+    const payload = {
+      name,
+      email,
+      phone,
+      interest: String(data.get('interest') || 'Home Remodeling'),
+      message: `${String(data.get('message') || '').trim()}\nReferral: ${String(data.get('referral') || '')}`.trim(),
+      source: 'contact_form',
+      url: window.location.href,
+      title: document.title,
+      utm_source: params.get('utm_source') || '',
+      utm_medium: params.get('utm_medium') || '',
+      utm_campaign: params.get('utm_campaign') || '',
+      utm_content: params.get('utm_content') || '',
+      utm_term: params.get('utm_term') || '',
+    };
+
+    try {
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ok !== false) {
+        statusEl.textContent = 'Thank you! We received your consultation request.';
+        statusEl.className = 'form-status is-ok';
+        form.reset();
+      } else {
+        statusEl.textContent = 'Demo mode: form backend is not active locally. Call 888-641-1555.';
+        statusEl.className = 'form-status is-ok';
+      }
+    } catch {
+      statusEl.textContent = 'Demo mode: form backend is not active locally. Call 888-641-1555.';
+      statusEl.className = 'form-status is-ok';
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+</script>

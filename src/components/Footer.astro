@@ -1,0 +1,159 @@
+---
+const areas = [
+  'Bel Air', 'Beverly Crest', 'Beverly Hills', 'Beverlywood', 'Brentwood',
+  'Burbank', 'Calabasas', 'Calabasas Hills', 'Carthay Square', 'Century City',
+  'Cheviot Hills', 'Crestview', 'Crestwood Hills', 'Culver City', 'Del Rey',
+  'Encino', 'Faircrest Heights', 'Hollywood Hills West', 'Mar Vista', 'Marina Del Rey',
+  'North Hollywood', 'Ocean Park', 'Pacific Palisades', 'Palms', 'Pasadena',
+  'Rancho Park', 'Reseda', 'Reynier Village', 'Santa Monica', 'Sawtelle',
+  'Sherman Oaks', 'The Summit', 'University of California', 'Valley Glen', 'Valley Village',
+  'Venice', 'West Hollywood', 'West Los Angeles', 'Westwood', 'Woodland Hills',
+];
+---
+
+<section class="areas-section">
+  <div class="container">
+    <span class="eyebrow">We serve in these areas:</span>
+    <p class="areas-list">{areas.join(' · ')}</p>
+  </div>
+</section>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <img src="/media/ind-logo.svg" alt="IND Construction" width="190" height="43" loading="lazy" />
+      <p class="footer-lic-strong">CSLB Lic# 937833 · Insured &amp; Bonded</p>
+      <p>
+        As a full-service professional company, we specialize in new home construction, remodeling
+        work, and everything in between.
+      </p>
+    </div>
+
+    <div class="footer-col">
+      <h3>Quick Links</h3>
+      <a href="#top">Home</a>
+      <a href="#services">Services</a>
+      <a href="#projects">Projects</a>
+      <a href="#testimonials">Testimonials</a>
+      <a href="#awards">Recognitions</a>
+      <a href="#financing">Financing</a>
+      <a href="#contact">Contact</a>
+    </div>
+
+    <div class="footer-col">
+      <h3>Contact</h3>
+      <span class="footer-addr">16430 Ventura Blvd #208,<br />Encino, CA 91436</span>
+      <a href="mailto:info@indconstruction.com">info@indconstruction.com</a>
+      <a href="tel:8886411555">888-641-1555</a>
+    </div>
+  </div>
+
+  <div class="footer-bottom">
+    <div class="container bottom-inner">
+      <span>Copyright {new Date().getFullYear()} IND Construction | All Rights Reserved</span>
+      <span>Home-only AI Demo · Zero internal page links</span>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .areas-section {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 2.75rem 0;
+  }
+
+  .areas-list {
+    margin: 0;
+    font-size: 0.94rem;
+    line-height: 1.85;
+    color: var(--ink-soft);
+  }
+
+  .site-footer {
+    background: var(--ink);
+    color: rgba(255, 255, 255, 0.82);
+    padding-top: 3.75rem;
+  }
+
+  .footer-inner {
+    display: grid;
+    grid-template-columns: 1.4fr 0.75fr 0.95fr;
+    gap: 2.5rem;
+    padding-bottom: 3rem;
+  }
+
+  .footer-brand img {
+    height: 38px;
+    width: auto;
+    margin-bottom: 0.9rem;
+  }
+
+  .footer-lic-strong {
+    margin: 0 0 0.65rem;
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: var(--gold);
+  }
+
+  .footer-brand p:last-child {
+    margin: 0;
+    max-width: 390px;
+    font-size: 0.95rem;
+    line-height: 1.6;
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  .footer-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .footer-col h3 {
+    margin: 0 0 0.45rem;
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+
+  .footer-col a {
+    font-size: 0.96rem;
+    color: rgba(255, 255, 255, 0.82);
+  }
+
+  .footer-col a:hover {
+    color: var(--white);
+  }
+
+  .footer-addr {
+    font-size: 0.95rem;
+    line-height: 1.5;
+    color: rgba(255, 255, 255, 0.78);
+    margin-bottom: 0.25rem;
+  }
+
+  .footer-bottom {
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 1.25rem 0;
+  }
+
+  .bottom-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.58);
+  }
+
+  @media (max-width: 780px) {
+    .footer-inner {
+      grid-template-columns: 1fr;
+      gap: 2rem;
+    }
+  }
+</style>

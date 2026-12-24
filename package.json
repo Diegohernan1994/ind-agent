@@ -1,0 +1,26 @@
+{
+  "name": "ind-astro",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "scripts": {
+    "predev": "node scripts/sync-knowledge.mjs",
+    "dev": "astro dev",
+    "prebuild": "node scripts/sync-knowledge.mjs",
+    "build": "astro build",
+    "preview": "astro preview",
+    "preview:crm": "npm run build && node scripts/preview-crm.mjs",
+    "check": "astro check",
+    "test": "npm run build && node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "astro": "7.5.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@types/node": "^24.19.5",
+    "miniflare": "5.20261217.0",
+    "playwright-core": "^1.55.0",
+    "typescript": "^6.0.3"
+  }
+}

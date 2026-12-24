@@ -1,0 +1,194 @@
+---
+const divisions = [
+  {
+    number: '01',
+    title: 'Remodeling & Interiors',
+    image: '/media/live/about-1.jpg',
+    alt: 'IND Construction Remodeling and Interiors',
+    items: [
+      'Home Remodeling',
+      'Kitchen Remodeling',
+      'Bathroom Remodeling',
+      'Additions',
+      'ADU',
+      'Garage Conversions',
+    ],
+  },
+  {
+    number: '02',
+    title: 'Exteriors',
+    image: '/media/live/about-2.jpg',
+    alt: 'IND Construction Exteriors and Hardscape',
+    items: [
+      'Landscape & Hardscape',
+      'Driveways',
+      'Decks',
+      'Roofing',
+      'Stucco',
+      'Pools and Decks',
+    ],
+  },
+  {
+    number: '03',
+    title: 'Design & Planning',
+    image: '/media/live/about-3.jpg',
+    alt: 'IND Construction Architectural Design and Planning',
+    items: [
+      'Architectural Design',
+      'Structural Engineering',
+      'Interior Design',
+      '3D Models',
+    ],
+  },
+];
+---
+
+<section class="services-section" id="services">
+  <div class="container">
+    <div class="section-head">
+      <span class="eyebrow">TOP-RATED BUILDERS</span>
+      <h2 class="section-title">Full-service remodeling, exteriors &amp; design</h2>
+      <p class="section-subtitle">
+        As a full-service professional company, we specialize in new home construction, remodeling
+        work, and everything in between.
+      </p>
+    </div>
+
+    <div class="divisions-grid">
+      {divisions.map((div) => (
+        <article class="division-card">
+          <div class="division-media">
+            <img src={div.image} alt={div.alt} loading="lazy" width="600" height="380" />
+            <span class="division-num">{div.number}</span>
+          </div>
+          <div class="division-body">
+            <h3>{div.title}</h3>
+            <ul>
+              {div.items.map((item) => (
+                <li>{item}</li>
+              ))}
+            </ul>
+            <a href="#contact" class="division-link">Book your estimate today! →</a>
+          </div>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .services-section {
+    padding: clamp(4rem, 7vw, 6.25rem) 0;
+    background: var(--white);
+  }
+
+  .section-head {
+    max-width: 700px;
+    margin-bottom: 3rem;
+  }
+
+  .divisions-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.75rem;
+  }
+
+  .division-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .division-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow);
+  }
+
+  .division-media {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    background: var(--ink);
+  }
+
+  .division-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .division-num {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    background: var(--ink);
+    color: var(--gold);
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 0.3rem 0.65rem;
+    border-radius: 6px;
+  }
+
+  .division-body {
+    padding: 1.65rem 1.6rem 1.75rem;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+
+  .division-body h3 {
+    margin: 0 0 1rem;
+    font-size: 1.45rem;
+    font-weight: 800;
+  }
+
+  .division-body ul {
+    list-style: none;
+    margin: 0 0 1.4rem;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+    flex: 1;
+  }
+
+  .division-body li {
+    font-size: 0.98rem;
+    color: var(--ink-soft);
+    padding-left: 1.15rem;
+    position: relative;
+  }
+
+  .division-body li::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--orange);
+    position: absolute;
+    left: 0;
+    top: 0.48rem;
+  }
+
+  .division-link {
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: var(--orange);
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .division-link:hover {
+    color: var(--orange-dark);
+  }
+
+  @media (max-width: 960px) {
+    .divisions-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

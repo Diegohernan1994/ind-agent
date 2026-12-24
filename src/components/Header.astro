@@ -1,0 +1,186 @@
+<header class="site-header" id="site-header">
+  <div class="container header-inner">
+    <a href="#top" class="brand-link" aria-label="IND Construction home">
+      <img src="/media/ind-logo-dark.svg" alt="IND Construction" width="180" height="41" class="brand-logo" />
+    </a>
+
+    <nav class="main-nav" aria-label="Primary navigation">
+      <a href="#top">Home</a>
+      <a href="#services">Services</a>
+      <a href="#projects">Projects</a>
+      <a href="#testimonials">Testimonials</a>
+      <a href="#awards">Recognitions</a>
+      <a href="#financing">Financing</a>
+      <a href="#contact">Contact Us</a>
+    </nav>
+
+    <div class="header-actions">
+      <a href="tel:8886411555" class="header-phone">888-641-1555</a>
+      <a href="#contact" class="btn btn-primary header-cta">BOOK US NOW!</a>
+    </div>
+
+    <button
+      type="button"
+      class="menu-toggle"
+      id="mobile-menu-btn"
+      aria-label="Toggle navigation menu"
+      aria-expanded="false"
+      aria-controls="mobile-nav"
+    >
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
+  </div>
+
+  <div class="mobile-nav" id="mobile-nav" hidden>
+    <a href="#top">Home</a>
+    <a href="#services">Services</a>
+    <a href="#projects">Projects</a>
+    <a href="#testimonials">Testimonials</a>
+    <a href="#awards">Recognitions</a>
+    <a href="#financing">Financing</a>
+    <a href="#contact">Contact Us</a>
+    <a href="tel:8886411555" class="mobile-phone">Call 888-641-1555</a>
+    <a href="#contact" class="btn btn-primary">BOOK US NOW!</a>
+  </div>
+</header>
+
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 90;
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .header-inner {
+    height: var(--header-h);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+  }
+
+  .brand-logo {
+    height: 36px;
+    width: auto;
+  }
+
+  .main-nav {
+    display: flex;
+    align-items: center;
+    gap: 1.35rem;
+  }
+
+  .main-nav a {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--ink-soft);
+    transition: color 0.16s ease;
+    white-space: nowrap;
+  }
+
+  .main-nav a:hover {
+    color: var(--orange);
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .header-phone {
+    font-weight: 800;
+    font-size: 0.94rem;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .header-phone:hover {
+    color: var(--orange);
+  }
+
+  .header-cta {
+    min-height: 40px;
+    padding: 0 1.2rem;
+    font-size: 0.84rem;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .menu-toggle {
+    display: none;
+    width: 42px;
+    height: 42px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--white);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+  }
+
+  .menu-toggle span {
+    width: 20px;
+    height: 2px;
+    background: var(--ink);
+    border-radius: 2px;
+  }
+
+  .mobile-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1.25rem 1.5rem 1.5rem;
+    background: var(--white);
+    border-top: 1px solid var(--border);
+  }
+
+  .mobile-nav[hidden] {
+    display: none;
+  }
+
+  .mobile-nav a {
+    font-size: 1.02rem;
+    font-weight: 700;
+    padding: 0.3rem 0;
+  }
+
+  .mobile-phone {
+    color: var(--orange);
+  }
+
+  @media (max-width: 1080px) {
+    .main-nav,
+    .header-actions {
+      display: none;
+    }
+    .menu-toggle {
+      display: flex;
+    }
+  }
+</style>
+
+<script>
+  const btn = document.getElementById('mobile-menu-btn');
+  const nav = document.getElementById('mobile-nav');
+  if (btn && nav) {
+    btn.addEventListener('click', () => {
+      const open = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', String(!open));
+      nav.hidden = open;
+    });
+    nav.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => {
+        btn.setAttribute('aria-expanded', 'false');
+        nav.hidden = true;
+      });
+    });
+  }
+</script>
