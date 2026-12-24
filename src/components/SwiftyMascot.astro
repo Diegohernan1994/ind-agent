@@ -36,49 +36,55 @@
       <svg class="swifty-svg" viewBox="0 0 120 120" width="58" height="58" fill="none">
         <defs>
           <linearGradient id="swifty-plumage" x1="22" y1="10" x2="98" y2="108" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#F25C36" />
-            <stop offset="0.55" stop-color="#F04A23" />
-            <stop offset="1" stop-color="#FFCD05" />
+            <stop offset="0" stop-color="#2A2F35" />
+            <stop offset="0.55" stop-color="#1A1D20" />
+            <stop offset="1" stop-color="#F04A23" />
           </linearGradient>
           <linearGradient id="swifty-wing-grad" x1="0" y1="45" x2="40" y2="100" gradientUnits="userSpaceOnUse">
             <stop offset="0" stop-color="#D23B18" />
             <stop offset="1" stop-color="#F04A23" />
           </linearGradient>
           <linearGradient id="swifty-beak" x1="52" y1="60" x2="68" y2="76" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="#FFC43D" />
-            <stop offset="1" stop-color="#F28500" />
+            <stop offset="0" stop-color="#FFCD05" />
+            <stop offset="1" stop-color="#F0A500" />
+          </linearGradient>
+          <linearGradient id="ind-hardhat-dome" x1="30" y1="4" x2="90" y2="34" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#FFE052" />
+            <stop offset="0.55" stop-color="#FFCD05" />
+            <stop offset="1" stop-color="#E5A800" />
           </linearGradient>
         </defs>
 
-        <ellipse cx="60" cy="112" rx="28" ry="4.5" fill="#0d0d11" opacity="0.24" />
+        <ellipse cx="60" cy="112" rx="28" ry="4.5" fill="#1A1D20" opacity="0.28" />
         <g class="swifty-wing-left">
           <path d="M27 64C17 68 13 80 18 91C22 97 30 96 34 89L36 72Z" fill="url(#swifty-wing-grad)" />
         </g>
         <g class="swifty-wing-right">
           <path d="M92 63C104 56 112 63 109 76C106 86 96 91 88 86L84 70Z" fill="url(#swifty-wing-grad)" />
-          <path d="M95 68C101 64 105 68 103 75" stroke="#FFE89A" stroke-width="2" stroke-linecap="round" opacity="0.6" />
+          <path d="M95 68C101 64 105 68 103 75" stroke="#FFCD05" stroke-width="2" stroke-linecap="round" opacity="0.7" />
         </g>
         <path d="M31 62C31 40 43 26 60 26C77 26 89 40 89 62V88C89 99 77 106 60 106C43 106 31 99 31 88V62Z" fill="url(#swifty-plumage)" />
-        <path d="M60 10C53 15 50 22 51 28L63 27C65 20 64 14 60 10Z" fill="#FFCD05" />
-        <path d="M71 13C65 17 61 22 60 28L71 29C74 23 74 17 71 13Z" fill="#F04A23" />
-        <path d="M49 15C46 19 45 24 47 29L55 28C54 22 52 18 49 15Z" fill="#F25C36" />
-        <path d="M42 78C42 70 50 66 60 66C70 66 78 70 78 78V92C78 100 70 105 60 105C50 105 42 100 42 92V78Z" fill="#FFFFFF" />
-        <path d="M62 79L55 88H60L58 96L66 86H61L62 79Z" fill="#F04A23" />
-        <path d="M48 105L45 110M51 105L51 110" stroke="#F28500" stroke-width="2.6" stroke-linecap="round" />
-        <path d="M69 105L69 110M72 105L75 110" stroke="#F28500" stroke-width="2.6" stroke-linecap="round" />
-        <path d="M30 52C30 35 43 24 60 24C77 24 90 35 90 52" stroke="#0D0D11" stroke-width="3.2" stroke-linecap="round" />
-        <rect x="25" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
-        <rect x="88" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
-        <circle class="swifty-led" cx="91.5" cy="54" r="2.1" fill="#34D399" />
-        <rect x="35" y="40" width="50" height="24" rx="12" fill="#0D0D11" stroke="#FFD8C9" stroke-width="1.6" />
+        <!-- IND White Chest with Brand Logo Mark -->
+        <path d="M40 77C40 69 49 66 60 66C71 66 80 69 80 77V92C80 100 71 105 60 105C49 105 40 100 40 92V77Z" fill="#FFFFFF" />
+        <path d="M51 80L60 73L69 80" stroke="#F04A23" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+        <text x="60" y="93" text-anchor="middle" fill="#1A1D20" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="11.5" letter-spacing="0.6">IND</text>
+        <rect x="49" y="95.5" width="22" height="2.4" rx="1.2" fill="#FFCD05" />
+        <path d="M48 105L45 110M51 105L51 110" stroke="#F04A23" stroke-width="2.6" stroke-linecap="round" />
+        <path d="M69 105L69 110M72 105L75 110" stroke="#F04A23" stroke-width="2.6" stroke-linecap="round" />
+        <!-- Headset -->
+        <rect x="25" y="47" width="7" height="14" rx="3.5" fill="#1A1D20" stroke="#F04A23" stroke-width="1" />
+        <rect x="88" y="47" width="7" height="14" rx="3.5" fill="#1A1D20" stroke="#F04A23" stroke-width="1" />
+        <circle class="swifty-led" cx="91.5" cy="54" r="2.1" fill="#FFCD05" />
+        <!-- Visor / Eyes -->
+        <rect x="35" y="40" width="50" height="24" rx="12" fill="#1A1D20" stroke="#FFCD05" stroke-width="1.8" />
         <path d="M42 44H74" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" opacity="0.22" />
         <g class="swifty-eyes" data-eyes>
           <g class="swifty-blink-group">
             <ellipse cx="48.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
-            <circle cx="49.8" cy="50.6" r="1.7" fill="#FFCD05" />
+            <circle cx="49.8" cy="50.6" r="1.7" fill="#F04A23" />
             <circle cx="47.2" cy="49.8" r="1.1" fill="#FFFFFF" />
             <ellipse cx="71.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
-            <circle cx="72.8" cy="50.6" r="1.7" fill="#FFCD05" />
+            <circle cx="72.8" cy="50.6" r="1.7" fill="#F04A23" />
             <circle cx="70.2" cy="49.8" r="1.1" fill="#FFFFFF" />
           </g>
         </g>
@@ -93,6 +99,17 @@
         </g>
         <path d="M54 60C56 58.2 64 58.2 66 60L60 69.5L54 60Z" fill="url(#swifty-beak)" />
         <path d="M56.5 60.5H63.5" stroke="#FFE39E" stroke-width="1.2" stroke-linecap="round" opacity="0.75" />
+        <!-- Construction Hard Hat -->
+        <g class="ind-hardhat">
+          <path d="M29 34C29 16 42 7 60 7C78 7 91 16 91 34Z" fill="url(#ind-hardhat-dome)" stroke="#1A1D20" stroke-width="1.6" />
+          <path d="M54 7.8C56 7.2 64 7.2 66 7.8L65 28H55L54 7.8Z" fill="#E5A800" opacity="0.55" />
+          <path d="M57 8.5V27M63 8.5V27" stroke="#FFF1A8" stroke-width="1.2" stroke-linecap="round" opacity="0.75" />
+          <path d="M38 22C40 16 45 12.5 51 11.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" opacity="0.55" />
+          <rect x="23" y="31" width="74" height="6.5" rx="3.25" fill="#F04A23" stroke="#1A1D20" stroke-width="1.4" />
+          <path d="M26 32.8H94" stroke="#FF8D6B" stroke-width="1.2" stroke-linecap="round" opacity="0.6" />
+          <rect x="51" y="18" width="18" height="10" rx="2.5" fill="#1A1D20" />
+          <text x="60" y="25.8" text-anchor="middle" fill="#FFCD05" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="6.8" letter-spacing="0.4">IND</text>
+        </g>
       </svg>
     </span>
     <span class="launcher-copy">
@@ -115,15 +132,19 @@
     <header class="askb__topbar">
       <div class="askb__brand">
         <span class="askb__mini-mascot" aria-hidden="true">
-          <svg viewBox="0 0 120 120" width="32" height="32" fill="none">
+          <svg viewBox="0 0 120 120" width="34" height="34" fill="none">
             <path d="M31 62C31 40 43 26 60 26C77 26 89 40 89 62V88C89 99 77 106 60 106C43 106 31 99 31 88V62Z" fill="url(#swifty-plumage)" />
-            <path d="M60 10C53 15 50 22 51 28L63 27C65 20 64 14 60 10Z" fill="#FFCD05" />
-            <path d="M42 78C42 70 50 66 60 66C70 66 78 70 78 78V92C78 100 70 105 60 105C50 105 42 100 42 92V78Z" fill="#FFFFFF" />
-            <rect x="35" y="40" width="50" height="24" rx="12" fill="#0D0D11" stroke="#FFD8C9" stroke-width="2" />
+            <path d="M40 77C40 69 49 66 60 66C71 66 80 69 80 77V92C80 100 71 105 60 105C49 105 40 100 40 92V77Z" fill="#FFFFFF" />
+            <text x="60" y="92" text-anchor="middle" fill="#1A1D20" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="11.5">IND</text>
+            <rect x="35" y="40" width="50" height="24" rx="12" fill="#1A1D20" stroke="#FFCD05" stroke-width="2" />
             <g class="swifty-eyes"><ellipse cx="48.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" /><ellipse cx="71.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" /></g>
             <g class="swifty-eyes-happy"><path d="M44 53C45.8 49.2 51.2 49.2 53 53" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" /><path d="M67 53C68.8 49.2 74.2 49.2 76 53" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" /></g>
             <g class="swifty-eyes-thinking"><rect class="scan-bar" x="41" y="50" width="16" height="4" rx="2" fill="#FFCD05" /></g>
             <path d="M54 60C56 58.2 64 58.2 66 60L60 69.5L54 60Z" fill="url(#swifty-beak)" />
+            <path d="M29 34C29 16 42 7 60 7C78 7 91 16 91 34Z" fill="url(#ind-hardhat-dome)" stroke="#1A1D20" stroke-width="1.6" />
+            <rect x="23" y="31" width="74" height="6.5" rx="3.25" fill="#F04A23" stroke="#1A1D20" stroke-width="1.4" />
+            <rect x="51" y="18" width="18" height="10" rx="2.5" fill="#1A1D20" />
+            <text x="60" y="25.8" text-anchor="middle" fill="#FFCD05" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="6.8">IND</text>
           </svg>
         </span>
         <div>
@@ -160,30 +181,38 @@
     <!-- Pre-chat Greeting Hero (!started) -->
     <div class="askb__intro" id="askb-intro">
       <div class="askb__hero-mascot" aria-hidden="true">
-        <svg class="swifty-svg" viewBox="0 0 120 120" width="84" height="84" fill="none">
-          <ellipse cx="60" cy="112" rx="28" ry="4.5" fill="#f04a23" opacity="0.16" />
+        <svg class="swifty-svg" viewBox="0 0 120 120" width="88" height="88" fill="none">
+          <ellipse cx="60" cy="112" rx="28" ry="4.5" fill="#1A1D20" opacity="0.18" />
           <g class="swifty-wing-left"><path d="M27 64C17 68 13 80 18 91C22 97 30 96 34 89L36 72Z" fill="url(#swifty-wing-grad)" /></g>
           <g class="swifty-wing-right"><path d="M92 63C104 56 112 63 109 76C106 86 96 91 88 86L84 70Z" fill="url(#swifty-wing-grad)" /></g>
           <path d="M31 62C31 40 43 26 60 26C77 26 89 40 89 62V88C89 99 77 106 60 106C43 106 31 99 31 88V62Z" fill="url(#swifty-plumage)" />
-          <path d="M60 10C53 15 50 22 51 28L63 27C65 20 64 14 60 10Z" fill="#FFCD05" />
-          <path d="M71 13C65 17 61 22 60 28L71 29C74 23 74 17 71 13Z" fill="#F04A23" />
-          <path d="M49 15C46 19 45 24 47 29L55 28C54 22 52 18 49 15Z" fill="#F25C36" />
-          <path d="M42 78C42 70 50 66 60 66C70 66 78 70 78 78V92C78 100 70 105 60 105C50 105 42 100 42 92V78Z" fill="#FFFFFF" />
-          <path d="M62 79L55 88H60L58 96L66 86H61L62 79Z" fill="#F04A23" />
-          <path d="M30 52C30 35 43 24 60 24C77 24 90 35 90 52" stroke="#0D0D11" stroke-width="3.2" stroke-linecap="round" />
-          <rect x="25" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
-          <rect x="88" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
-          <circle class="swifty-led" cx="91.5" cy="54" r="2.1" fill="#34D399" />
-          <rect x="35" y="40" width="50" height="24" rx="12" fill="#0D0D11" stroke="#FFD8C9" stroke-width="1.6" />
+          <path d="M40 77C40 69 49 66 60 66C71 66 80 69 80 77V92C80 100 71 105 60 105C49 105 40 100 40 92V77Z" fill="#FFFFFF" />
+          <path d="M51 80L60 73L69 80" stroke="#F04A23" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+          <text x="60" y="93" text-anchor="middle" fill="#1A1D20" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="11.5" letter-spacing="0.6">IND</text>
+          <rect x="49" y="95.5" width="22" height="2.4" rx="1.2" fill="#FFCD05" />
+          <rect x="25" y="47" width="7" height="14" rx="3.5" fill="#1A1D20" stroke="#F04A23" stroke-width="1" />
+          <rect x="88" y="47" width="7" height="14" rx="3.5" fill="#1A1D20" stroke="#F04A23" stroke-width="1" />
+          <circle class="swifty-led" cx="91.5" cy="54" r="2.1" fill="#FFCD05" />
+          <rect x="35" y="40" width="50" height="24" rx="12" fill="#1A1D20" stroke="#FFCD05" stroke-width="1.8" />
           <g class="swifty-eyes" data-eyes>
             <g class="swifty-blink-group">
               <ellipse cx="48.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
-              <circle cx="49.8" cy="50.6" r="1.7" fill="#FFCD05" />
+              <circle cx="49.8" cy="50.6" r="1.7" fill="#F04A23" />
               <ellipse cx="71.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
-              <circle cx="72.8" cy="50.6" r="1.7" fill="#FFCD05" />
+              <circle cx="72.8" cy="50.6" r="1.7" fill="#F04A23" />
             </g>
           </g>
           <path d="M54 60C56 58.2 64 58.2 66 60L60 69.5L54 60Z" fill="url(#swifty-beak)" />
+          <!-- Construction Hard Hat -->
+          <g class="ind-hardhat">
+            <path d="M29 34C29 16 42 7 60 7C78 7 91 16 91 34Z" fill="url(#ind-hardhat-dome)" stroke="#1A1D20" stroke-width="1.6" />
+            <path d="M54 7.8C56 7.2 64 7.2 66 7.8L65 28H55L54 7.8Z" fill="#E5A800" opacity="0.55" />
+            <path d="M57 8.5V27M63 8.5V27" stroke="#FFF1A8" stroke-width="1.2" stroke-linecap="round" opacity="0.75" />
+            <path d="M38 22C40 16 45 12.5 51 11.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" opacity="0.55" />
+            <rect x="23" y="31" width="74" height="6.5" rx="3.25" fill="#F04A23" stroke="#1A1D20" stroke-width="1.4" />
+            <rect x="51" y="18" width="18" height="10" rx="2.5" fill="#1A1D20" />
+            <text x="60" y="25.8" text-anchor="middle" fill="#FFCD05" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="6.8" letter-spacing="0.4">IND</text>
+          </g>
         </svg>
       </div>
 
@@ -191,11 +220,11 @@
         <span style="animation-delay:120ms">What </span>
         <span style="animation-delay:190ms">shall </span>
         <span style="animation-delay:260ms">we </span>
-        <span style="animation-delay:330ms">grow </span>
+        <span style="animation-delay:330ms">build </span>
         <span style="animation-delay:400ms">today?</span>
       </h2>
       <div class="askb__sub">
-        I’m <strong>Indie</strong>—ask about Yelp, ADU & Home Additions, or putting a 24/7 AI mascot on your site.
+        I’m <strong>Indie</strong>—ask about kitchen remodeling, ADUs, home additions, exteriors, design &amp; permits, or HFS financing.
       </div>
     </div>
 
