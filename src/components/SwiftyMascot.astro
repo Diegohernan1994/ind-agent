@@ -2607,3 +2607,360 @@
     .launcher-copy small { display: none; }
   }
 </style>
+
+<style is:inline>
+  /* High-specificity shield against host WordPress / Elementor global button & input styles */
+  #swift-ai-widget,
+  #swift-ai-widget *,
+  #swift-ai-widget *::before,
+  #swift-ai-widget *::after {
+    box-sizing: border-box !important;
+  }
+
+  #swift-ai-widget #swift-ai-panel {
+    width: min(430px, calc(100vw - 24px)) !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: min(680px, calc(100vh - 105px)) !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    border-radius: 22px !important;
+    box-shadow: 0 24px 60px rgba(26, 29, 32, 0.24) !important;
+  }
+  #swift-ai-widget #swift-ai-panel[hidden] {
+    display: none !important;
+  }
+  #swift-ai-widget #swift-ai-panel.is-expanded {
+    width: min(760px, calc(100vw - 28px)) !important;
+    max-height: min(820px, calc(100vh - 80px)) !important;
+  }
+
+  /* Clean single-line chat topbar */
+  #swift-ai-widget .askb__topbar {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    padding: 12px 14px !important;
+    flex-shrink: 0 !important;
+    min-width: 0 !important;
+  }
+  #swift-ai-widget .askb__brand {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+  }
+  #swift-ai-widget .askb__brand > div {
+    min-width: 0 !important;
+    line-height: 1.15 !important;
+  }
+  #swift-ai-widget .askb__brand strong,
+  #swift-ai-widget .askb__brand span {
+    display: block !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  #swift-ai-widget .askb__win-controls {
+    display: flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    flex: 0 0 auto !important;
+  }
+
+  /* Strip Elementor pink border / huge padding from all icon & utility buttons */
+  #swift-ai-widget button {
+    font-family: inherit !important;
+    text-transform: none;
+    letter-spacing: normal;
+    min-height: 0 !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    box-shadow: none;
+  }
+  #swift-ai-widget .askb__win-btn,
+  #swift-ai-widget .askb__icon,
+  #swift-ai-widget .handoff-hide {
+    width: 30px !important;
+    height: 30px !important;
+    padding: 0 !important;
+    border: 1px solid #e5e5df !important;
+    border-radius: 8px !important;
+    background: #ffffff !important;
+    color: #3a4046 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    line-height: 1 !important;
+    flex: 0 0 30px !important;
+    cursor: pointer !important;
+  }
+  #swift-ai-widget .askb__win-btn[hidden],
+  #swift-ai-widget .askb__icon[hidden] {
+    display: none !important;
+  }
+  #swift-ai-widget .askb__win-btn:hover,
+  #swift-ai-widget .askb__icon:hover,
+  #swift-ai-widget .handoff-hide:hover {
+    background: #f6f6f4 !important;
+    border-color: #f04a23 !important;
+    color: #f04a23 !important;
+  }
+  #swift-ai-widget .askb__win-btn svg,
+  #swift-ai-widget .askb__icon svg {
+    width: 15px !important;
+    height: 15px !important;
+    display: block !important;
+    margin: 0 !important;
+  }
+
+  #swift-ai-widget .askb__icon.askb__plus,
+  #swift-ai-widget .askb__icon.askb__mic {
+    border-radius: 999px !important;
+    width: 34px !important;
+    height: 34px !important;
+    flex: 0 0 34px !important;
+  }
+
+  #swift-ai-widget .handoff-hide {
+    border: 0 !important;
+    background: transparent !important;
+    font-size: 18px !important;
+    width: 26px !important;
+    height: 26px !important;
+    flex: 0 0 26px !important;
+  }
+
+  /* Account pill & language switch */
+  #swift-ai-widget .askb__acct-btn {
+    height: 28px !important;
+    padding: 0 10px !important;
+    border: 1px solid #d9d9d2 !important;
+    border-radius: 999px !important;
+    background: #ffffff !important;
+    color: #1a1d20 !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    white-space: nowrap !important;
+    cursor: pointer !important;
+  }
+  #swift-ai-widget .askb__lang-switch {
+    display: inline-flex !important;
+    align-items: center !important;
+    height: 28px !important;
+    border: 1px solid #d9d9d2 !important;
+    border-radius: 999px !important;
+    overflow: hidden !important;
+    background: #f6f6f4 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  #swift-ai-widget .askb__lang-btn {
+    height: 100% !important;
+    padding: 0 8px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: #1a1d20 !important;
+    font-size: 10.5px !important;
+    font-weight: 800 !important;
+    line-height: 1 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+  }
+  #swift-ai-widget .askb__lang-btn.active {
+    background: #f04a23 !important;
+    color: #ffffff !important;
+  }
+
+  /* Quick tabs & chips */
+  #swift-ai-widget .askb__chip {
+    padding: 7px 12px !important;
+    border: 1px solid #e5e5df !important;
+    border-radius: 999px !important;
+    background: #f8f7f5 !important;
+    color: #f04a23 !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+    cursor: pointer !important;
+  }
+  #swift-ai-widget .handoff-open,
+  #swift-ai-widget .why-ai-tab {
+    padding: 9px 13px !important;
+    border-radius: 10px !important;
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.06em !important;
+    text-transform: uppercase !important;
+    line-height: 1.1 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+  }
+  #swift-ai-widget .handoff-open {
+    background: #f04a23 !important;
+    color: #ffffff !important;
+    border: 1px solid #f04a23 !important;
+  }
+  #swift-ai-widget .why-ai-tab {
+    background: #ffffff !important;
+    color: #f04a23 !important;
+    border: 1px solid #ffd5c7 !important;
+  }
+
+  /* Client Account Panel — clean 1-column full-width, zero overflow! */
+  #swift-ai-widget .askb__client-panel {
+    margin: 10px 14px 12px !important;
+    padding: 14px !important;
+    border-radius: 14px !important;
+    background: #f8f7f5 !important;
+    border: 1px solid #e5e5df !important;
+    width: auto !important;
+    max-width: calc(100% - 28px) !important;
+    overflow-y: auto !important;
+  }
+  #swift-ai-widget .askb__client-panel .handoff-grid,
+  #swift-ai-widget .askb__handoff .handoff-grid {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+  #swift-ai-widget .askb__client-panel input,
+  #swift-ai-widget .askb__handoff input {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 40px !important;
+    padding: 0 12px !important;
+    border: 1px solid #d9d9d2 !important;
+    border-radius: 10px !important;
+    background: #ffffff !important;
+    color: #1a1d20 !important;
+    font-size: 13.5px !important;
+    margin: 0 !important;
+  }
+  #swift-ai-widget .acct-mode-tabs {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 6px !important;
+    margin: 4px 0 10px !important;
+    width: 100% !important;
+  }
+  #swift-ai-widget .acct-mode-btn {
+    height: 36px !important;
+    padding: 0 10px !important;
+    border: 1px solid #d9d9d2 !important;
+    border-radius: 8px !important;
+    background: #ffffff !important;
+    color: #1a1d20 !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+  }
+  #swift-ai-widget .acct-mode-btn.active {
+    background: #1a1d20 !important;
+    border-color: #1a1d20 !important;
+    color: #ffffff !important;
+  }
+  #swift-ai-widget .handoff-submit {
+    width: 100% !important;
+    height: 40px !important;
+    padding: 0 14px !important;
+    border: 0 !important;
+    border-radius: 10px !important;
+    background: #f04a23 !important;
+    color: #ffffff !important;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.06em !important;
+    text-transform: uppercase !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+  }
+  #swift-ai-widget .acct-secondary-btn {
+    height: 36px !important;
+    padding: 0 12px !important;
+    border: 1px solid #d9d9d2 !important;
+    border-radius: 8px !important;
+    background: #ffffff !important;
+    color: #1a1d20 !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+  }
+
+  /* When account panel is open, hide intro/chips/tabs cleanly so nothing squishes or overlaps */
+  #swift-ai-widget #swift-ai-panel:has(#ind-client-panel:not([hidden])) .askb__intro,
+  #swift-ai-widget #swift-ai-panel:has(#ind-client-panel:not([hidden])) .askb__chips,
+  #swift-ai-widget #swift-ai-panel:has(#ind-client-panel:not([hidden])) .chat-quick-tabs,
+  #swift-ai-widget #swift-ai-panel:has(#ind-client-panel:not([hidden])) .askb__log {
+    display: none !important;
+  }
+
+  /* Composer bar crisp alignment */
+  #swift-ai-widget .askb__dock {
+    padding: 8px 14px 12px !important;
+    flex-shrink: 0 !important;
+  }
+  #swift-ai-widget .askb__bar {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 5px 7px !important;
+    border-radius: 999px !important;
+    border: 1px solid #dfdfd9 !important;
+    background: #ffffff !important;
+  }
+  #swift-ai-widget .askb__field {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+  }
+  #swift-ai-widget .askb__field textarea {
+    width: 100% !important;
+    border: 0 !important;
+    background: transparent !important;
+    padding: 6px 2px !important;
+    margin: 0 !important;
+    font-size: 14px !important;
+    line-height: 1.3 !important;
+    color: #1a1d20 !important;
+    resize: none !important;
+    outline: none !important;
+  }
+
+  /* Intro spacing */
+  #swift-ai-widget .askb__intro {
+    padding: 12px 18px 8px !important;
+    overflow-y: auto !important;
+  }
+  #swift-ai-widget .askb__hello {
+    font-size: 26px !important;
+    line-height: 1.12 !important;
+    margin: 8px 0 6px !important;
+  }
+  #swift-ai-widget .askb__sub {
+    font-size: 13.5px !important;
+    line-height: 1.45 !important;
+  }
+</style>

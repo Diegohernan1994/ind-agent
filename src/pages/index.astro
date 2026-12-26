@@ -23,25 +23,29 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
       }
       .ind-header-account-btn {
         display: inline-flex !important;
-        align-items: center;
-        gap: 6px;
-        margin-left: 10px;
-        padding: 9px 15px;
-        border-radius: 999px;
-        border: 1.5px solid rgba(255, 205, 5, 0.85);
-        background: rgba(26, 29, 32, 0.82);
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 6px !important;
+        margin: 0 !important;
+        padding: 8px 14px !important;
+        height: 36px !important;
+        border-radius: 999px !important;
+        border: 1.5px solid rgba(255, 205, 5, 0.9) !important;
+        background: rgba(26, 29, 32, 0.88) !important;
         color: #ffffff !important;
-        font-family: inherit;
-        font-size: 13px;
-        font-weight: 700;
-        letter-spacing: 0.03em;
-        cursor: pointer;
-        white-space: nowrap;
-        transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+        font-family: inherit !important;
+        font-size: 12.5px !important;
+        font-weight: 700 !important;
+        line-height: 1 !important;
+        letter-spacing: 0.02em !important;
+        cursor: pointer !important;
+        white-space: nowrap !important;
+        flex: 0 0 auto !important;
+        transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease !important;
       }
       .ind-header-account-btn:hover {
-        background: #f04a23;
-        border-color: #f04a23;
+        background: #f04a23 !important;
+        border-color: #f04a23 !important;
         transform: translateY(-1px);
       }
       .ind-header-account-dot {
@@ -50,9 +54,24 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
         border-radius: 50%;
         background: #10b981;
         display: none;
+        flex: none;
       }
       .ind-header-account-btn.is-logged .ind-header-account-dot {
         display: inline-block;
+      }
+      .ind-book-wrap {
+        display: inline-flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 10px !important;
+        width: auto !important;
+        max-width: none !important;
+        flex: 0 0 auto !important;
+        overflow: visible !important;
+      }
+      .ind-book-btn {
+        white-space: nowrap !important;
+        flex: 0 0 auto !important;
       }
     </style>
   </head>
@@ -74,7 +93,7 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
         window.addEventListener('scroll', onScroll, { passive: true });
         onScroll();
 
-        // Inject "Mi Cuenta / Client Login" pill next to "BOOK US NOW!" in desktop & mobile headers
+        // Inject "Mi Cuenta / Client Login" pill next to "BOOK US NOW!" cleanly without squeezing or clipping
         var headerBtns = [];
         headers.forEach(function (hdr) {
           var bookBtn = Array.from(hdr.querySelectorAll('a')).find(function (a) {
@@ -89,10 +108,17 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
             window.dispatchEvent(new Event('ind:open-account'));
           });
           if (bookBtn && bookBtn.parentElement) {
-            bookBtn.parentElement.style.display = 'inline-flex';
-            bookBtn.parentElement.style.alignItems = 'center';
-            bookBtn.parentElement.style.gap = '8px';
-            bookBtn.parentElement.appendChild(btn);
+            bookBtn.classList.add('ind-book-btn');
+            var parent = bookBtn.parentElement;
+            parent.classList.add('ind-book-wrap');
+            var grandParent = parent.parentElement;
+            if (grandParent) {
+              grandParent.style.overflow = 'visible';
+              grandParent.style.width = 'auto';
+              grandParent.style.maxWidth = 'none';
+              grandParent.style.flex = '0 0 auto';
+            }
+            parent.appendChild(btn);
           } else {
             host.appendChild(btn);
           }
