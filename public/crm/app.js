@@ -2017,6 +2017,31 @@
     return svg;
   }
 
+  function repInitials(name) {
+    return String(name || 'R')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() || '')
+      .join('');
+  }
+
+  function setRepSubView(view) {
+    const allowed = ['timeline', 'leads', 'desk'];
+    const target = allowed.includes(view) ? view : 'timeline';
+    $$('.rp-subtab').forEach((btn) => btn.classList.toggle('active', btn.dataset.rpView === target));
+    const tv = $('#rp-view-timeline');
+    const lv = $('#rp-view-leads');
+    const dv = $('#rp-view-desk');
+    if (tv) tv.hidden = target !== 'timeline';
+    if (lv) lv.hidden = target !== 'leads';
+    if (dv) dv.hidden = target !== 'desk';
+  }
+
+  $$('.rp-subtab').forEach((btn) => {
+    btn.addEventListener('click', () => setRepSubView(btn.dataset.rpView));
+  });
+
   function renderRepPanelsGrid() {
     const grid = $('#rep-panels-grid');
     const overview = $('#rep-panels-overview');
@@ -2038,12 +2063,11 @@
     for (const p of state.repPanels) {
       const card = el('div', { class: 'rp-card' });
       const head = el('div', { class: 'rp-card-head' });
-      const av = el('div', { class: 'rp-indie-avatar' });
-      av.appendChild(makeMascotSvgNode());
+      const av = el('div', { class: 'rp-rep-initials' }, repInitials(p.name));
       const titleBox = el('div', { class: 'rp-card-title' });
       titleBox.append(
         el('strong', {}, p.name),
-        el('small', {}, `${p.shift_start}:00–${p.shift_end}:00 PT`)
+        el('small', {}, `${p.email || ''} · ${p.shift_start}:00–${p.shift_end}:00 PT`)
       );
       const shiftBadge = el(
         'span',
@@ -2067,7 +2091,7 @@
       const preview = el(
         'div',
         { class: 'rp-preview' },
-        p.last_message_preview || t('rp_empty_chat', { name: p.name.split(' ')[0] })
+        p.last_message_preview || t('rp_dark_sub_fmt', { name: p.name })
       );
 
       const meta = el('div', { class: 'rp-card-meta' });
@@ -2082,8 +2106,10 @@
 
       const actions = el('div', { class: 'rp-card-actions' });
       const openBtn = el('button', { type: 'button', class: 'btn primary small' }, t('rp_btn_open'));
-      openBtn.addEventListener('click', () => openRepPanel(p.id));
-      actions.appendChild(openBtn);
+      openBtn.addEventListener('click', () => openRepPanel(p.id, 'timeline'));
+      const deskBtn = el('button', { type: 'button', class: 'btn ghost small' }, t('rp_btn_desk'));
+      deskBtn.addEventListener('click', () => openRepPanel(p.id, 'desk'));
+      actions.append(openBtn, deskBtn);
       if (admin) {
         const loginBtn = el(
           'button',
@@ -2099,13 +2125,15 @@
     }
 
     if (!admin && state.repPanels.length === 1 && !state.activeRepPanelId) {
-      openRepPanel(state.repPanels[0].id);
+      openRepPanel(state.repPanels[0].id, 'desk');
     }
   }
 
   function appendRepMessage(role, body, metaText = '') {
     const box = $('#rp-messages');
+    const desk = $('#rp-view-desk');
     if (!box) return;
+    if (desk) desk.classList.add('has-messages');
     const row = el('div', { class: `rp-msg ${role === 'user' ? 'user' : 'assistant'}` });
     if (role !== 'user') {
       const av = el('div', { class: 'rp-msg-avatar' });
@@ -2119,7 +2147,7 @@
     box.scrollTop = box.scrollHeight;
   }
 
-  async function openRepPanel(repId) {
+  async function openRepPanel(repId, initialView = '') {
     const panel = state.repPanels.find((r) => r.id === repId);
     if (!panel) return;
     state.activeRepPanelId = repId;
@@ -2127,21 +2155,36 @@
     const chatView = $('#rep-panel-chat-view');
     const backBtn = $('#rp-back-btn');
     const loginBtn = $('#rp-manage-login-btn');
+    const admin = isAdminRole();
     if (overview) overview.hidden = true;
     if (chatView) chatView.hidden = false;
-    if (backBtn) backBtn.hidden = !isAdminRole();
+    if (backBtn) backBtn.hidden = !admin;
     if (loginBtn) {
-      loginBtn.hidden = !isAdminRole();
+      loginBtn.hidden = !admin;
       loginBtn.textContent = panel.linked_account ? t('rp_btn_edit_login') : t('rp_btn_login');
     }
 
+    const firstName = panel.name.split(' ')[0] || panel.name;
+    const initEl = $('#rp-active-initials');
+    if (initEl) initEl.textContent = repInitials(panel.name);
     $('#rp-active-name').textContent = panel.name;
-    $('#rp-active-sub').textContent = `Indie · IND Construction${panel.linked_account ? ` (@${panel.linked_account.username})` : ''}`;
+    $('#rp-active-sub').textContent = `${panel.email || ''}${panel.phone ? ` · ${panel.phone}` : ''}${panel.linked_account ? ` · @${panel.linked_account.username}` : ''}`;
     const shiftEl = $('#rp-active-shift');
     if (shiftEl) {
       shiftEl.className = `badge ${panel.on_shift_now ? 'on-shift' : 'off-shift'}`;
       shiftEl.textContent = `${panel.on_shift_now ? t('badge_on_shift') : t('badge_off_shift')} · ${panel.shift_start}:00–${panel.shift_end}:00 PT`;
     }
+
+    const greetEl = $('#rp-dark-greeting');
+    if (greetEl) {
+      const isEn = window.SwiftI18n?.getLang?.() === 'en';
+      greetEl.innerHTML = isEn
+        ? `Hi ${firstName}, what shall we review <em>today?</em>`
+        : `Hola ${firstName}, ¿qué revisamos <em>hoy?</em>`;
+    }
+    const subEl = $('#rp-dark-sub');
+    if (subEl) subEl.textContent = t('rp_dark_sub_fmt', { name: panel.name });
+
     const kpis = $('#rp-active-kpis');
     if (kpis) {
       clear(kpis);
@@ -2157,13 +2200,83 @@
       }
     }
 
+    setRepSubView(initialView || (admin ? 'timeline' : 'desk'));
+
+    const { data } = await api(`/api/crm/rep-panels/${encodeURIComponent(repId)}/activity`);
+    if (!data?.ok) return;
+
+    const tlList = $('#rp-timeline-list');
+    if (tlList) {
+      clear(tlList);
+      const timeline = data.timeline || [];
+      if (!timeline.length) {
+        tlList.appendChild(el('p', { class: 'muted' }, t('rp_tl_empty')));
+      } else {
+        for (const item of timeline) {
+          const row = el('div', { class: 'rp-tl-row' });
+          row.appendChild(el('span', { class: `rp-tl-dot ${item.type || ''}` }));
+          const body = el('div', { class: 'rp-tl-body' });
+          const head = el('div', { class: 'rp-tl-head' });
+          head.append(
+            el('span', { class: 'rp-tl-type' }, t(`rp_tl_${item.type}`) || item.type),
+            el('span', { class: 'rp-tl-time' }, item.at ? fmtCaTime(item.at) : '')
+          );
+          body.append(
+            head,
+            el('div', { class: 'rp-tl-title' }, item.title || ''),
+            el('div', { class: 'rp-tl-detail' }, item.detail || '')
+          );
+          if (item.lead_id) {
+            row.style.cursor = 'pointer';
+            row.addEventListener('click', () => openDrawer(item.lead_id));
+          }
+          row.appendChild(body);
+          tlList.appendChild(row);
+        }
+      }
+    }
+
+    const leadsBody = $('#rp-leads-body');
+    if (leadsBody) {
+      clear(leadsBody);
+      const repLeads = data.leads || [];
+      if (!repLeads.length) {
+        const tr = el('tr');
+        tr.appendChild(el('td', { colspan: '6', class: 'muted' }, t('rp_leads_empty')));
+        leadsBody.appendChild(tr);
+      } else {
+        for (const l of repLeads) {
+          const tr = el('tr');
+          tr.style.cursor = 'pointer';
+          tr.addEventListener('click', () => openDrawer(l.id));
+          const progressText = l.latest_note
+            ? `${l.latest_note.body} (${l.notes_count} notas)`
+            : l.first_contacted_at
+              ? `Contactado ${fmtCaTime(l.first_contacted_at)}`
+              : l.call_clicks > 0
+                ? `${l.call_clicks} llamadas`
+                : '—';
+          tr.append(
+            el('td', {}, `${l.name}${l.city ? ` · ${l.city}` : ''}`),
+            el('td', {}, [l.phone, l.email].filter(Boolean).join(' · ') || '—'),
+            el('td', {}, l.created_at ? fmtCaTime(l.created_at) : '—'),
+            el('td', {}, sourceLabel(l.source || 'contact_form')),
+            el('td', {}, stageLabel(l.status || 'new')),
+            el('td', {}, progressText)
+          );
+          leadsBody.appendChild(tr);
+        }
+      }
+    }
+
     const box = $('#rp-messages');
+    const desk = $('#rp-view-desk');
     clear(box);
-    const { data } = await api(`/api/crm/rep-panels/${encodeURIComponent(repId)}/messages`);
-    const msgs = data?.messages || [];
+    const msgs = data.agent_messages || [];
     if (!msgs.length) {
-      appendRepMessage('assistant', t('rp_empty_chat', { name: panel.name.split(' ')[0] }), 'Indie · IND Construction');
+      if (desk) desk.classList.remove('has-messages');
     } else {
+      if (desk) desk.classList.add('has-messages');
       for (const m of msgs) {
         appendRepMessage(
           m.role,

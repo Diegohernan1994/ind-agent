@@ -32,6 +32,7 @@ import {
   getCaliforniaHour,
   getCrmAnalytics,
   getLead,
+  getRepActivitySnapshot,
   getSalesRepById,
   getSession,
   getTenant,
@@ -464,6 +465,16 @@ export async function onRequest(context) {
       california_hour: getCaliforniaHour(),
       panels,
     });
+  }
+
+  if (method === 'GET' && segments[0] === 'rep-panels' && segments[1] && segments[2] === 'activity') {
+    const repId = segments[1];
+    if (!isAdmin && repId !== sessionRepId) {
+      return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own activity panel.' });
+    }
+    const snapshot = await getRepActivitySnapshot(db, tid, repId);
+    if (!snapshot) return jsonResponse(request, 404, { ok: false, error: 'Sales rep not found.' });
+    return jsonResponse(request, 200, { ok: true, ...snapshot });
   }
 
   if (segments[0] === 'rep-panels' && segments[1] && segments[2] === 'messages') {

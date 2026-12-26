@@ -1512,3 +1512,156 @@ export async function clearRepPanelMessages(db, tenantId, repId) {
     .run();
   return Number(res?.meta?.changes || 0);
 }
+
+export async function getRepActivitySnapshot(db, tenantId, repId) {
+  const tid = requireTenant(tenantId);
+  await ensureRepPanelTables(db);
+  await ensureSalesTables(db, tid);
+
+  const panels = await listRepPanels(db, tid, repId);
+  const rep = panels[0] || null;
+  if (!rep) return null;
+
+  const [
+    { results: leadRows },
+    { results: noteRows },
+    { results: taskRows },
+    { results: clickRows },
+    agentMessages,
+  ] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, name, email, phone, company, city, interest, source, status, priority, deal_value,
+                message, ai_summary, first_contacted_at, created_at, updated_at
+         FROM leads
+         WHERE tenant_id = ? AND assigned_to = ?
+         ORDER BY created_at DESC
+         LIMIT 100`
+      )
+      .bind(tid, rep.name)
+      .all(),
+    db
+      .prepare(
+        `SELECT n.id, n.lead_id, n.author, n.body, n.created_at, l.name AS lead_name
+         FROM lead_notes n
+         JOIN leads l ON l.id = n.lead_id
+         WHERE l.tenant_id = ? AND l.assigned_to = ?
+         ORDER BY n.created_at DESC
+         LIMIT 100`
+      )
+      .bind(tid, rep.name)
+      .all(),
+    db
+      .prepare(
+        `SELECT id, lead_id, title, due_date, status, assignee, created_at
+         FROM tasks
+         WHERE tenant_id = ? AND assignee = ?
+         ORDER BY status ASC, created_at DESC
+         LIMIT 60`
+      )
+      .bind(tid, rep.name)
+      .all(),
+    db
+      .prepare(
+        `SELECT c.id, c.lead_id, c.lead_phone, c.rep_phone, c.clicked_by, c.clicked_at, l.name AS lead_name
+         FROM lead_call_clicks c
+         LEFT JOIN leads l ON l.id = c.lead_id
+         WHERE c.tenant_id = ? AND (c.rep_id = ? OR c.rep_name = ?)
+         ORDER BY c.clicked_at DESC
+         LIMIT 80`
+      )
+      .bind(tid, rep.id, rep.name)
+      .all(),
+    listRepPanelMessages(db, tid, rep.id, 150),
+  ]);
+
+  const notesByLead = {};
+  for (const n of noteRows || []) {
+    if (!notesByLead[n.lead_id]) notesByLead[n.lead_id] = [];
+    notesByLead[n.lead_id].push(n);
+  }
+  const clicksByLead = {};
+  for (const c of clickRows || []) {
+    clicksByLead[c.lead_id] = (clicksByLead[c.lead_id] || 0) + 1;
+  }
+
+  const leads = (leadRows || []).map((l) => ({
+    ...l,
+    notes_count: (notesByLead[l.id] || []).length,
+    latest_note: (notesByLead[l.id] || [])[0] || null,
+    call_clicks: clicksByLead[l.id] || 0,
+  }));
+
+  // Build unified chronological timeline (newest first)
+  const timeline = [];
+  for (const l of leads) {
+    timeline.push({
+      type: 'lead_assigned',
+      at: l.created_at,
+      title: l.name,
+      detail: `${l.interest || 'Consulta'} · ${l.source || 'web'} · ${l.phone || l.email || ''}`,
+      status: l.status,
+      lead_id: l.id,
+    });
+    if (l.first_contacted_at) {
+      timeline.push({
+        type: 'lead_contacted',
+        at: l.first_contacted_at,
+        title: l.name,
+        detail: `${l.status} · ${l.phone || l.email || ''}`,
+        status: l.status,
+        lead_id: l.id,
+      });
+    }
+  }
+  for (const n of noteRows || []) {
+    timeline.push({
+      type: 'lead_note',
+      at: n.created_at,
+      title: n.lead_name || 'Lead',
+      detail: n.body,
+      author: n.author,
+      lead_id: n.lead_id,
+    });
+  }
+  for (const c of clickRows || []) {
+    timeline.push({
+      type: 'call_click',
+      at: c.clicked_at,
+      title: c.lead_name || c.lead_phone || 'Llamada',
+      detail: `${c.lead_phone || ''} · ${c.clicked_by || rep.name}`,
+      lead_id: c.lead_id,
+    });
+  }
+  for (const tk of taskRows || []) {
+    timeline.push({
+      type: 'task',
+      at: tk.created_at,
+      title: tk.title,
+      detail: tk.due_date ? `Vence: ${tk.due_date}` : '',
+      status: tk.status,
+      lead_id: tk.lead_id || '',
+    });
+  }
+  for (const m of agentMessages || []) {
+    if (m.role === 'user') {
+      timeline.push({
+        type: 'agent_chat',
+        at: m.created_at,
+        title: m.author_username || rep.name,
+        detail: sanitizeText(m.body, 180),
+      });
+    }
+  }
+
+  timeline.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+
+  return {
+    rep,
+    leads,
+    tasks: taskRows || [],
+    call_clicks: clickRows || [],
+    agent_messages: agentMessages || [],
+    timeline: timeline.slice(0, 120),
+  };
+}

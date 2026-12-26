@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" preserveAspectRatio="none">
   <defs>
     <linearGradient id="ribbon">
-      <stop stop-color="#9a59ff" stop-opacity=".23"/>
-      <stop offset=".32" stop-color="#945bff" stop-opacity=".035"/>
-      <stop offset=".65" stop-color="#8f50f0" stop-opacity=".025"/>
-      <stop offset="1" stop-color="#b862f8" stop-opacity=".2"/>
+      <stop stop-color="#f04a23" stop-opacity=".26"/>
+      <stop offset=".32" stop-color="#ffcd05" stop-opacity=".05"/>
+      <stop offset=".65" stop-color="#f04a23" stop-opacity=".035"/>
+      <stop offset="1" stop-color="#ffcd05" stop-opacity=".22"/>
     </linearGradient>
   </defs>
   <g fill="none" stroke="url(#ribbon)" stroke-width=".65">

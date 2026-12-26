@@ -239,7 +239,7 @@
                     <button type="button" id="agent-add" class="agent-tool" data-i18n-label="agent_actions" aria-expanded="false" aria-controls="agent-actions"><svg class="crm-icon" aria-hidden="true"><use href="#ci-plus"/></svg></button>
                     <span class="tool-rule" aria-hidden="true"></span>
                     <button type="button" id="agent-mode" class="agent-tool" aria-expanded="false" aria-controls="agent-modes">
-                      <svg class="crm-icon agent-mode-icon" aria-hidden="true"><use href="#ci-bolt"/></svg><span>Swift</span><svg class="crm-icon" aria-hidden="true"><use href="#ci-down"/></svg>
+                      <svg class="crm-icon agent-mode-icon" aria-hidden="true"><use href="#ci-bolt"/></svg><span>Indie</span><svg class="crm-icon" aria-hidden="true"><use href="#ci-down"/></svg>
                     </button>
                     <span id="agent-status" role="status" aria-live="polite"></span>
                     <button type="button" class="agent-tool mic-btn" id="copilot-mic-btn" data-i18n-label="btn_mic" aria-pressed="false"><svg class="crm-icon" aria-hidden="true"><use href="#ci-mic"/></svg></button>
@@ -267,7 +267,7 @@
               <div id="agent-modes" class="agent-popover" role="group" aria-labelledby="agent-mode-title" hidden>
                 <strong id="agent-mode-title" data-i18n="agent_modes">Answer mode</strong>
                 <button type="button" data-mode="swift" aria-pressed="true">
-                  <svg class="crm-icon" aria-hidden="true"><use href="#ci-bolt"/></svg><span>Swift<small data-i18n="agent_swift"></small></span><svg class="crm-icon" aria-hidden="true"><use href="#ci-check"/></svg>
+                  <svg class="crm-icon" aria-hidden="true"><use href="#ci-bolt"/></svg><span>Indie<small data-i18n="agent_swift"></small></span><svg class="crm-icon" aria-hidden="true"><use href="#ci-check"/></svg>
                 </button>
                 <button type="button" data-mode="deep" aria-pressed="false">
                   <svg class="crm-icon" aria-hidden="true"><use href="#ci-layers"/></svg><span>Deep<small data-i18n="agent_deep"></small></span><svg class="crm-icon" aria-hidden="true"><use href="#ci-check"/></svg>
@@ -303,42 +303,82 @@
               </div>
             </div>
 
-            <!-- Individual rep Indie AI Panel (mirrors Indie mascot presentation) -->
+            <!-- Individual Employee Supervision + Personal Dark Indie AI Desk -->
             <div id="rep-panel-chat-view" class="rp-chat-wrap" hidden>
-              <div class="rp-panel-card">
-                <div class="rp-panel-head">
-                  <div class="rp-panel-head-left">
-                    <button type="button" class="btn ghost small" id="rp-back-btn" data-i18n="rp_back">← All 4 Panels</button>
-                    <div class="rp-indie-avatar">
-                      <svg width="34" height="34" aria-hidden="true"><use href="#ci-mascot"/></svg>
-                    </div>
-                    <div>
-                      <strong id="rp-active-name">Rep</strong>
-                      <span class="rp-active-sub" id="rp-active-sub">Indie · IND Construction</span>
-                    </div>
-                  </div>
-                  <div class="rp-panel-head-right">
-                    <span class="badge off-shift" id="rp-active-shift">--</span>
-                    <button type="button" class="btn ghost small" id="rp-manage-login-btn" data-i18n="rp_btn_login">Login</button>
-                    <button type="button" class="btn ghost small" id="rp-reset-chat-btn" data-i18n="rp_btn_reset">Reset chat</button>
+              <div class="rp-supervision-bar">
+                <div class="rp-panel-head-left">
+                  <button type="button" class="btn ghost small" id="rp-back-btn" data-i18n="rp_back">← All 4 Reps</button>
+                  <div class="rp-rep-initials" id="rp-active-initials">EP</div>
+                  <div>
+                    <strong id="rp-active-name">Rep</strong>
+                    <span class="rp-active-sub" id="rp-active-sub">Vendedor real · IND Construction</span>
                   </div>
                 </div>
+                <div class="rp-panel-head-right">
+                  <span class="badge off-shift" id="rp-active-shift">--</span>
+                  <button type="button" class="btn ghost small" id="rp-manage-login-btn" data-i18n="rp_btn_login">Login</button>
+                  <button type="button" class="btn ghost small" id="rp-reset-chat-btn" data-i18n="rp_btn_reset">Reset chat</button>
+                </div>
+              </div>
 
-                <div class="rp-panel-kpis" id="rp-active-kpis"></div>
+              <div class="rp-subtabs" role="tablist" aria-label="Employee workspace views">
+                <button type="button" class="rp-subtab active" data-rp-view="timeline" data-i18n="rp_tab_timeline">Activity &amp; Progress</button>
+                <button type="button" class="rp-subtab" data-rp-view="leads" data-i18n="rp_tab_leads">Assigned Leads &amp; Contacts</button>
+                <button type="button" class="rp-subtab" data-rp-view="desk" data-i18n="rp_tab_desk">Personal Indie AI Agent</button>
+              </div>
 
-                <div class="rp-messages" id="rp-messages" role="log" aria-live="polite"></div>
+              <div class="rp-panel-kpis" id="rp-active-kpis"></div>
 
-                <div class="rp-chips" id="rp-chips">
-                  <button type="button" class="c-chip" data-rp-chip="summary" data-i18n="rp_chip_summary">My pipeline summary</button>
-                  <button type="button" class="c-chip" data-rp-chip="followup" data-i18n="rp_chip_followup">Who should I call first?</button>
-                  <button type="button" class="c-chip" data-rp-chip="script" data-i18n="rp_chip_script">Draft SMS follow-up</button>
-                  <button type="button" class="c-chip" data-rp-chip="tasks" data-i18n="rp_chip_tasks">My pending tasks</button>
+              <!-- Sub-view 1: Timeline of everything done (lead sent, calls, notes, agent chats) -->
+              <div id="rp-view-timeline" class="rp-subview card">
+                <div id="rp-timeline-list" class="rp-timeline"></div>
+              </div>
+
+              <!-- Sub-view 2: Leads & contacts sent to this real salesperson + progress -->
+              <div id="rp-view-leads" class="rp-subview card" hidden>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th data-i18n="th_lead">Lead</th>
+                        <th data-i18n="th_phone_call">Phone / Contact</th>
+                        <th data-i18n="rp_col_sent_at">Sent to Rep</th>
+                        <th data-i18n="th_source">Source</th>
+                        <th data-i18n="th_status">Stage</th>
+                        <th data-i18n="rp_col_progress">Latest Progress</th>
+                      </tr>
+                    </thead>
+                    <tbody id="rp-leads-body"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Sub-view 3: Personal Dark Indie AI Agent Frontend (same presentation as IND Agent) -->
+              <div id="rp-view-desk" class="rp-subview rp-dark-desk" hidden>
+                <div class="rp-dark-hero" id="rp-dark-hero">
+                  <div class="rp-dark-emblem">
+                    <svg width="78" height="78" aria-hidden="true"><use href="#ci-mascot"/></svg>
+                  </div>
+                  <h2 id="rp-dark-greeting">Hola, ¿qué revisamos <em>hoy?</em></h2>
+                  <p id="rp-dark-sub" class="rp-dark-sub"></p>
                 </div>
 
-                <form id="rp-chat-form" class="rp-composer">
-                  <input id="rp-chat-input" type="text" maxlength="800" autocomplete="off" data-i18n-ph="rp_ph_input" placeholder="Ask Indie about this rep's leads, calls or follow-ups..." />
-                  <button type="submit" class="btn primary small" id="rp-chat-send" data-i18n="rp_btn_send">Send</button>
-                </form>
+                <div class="rp-messages rp-messages-dark" id="rp-messages" role="log" aria-live="polite"></div>
+
+                <div class="rp-dark-bottom">
+                  <form id="rp-chat-form" class="rp-composer rp-composer-dark">
+                    <input id="rp-chat-input" type="text" maxlength="800" autocomplete="off" data-i18n-ph="rp_ph_input" placeholder="Pregúntale a tu agente Indie sobre tus leads, llamadas o seguimientos..." />
+                    <button type="submit" class="rp-dark-send" id="rp-chat-send" aria-label="Send">
+                      <svg class="crm-icon" aria-hidden="true"><use href="#ci-up"/></svg>
+                    </button>
+                  </form>
+                  <div class="rp-chips rp-chips-dark" id="rp-chips">
+                    <button type="button" class="c-chip" data-rp-chip="summary" data-i18n="rp_chip_summary">My pipeline summary</button>
+                    <button type="button" class="c-chip" data-rp-chip="followup" data-i18n="rp_chip_followup">Who should I call first?</button>
+                    <button type="button" class="c-chip" data-rp-chip="script" data-i18n="rp_chip_script">Draft SMS follow-up</button>
+                    <button type="button" class="c-chip" data-rp-chip="tasks" data-i18n="rp_chip_tasks">My pending tasks</button>
+                  </div>
+                </div>
               </div>
             </div>
 
