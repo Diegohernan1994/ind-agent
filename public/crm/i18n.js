@@ -758,7 +758,13 @@
     },
   };
 
-  let currentLang = 'en';
+  let currentLang = (() => {
+    try {
+      return localStorage.getItem('swift_crm_lang') === 'en' ? 'en' : 'es';
+    } catch {
+      return 'es';
+    }
+  })();
   function t(key, vars = {}) {
     let str = DICT[currentLang]?.[key] ?? DICT.en[key] ?? key;
     for (const [k, v] of Object.entries(vars)) {

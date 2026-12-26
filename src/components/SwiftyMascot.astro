@@ -5,13 +5,13 @@
       type="button"
       class="teaser-body"
       id="swifty-teaser-open"
-      aria-label="Open chat with Indie AI Advisor"
+      aria-label="Abrir chat con Indie Asesor IA"
     >
       <span class="teaser-eyebrow">
         <span class="live-dot" aria-hidden="true"></span>
-        Indie · AI Advisor
+        <span class="teaser-eyebrow-text">Indie · Asesor IA</span>
       </span>
-      <span class="teaser-text">Hi! What shall we look into today?</span>
+      <span class="teaser-text">¡Hola! ¿Qué proyecto querés construir hoy?</span>
     </button>
     <button
       type="button"
@@ -114,7 +114,7 @@
     </span>
     <span class="launcher-copy">
       <strong>Indie</strong>
-      <small>AI Advisor</small>
+      <small id="launcher-role-label">Asesor IA</small>
     </span>
   </button>
 
@@ -444,7 +444,7 @@
   const history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
   const MASCOT_LANG_KEY = 'ind_mascot_lang';
   let spanish = (() => {
-    try { return localStorage.getItem(MASCOT_LANG_KEY) === 'es'; } catch { return false; }
+    try { return localStorage.getItem(MASCOT_LANG_KEY) !== 'en'; } catch { return true; }
   })();
   let statusLabel = 'IND Construction';
   const copy = (en: string, es: string) => spanish ? es : en;
@@ -467,6 +467,14 @@
       subEl.innerHTML = spanish
         ? 'Soy <strong>Indie</strong>—consultame sobre cocinas, ADUs, ampliaciones, exteriores, diseño y permisos, o financiamiento HFS.'
         : 'I’m <strong>Indie</strong>—ask about kitchen remodeling, ADUs, home additions, exteriors, design &amp; permits, or HFS financing.';
+    }
+    const teaserEyebrow = document.querySelector<HTMLElement>('.teaser-eyebrow-text');
+    if (teaserEyebrow) {
+      teaserEyebrow.textContent = copy('Indie · AI Advisor', 'Indie · Asesor IA');
+    }
+    const launcherRole = document.querySelector<HTMLElement>('#launcher-role-label');
+    if (launcherRole) {
+      launcherRole.textContent = copy('AI Advisor', 'Asesor IA');
     }
     const teaserText = document.querySelector<HTMLElement>('.teaser-text');
     if (teaserText) {
@@ -1333,7 +1341,7 @@
   }
   .launcher-copy { display: grid; text-align: left; line-height: 1.08; }
   .launcher-copy strong { font-size: .95rem; font-weight: 800; letter-spacing: .04em; color: #fff; }
-  .launcher-copy small { font-size: .68rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #d7b4ff; }
+  .launcher-copy small { font-size: .68rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #ffcd05; }
 
   @keyframes swifty-float {
     0%, 100% { transform: translateY(0); }
