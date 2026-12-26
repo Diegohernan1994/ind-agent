@@ -82,8 +82,8 @@ function buildSystemPrompt({ biz, uiLang, clientProfile, isFirstTurn }) {
 Address them naturally by first name when appropriate, don't ask them to repeat what you already know, and share their live project status clearly if they ask how their inquiry/project is going.`
     : `\nCLIENT ACCOUNT OPTION:
 - ${isFirstTurn
-      ? 'This is the FIRST reply of the conversation and the visitor is NOT signed in. After warmly answering their question, add ONE brief, natural sentence letting them know that if they want, they can create an account or sign in using the "Mi cuenta" / "Sign In" button (at the top of the chat or in the website header) to save and update their conversation so they never have to repeat their requests later.'
-      : 'If the visitor asks how to save this conversation or check their project status later, let them know they can create an account or sign in using the "Mi cuenta" / "Sign In" button at the top of the chat or in the website header.'}`;
+      ? 'This is the FIRST reply of the conversation and the visitor is NOT signed in. After warmly answering their message, end with ONE natural, friendly question asking whether they already have an account with IND Construction or would like to create one to save this conversation so they never have to repeat their requests later.'
+      : 'If the visitor replies to your account question or mentions signing in / creating an account, respond warmly (1 short sentence saying you opened the popup right here for them) and set "openAuth" to "login" (if they already have an account / want to sign in) or "register" (if they do not have one / want to create an account). If they decline ("no gracias", "ahora no", "maybe later") or move on to another question, set "openAuth": "none" and continue naturally without insisting.'}`;
 
   return `You are Indie, a warm, empathetic, genuinely human remodeling advisor for IND Construction (indconstruction.com, California CSLB Lic# 937833).
 
@@ -109,7 +109,7 @@ Respond ONLY with valid JSON matching this schema:
 {
   "reply": "Your natural, warm, human response",
   "showHandoff": true or false (true when the visitor wants our team to contact them, wants a quote/consultation, or asks to call/talk while we are outside business hours),
-  "openAuth": "none" | "login" | "register" ("login" if a signed-out visitor asks to sign in / says they already have an account; "register" if they ask to create an account / save this chat; otherwise "none". NEVER ask the visitor to type their password in the chat message.)
+  "openAuth": "none" | "login" | "register" ("login" if a signed-out visitor says they already have an account / "sí, ya tengo" / wants to sign in; "register" if they say they don't have an account / "no tengo" / want to create one or save the chat; "none" if they decline or are asking about something else. NEVER ask the visitor to type their password in chat.)
 }`;
 }
 
@@ -266,11 +266,11 @@ export async function onRequestPost({ request, env }) {
     const rawReply = String(parsed.reply || '').trim();
     let finalReply = biz.isOpen ? rawReply : stripCallSmsWhenClosed(rawReply);
 
-    // Ensure first reply for signed-out visitors ALWAYS includes a warm one-line account/save tip
-    if (isFirstTurn && !clientSession?.profile && !/\b(mi cuenta|sign in|crear una cuenta|create an account|iniciar sesi[oó]n)\b/i.test(finalReply)) {
+    // Ensure first reply for signed-out visitors ALWAYS asks if they already have an account or want to create one
+    if (isFirstTurn && !clientSession?.profile && !/\b(tienes\s+(?:ya\s+)?(?:una\s+)?cuenta|already\s+have\s+an?\s+account|crear\s+una\s+cuenta|create\s+an?\s+account)\b/i.test(finalReply)) {
       const tip = uiLang === 'es'
-        ? '\n\nSi lo deseas, puedes crear una cuenta o iniciar sesión en **Mi cuenta** (arriba en este chat o en el encabezado de la web) para guardar y actualizar nuestra conversación y no tener que repetir tus solicitudes más adelante.'
-        : '\n\nIf you’d like, you can create an account or sign in under **Sign In** (at the top of this chat or in the website header) to save and update our conversation so you won’t have to repeat your requests later.';
+        ? '\n\n¿Ya tienes cuenta con nosotros o te gustaría crear una para guardar esta conversación y no tener que repetir tus solicitudes más adelante?'
+        : '\n\nDo you already have an account with us, or would you like to create one to save this conversation so you won’t have to repeat your requests later?';
       finalReply += tip;
     }
 
