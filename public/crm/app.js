@@ -252,7 +252,11 @@
 
     if (state.authenticated) {
       state.user = data.user || null;
-      const isAdminUser = !state.user || state.user.role === 'superadmin' || state.user.role === 'tenant_admin';
+      const isAdminUser = isAdminRole();
+      for (const node of $$('#drawer-delete-btn,#export-csv-btn,#export-json-btn,#open-copilot-top,.agent-sound')) node.hidden=!isAdminUser;
+      $('#drawer-edit-form').elements.assigned_to.disabled=!isAdminUser;
+      $('#review-memories').hidden=!isAdminUser;
+      $('#rp-archive').hidden=!isAdminUser;
       $('#auth-view').hidden = true;
       $('#app-view').hidden = false;
       $('#user-name').textContent = state.user?.full_name || state.user?.username || 'Admin';
@@ -323,6 +327,8 @@
 
   $('#logout-btn').addEventListener('click', async () => {
     await api('/api/crm/auth/logout', { method: 'POST' });
+    reviewDialog.close();
+    clear(reviewList);
     state.authenticated = false;
     state.csrfToken = '';
     drawerRequest++;
@@ -338,7 +344,7 @@
   // ---------- Tabs ----------
 
   function switchTab(tab) {
-    if (!TAB_TITLE_KEYS[tab]) return;
+    if (!TAB_TITLE_KEYS[tab] || (!isAdminRole() && !['rep-panels','leads','tasks','pipeline','overview','support'].includes(tab))) return;
     closeAgentPopover();
     if (tab !== 'agent' && (state.recording || recognition || micPending)) {
       chatTurn++;
@@ -948,6 +954,7 @@
   // ---------- Analytics (CRM + Web) ----------
 
   async function loadAnalytics() {
+    if (!isAdminRole()) return;
     const [crmRes, webRes] = await Promise.all([
       api('/api/crm/analytics/crm?days=30'),
       api('/api/crm/analytics/web?days=30'),
@@ -1084,6 +1091,7 @@
   // ---------- Webhooks ----------
 
   async function loadWebhooks() {
+    if (!isAdminRole()) return;
     const { data } = await api('/api/crm/webhooks/config');
     if (!data?.ok) return;
     $('#wh-leads-url').value = data.leads_webhook_url || '';
@@ -1925,6 +1933,7 @@
 
   let teamRequest = 0;
   async function loadTeam() {
+    if (!isAdminRole()) return;
     const request = ++teamRequest;
     const { data } = await api('/api/crm/team');
     if (request !== teamRequest || !data?.ok) return;
@@ -2047,41 +2056,16 @@
     return svg;
   }
 
-  const CANONICAL_REP_SLUGS = {
-    rep_camila: 'ethan',
-    rep_lucas: 'noah',
-    rep_valentina: 'liam',
-    rep_mateo: 'mason',
-    rep_ethan: 'ethan',
-    rep_noah: 'noah',
-    rep_liam: 'liam',
-    rep_mason: 'mason',
-  };
-  const STATIC_REP_SLUGS = new Set(['ethan', 'noah', 'liam', 'mason']);
-
   function repSlug(panel) {
-    const id = String(panel?.id || '').toLowerCase();
-    for (const [suffix, canonical] of Object.entries(CANONICAL_REP_SLUGS)) {
-      if (id === suffix || id.endsWith(`_${suffix}`) || id.includes(suffix)) return canonical;
-    }
-    const emailPrefix = panel?.email && panel.email.includes('@') ? panel.email.split('@')[0].toLowerCase() : '';
-    if (STATIC_REP_SLUGS.has(emailPrefix)) return emailPrefix;
-    const firstName = String(panel?.name || '')
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)[0]
-      .replace(/[^a-z0-9_-]/g, '');
-    if (STATIC_REP_SLUGS.has(firstName)) return firstName;
-    if (panel?.linked_account?.username) return panel.linked_account.username.toLowerCase();
-    return emailPrefix || firstName || id.replace(/[^a-z0-9_-]/g, '');
+    const codes = {rep_camila:'ethan',rep_ethan:'ethan', rep_lucas:'noah',rep_noah:'noah',
+      rep_valentina:'liam',rep_liam:'liam',rep_mateo:'mason',rep_mason:'mason'};
+    return codes[panel.id.replace(/^ind-main_/,'')] || panel.id;
   }
 
   function repDirectUrl(panel) {
-    const slug = repSlug(panel);
-    if (STATIC_REP_SLUGS.has(slug)) {
-      return `${window.location.origin}/vendedor/${encodeURIComponent(slug)}/`;
-    }
-    return `${window.location.origin}/crm/?rep=${encodeURIComponent(slug)}`;
+    const key = repSlug(panel);
+    const suffix=key===panel.id ? 'desk/?id='+encodeURIComponent(key) : key+'/';
+    return location.origin+'/vendedor/'+suffix;
   }
 
   function formatRepActiveSub(panel) {
@@ -2099,7 +2083,6 @@
     return (
       panels.find((p) => p.id.toLowerCase() === q) ||
       panels.find((p) => repSlug(p) === q) ||
-      panels.find((p) => (p.name || '').toLowerCase().startsWith(q)) ||
       null
     );
   }
@@ -2246,7 +2229,7 @@
     const desk = $('#rp-view-desk');
     if (!box) return;
     if (desk) desk.classList.add('has-messages');
-    const { actions = [], learned = [], draft = null } = opts || {};
+    const {learned = []} = opts;
     const row = el('div', { class: `rp-msg ${role === 'user' ? 'user' : 'assistant'}` });
     if (role !== 'user') {
       const av = el('div', { class: 'rp-msg-avatar' });
@@ -2256,51 +2239,16 @@
     const bubble = el('div', { class: 'rp-msg-bubble' });
     bubble.appendChild(document.createTextNode(String(body || '')));
 
-    if ((Array.isArray(actions) && actions.length) || (Array.isArray(learned) && learned.length)) {
-      const wrap = el('div', { class: 'rp-action-badges' });
-      for (const a of actions || []) {
-        let label = '';
-        if (a.type === 'update_lead_stage') label = `✓ ${a.lead_name || ''}: ${stageLabel(a.status || 'new')}`;
-        else if (a.type === 'add_lead_note') label = `✓ ${t('rp_action_note_saved', { name: a.lead_name || '' })}`;
-        else if (a.type === 'create_task') label = `✓ ${t('rp_action_task_created', { title: a.title || '' })}`;
-        else if (a.title || a.summary) label = `✓ ${a.title || a.summary}`;
-        if (label) wrap.appendChild(el('span', { class: 'rp-action-badge' }, label));
-      }
-      for (const m of learned || []) {
-        const fact = typeof m === 'string' ? m : String(m?.fact || '');
-        if (!fact) continue;
-        wrap.appendChild(el('span', { class: 'rp-action-badge' }, `🧠 ${t('rp_learned_prefix')}: ${fact.slice(0, 72)}`));
-      }
-      if (wrap.childElementCount) bubble.appendChild(wrap);
-    }
-
-    if (draft && draft.body) {
-      const dWrap = el('div', { class: 'rp-draft-actions' });
-      if (draft.to_email) {
-        const subj = draft.subject || say('Seguimiento — IND Construction', 'Follow-up — IND Construction');
-        const mailHref = `mailto:${encodeURIComponent(draft.to_email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(draft.body)}`;
-        dWrap.appendChild(el('a', { class: 'rp-draft-btn', href: mailHref }, t('rp_draft_open_email')));
-      }
-      if (draft.to_phone) {
-        const cleanTel = String(draft.to_phone).replace(/[^+\d]/g, '');
-        if (cleanTel) {
-          const smsHref = `sms:${cleanTel}?&body=${encodeURIComponent(draft.body)}`;
-          dWrap.appendChild(el('a', { class: 'rp-draft-btn', href: smsHref }, t('rp_draft_open_sms')));
-        }
-      }
-      const copyBtn = el('button', { type: 'button', class: 'rp-draft-btn secondary' }, t('rp_draft_copy'));
-      copyBtn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(draft.body);
-          copyBtn.textContent = t('rp_draft_copied');
-          setTimeout(() => { copyBtn.textContent = t('rp_draft_copy'); }, 1600);
-        } catch {
-          // ignore clipboard failure
-        }
-      });
-      dWrap.appendChild(copyBtn);
-      bubble.appendChild(dWrap);
-    }
+    const repId=state.activeRepPanelId;
+    if(role==='assistant') window.renderIndieTurn(bubble,opts,{
+      es:spanish(),panel:true,repId,actorId:state.user?.id,
+      api:(path,init)=>api((path.startsWith('/leads/')?'/api/crm':'/api/crm/rep-panels/'+encodeURIComponent(repId))+path,init),
+      refresh:async()=>{
+        if(repId!==state.activeRepPanelId) return;
+        await Promise.all([refreshRepPanelActivity(repId),loadRepPanels(),loadLeads(),loadBoard(),loadTasks(),loadAnalytics()]);
+      },
+    });
+    for(const m of learned) bubble.append(el('span',{class:'rp-action-badge'},m.fact||''));
 
     if (metaText) bubble.appendChild(el('span', { class: 'rp-msg-meta' }, metaText));
     row.appendChild(bubble);
@@ -2355,11 +2303,19 @@
     }
   }
 
+  let panelVersion=0;
   async function refreshRepPanelActivity(repId, opts = {}) {
+    const version=++panelVersion;
     const { preserveChat = false } = opts || {};
     const panel = state.repPanels.find((r) => r.id === repId);
     const { data } = await api(`/api/crm/rep-panels/${encodeURIComponent(repId)}/activity`);
-    if (!data?.ok) return;
+    if (!data?.ok || version!==panelVersion || repId!==state.activeRepPanelId) return;
+    for(let page=2;data.hasMore;page++){
+      const next=await api(`/api/crm/rep-panels/${encodeURIComponent(repId)}/activity?page=${page}`);
+      if(!next.data?.ok || version!==panelVersion || repId!==state.activeRepPanelId) return;
+      data.leads.push(...next.data.leads);
+      data.hasMore=next.data.hasMore;
+    }
 
     const tlList = $('#rp-timeline-list');
     if (tlList) {
@@ -2438,7 +2394,7 @@
           appendRepMessage(
             m.role,
             m.body,
-            m.role === 'assistant' ? 'Indie · IND Construction' : m.author_username || panel?.name || ''
+            m.role === 'assistant' ? 'Indie · IND Construction' : m.author_username || panel?.name || '',m
           );
         }
       }
@@ -2448,6 +2404,10 @@
   async function openRepPanel(repId, initialView = '') {
     const panel = state.repPanels.find((r) => r.id === repId);
     if (!panel) return;
+    if(state.activeRepPanelId!==repId) {
+      for(const sel of ['#rp-messages','#rp-timeline-list','#rp-leads-body']) clear($(sel));
+      $('#rp-chat-input').value='';
+    }
     state.activeRepPanelId = repId;
     const overview = $('#rep-panels-overview');
     const chatView = $('#rep-panel-chat-view');
@@ -2476,7 +2436,7 @@
   async function sendRepPanelChat(text) {
     const repId = state.activeRepPanelId;
     const clean = String(text || '').trim();
-    if (!repId || !clean) return;
+    if (!repId || !clean || $('#rp-chat-send').disabled) return;
     const input = $('#rp-chat-input');
     const sendBtn = $('#rp-chat-send');
     if (input) input.value = '';
@@ -2488,6 +2448,7 @@
         method: 'POST',
         body: JSON.stringify({ question: clean, lang }),
       });
+      if (state.activeRepPanelId!==repId) return;
       if (!res.ok || !data?.ok) {
         appendRepMessage('assistant', data?.error || t('save_failed'), 'Indie');
       } else {
@@ -2498,7 +2459,7 @@
           'assistant',
           data.assistant_message?.body || data.reply || '',
           'Indie · IND Construction',
-          { actions, learned, draft }
+          { ...data.assistant_message, learned, draft }
         );
         await loadRepPanels();
         await refreshRepPanelActivity(repId, { preserveChat: true });
@@ -2776,6 +2737,66 @@
     ]);
   }
 
+  const reviewDialog=$('#review-dialog');
+  const reviewList=$('#review-list');
+  let reviewRequest=0;
+  async function reviewEntries(archive=false) {
+    if (!isAdminRole()) return;
+    const rep=state.activeRepPanelId;
+    const version=++reviewRequest;
+    $('#review-title').textContent=archive?t('rp_archive'):t('review_memories');
+    reviewList.textContent=say('Cargando…','Loading…');
+    if (!reviewDialog.open) reviewDialog.showModal();
+    try {
+      const {data}=await api(archive?'/api/crm/rep-panels/'+encodeURIComponent(rep)+'/messages?archive=1':'/api/crm/memories');
+      if (version!==reviewRequest || !isAdminRole()) return;
+      if(!data?.ok) throw Error();
+      clear(reviewList);
+      const entries=archive?data.messages:data.memories;
+      reviewList.append(el('p',{class:'muted'},archive ?
+        say('Últimos 150 mensajes archivados','Last 150 archived messages') :
+        say('Últimos 100 recuerdos. Las reglas del equipo se comparten con todos los vendedores.','Last 100 memories. Team rules are shared with all sales reps.')));
+      if(!entries.length) reviewList.append(el('p',{},say('Sin registros','No records')));
+      for (const item of entries){
+        const row=el('section');
+        if(archive){
+          row.append(el('strong',{},(item.author_username || item.role)+' · '+fmtCaTime(item.created_at)),el('p',{},item.body));
+          if(item.proposal) {
+            row.append(el('small',{},[item.proposal.state,item.proposal.reviewedBy,item.proposal.reviewedAt].filter(Boolean).join(' · ')));
+            for(const action of item.proposal.actions) row.append(el('p',{},[action.lead_name,action.status,action.priority,action.title,action.body].filter(Boolean).join(' · ')));
+          }
+        }else{
+          row.append(el('strong',{},(item.lead_name || item.rep_name || 'IND')+' · '+item.category),el('p',{},item.fact));
+          const choice=el('select',{'aria-label':say('Visibilidad','Audience')});
+          const scopes=[['private',say('Solo administración','Management only')],['sales',item.scope_type==='admin'?say('Todo el equipo','Whole team'):say('Vendedor asignado','Assigned seller')]];
+          if(item.scope_type==='client') scopes.push(['client',say('Cliente y vendedor','Customer and seller')]);
+          for(const [value,text] of scopes)choice.append(el('option',{value},text));
+          choice.value=item.audience;
+          const remove=el('button',{type:'button',class:'btn ghost small'},say('Eliminar','Delete'));
+          const change=async method=>{
+            if (!confirm((method==='PATCH'?choice.selectedOptions[0].textContent:remove.textContent)+'\n\n'+item.fact)) {
+              choice.value=item.audience;
+              return;
+            }
+            choice.disabled=remove.disabled=true;
+            try {
+              const r=await api('/api/crm/memories/'+encodeURIComponent(item.id),{method,body:JSON.stringify({audience:choice.value})});
+              if(!r.data?.ok) throw Error();
+              if(reviewDialog.open) await reviewEntries();
+            }catch{ choice.value=item.audience; alert(t('save_failed')); }
+            finally{choice.disabled=remove.disabled=false;}
+          };
+          choice.addEventListener('change',()=>change('PATCH'));
+          remove.addEventListener('click',()=>change('DELETE'));
+          row.append(choice,remove);
+        }
+        reviewList.append(row);
+      }
+    }catch{reviewList.textContent=say('No se pudo cargar.','Could not load records.');}
+  }
+  $('#review-memories').addEventListener('click',()=>reviewEntries());
+  $('#rp-archive').addEventListener('click',()=>reviewEntries(true));
+
   // ---------- Support Reports & Screenshot Uploads ----------
   let supportAttachments = [];
 
@@ -2867,7 +2888,7 @@
     const { data } = await api('/api/crm/support');
     if (!data?.ok) return;
     const dest = $('#support-dest-label');
-    if (dest) dest.textContent = t('support_sub', { email: data.supportEmail || 'ctapls2021@gmail.com' });
+    if (dest) dest.textContent = t('support_sub', { email: data.supportEmail || 'info@indconstruction.com' });
     clear(list);
     const tickets = data.tickets || [];
     if (!tickets.length) {
@@ -2898,7 +2919,7 @@
         });
         await loadSupport();
       });
-      meta.appendChild(toggleBtn);
+      if (isAdminRole()) meta.appendChild(toggleBtn);
       head.append(left, meta);
       card.append(head, el('div', { class: 'sup-ticket-body' }, tk.message));
       if (Array.isArray(tk.attachments) && tk.attachments.length) {

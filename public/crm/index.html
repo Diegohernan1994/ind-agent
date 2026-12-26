@@ -289,16 +289,17 @@
 
           <!-- TAB: SALES REP INDIVIDUAL AI PANELS -->
           <section class="tab-panel" id="tab-rep-panels">
-            <!-- Admin overview of all 4 sales rep panels -->
+            <!-- Admin overview of sales rep panels -->
             <div id="rep-panels-overview">
               <div class="card">
                 <div class="card-head rep-overview-head">
                   <div>
-                    <span class="rp-role-badge" id="rp-role-badge" data-i18n="rp_badge_admin">Admin Overview · All 4 Panels</span>
+                    <span class="rp-role-badge" id="rp-role-badge" data-i18n="rp_badge_admin">Admin Overview · Sales team</span>
                     <h2 data-i18n="rp_title">Sales Rep AI Panels</h2>
                     <p class="muted" id="rp-subtitle" data-i18n="rp_sub_admin">Monitor, manage logins, and open each sales rep's individual Indie AI panel.</p>
                   </div>
                 </div>
+                <button type="button" class="btn ghost small" id="review-memories" data-i18n="review_memories" hidden>Memoria y privacidad</button>
                 <div id="rep-panels-grid" class="rp-grid"></div>
               </div>
             </div>
@@ -307,7 +308,7 @@
             <div id="rep-panel-chat-view" class="rp-chat-wrap" hidden>
               <div class="rp-supervision-bar">
                 <div class="rp-panel-head-left">
-                  <button type="button" class="btn ghost small" id="rp-back-btn" data-i18n="rp_back">← All 4 Reps</button>
+                  <button type="button" class="btn ghost small" id="rp-back-btn" data-i18n="rp_back">← All reps</button>
                   <div class="rp-rep-initials" id="rp-active-initials">EP</div>
                   <div>
                     <strong id="rp-active-name">Rep</strong>
@@ -317,10 +318,12 @@
                 <div class="rp-panel-head-right">
                   <span class="badge off-shift" id="rp-active-shift">--</span>
                   <button type="button" class="btn ghost small" id="rp-manage-login-btn" data-i18n="rp_btn_login">Login</button>
+                  <button type="button" class="btn ghost small" id="rp-archive" data-i18n="rp_archive" hidden>Archivo</button>
                   <button type="button" class="btn ghost small" id="rp-reset-chat-btn" data-i18n="rp_btn_reset">Reset chat</button>
                 </div>
               </div>
 
+              <small class="muted" data-i18n="rp_shared">Chat compartido entre el vendedor y administración</small>
               <div class="rp-subtabs" role="tablist" aria-label="Employee workspace views">
                 <button type="button" class="rp-subtab active" data-rp-view="timeline" data-i18n="rp_tab_timeline">Activity &amp; Progress</button>
                 <button type="button" class="rp-subtab" data-rp-view="leads" data-i18n="rp_tab_leads">Assigned Leads &amp; Contacts</button>
@@ -1002,7 +1005,12 @@
       </div>
     </dialog>
 
+    <dialog id="review-dialog" class="rp-dialog" aria-labelledby="review-title">
+      <form method="dialog" class="card-head"><h2 id="review-title"></h2><button class="btn ghost small" aria-label="Cerrar">×</button></form>
+      <div id="review-list"></div>
+    </dialog>
     <script src="/crm/i18n.js" defer></script>
+    <script src="/crm/rep-turn.js" defer></script>
     <script src="/crm/app.js" defer></script>
   </body>
 </html>

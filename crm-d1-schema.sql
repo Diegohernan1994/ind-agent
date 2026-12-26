@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS leads (
   priority TEXT NOT NULL DEFAULT 'warm',
   deal_value REAL NOT NULL DEFAULT 0,
   assigned_to TEXT NOT NULL DEFAULT '',
+  owner_rep_id TEXT NOT NULL DEFAULT '',
+  handoff_id TEXT NOT NULL DEFAULT '',
   city TEXT NOT NULL DEFAULT '',
   website TEXT NOT NULL DEFAULT '',
   ai_summary TEXT NOT NULL DEFAULT '',
@@ -67,6 +69,9 @@ CREATE TABLE IF NOT EXISTS leads (
 CREATE INDEX IF NOT EXISTS idx_leads_tenant_created ON leads(tenant_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_leads_tenant_status ON leads(tenant_id, status);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ind_handoff ON leads(tenant_id, handoff_id) WHERE handoff_id <> '';
+CREATE INDEX IF NOT EXISTS idx_ind_owner ON leads(tenant_id, owner_rep_id, created_at);
+
 CREATE TABLE IF NOT EXISTS lead_notes (
   id TEXT PRIMARY KEY,
   lead_id TEXT NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
@@ -84,9 +89,12 @@ CREATE TABLE IF NOT EXISTS tasks (
   due_date TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'open',
   assignee TEXT NOT NULL DEFAULT '',
+  owner_rep_id TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_tenant ON tasks(tenant_id, status, due_date);
+
+CREATE INDEX IF NOT EXISTS idx_ind_tasks ON tasks(tenant_id, owner_rep_id, status);
 
 CREATE TABLE IF NOT EXISTS site_visits (
   id TEXT PRIMARY KEY,
@@ -171,6 +179,8 @@ CREATE TABLE IF NOT EXISTS rep_agent_messages (
   role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
   body TEXT NOT NULL,
   author_username TEXT NOT NULL DEFAULT '',
+  archived INTEGER NOT NULL DEFAULT 0,
+  details TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_rep_msg_tenant_rep ON rep_agent_messages(tenant_id, rep_id, created_at ASC);
@@ -178,6 +188,7 @@ CREATE INDEX IF NOT EXISTS idx_rep_msg_tenant_rep ON rep_agent_messages(tenant_i
 CREATE TABLE IF NOT EXISTS support_tickets (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  reporter_id TEXT NOT NULL DEFAULT '',
   reporter_name TEXT NOT NULL DEFAULT '',
   reporter_username TEXT NOT NULL DEFAULT '',
   subject TEXT NOT NULL,
@@ -197,6 +208,7 @@ CREATE TABLE IF NOT EXISTS ai_memories (
   tenant_id TEXT NOT NULL,
   scope_type TEXT NOT NULL CHECK(scope_type IN ('client', 'rep', 'admin')),
   scope_id TEXT NOT NULL DEFAULT '',
+  audience TEXT NOT NULL DEFAULT 'private',
   category TEXT NOT NULL DEFAULT 'insight',
   fact TEXT NOT NULL,
   confidence INTEGER NOT NULL DEFAULT 80,

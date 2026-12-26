@@ -8,10 +8,11 @@
 
 import { generateToken, sanitizeText } from './_crm_security.js';
 
-let memorySchemaReady = false;
+import { upgradeMemories } from './_schema.js';
+const initialized = new WeakSet();
 
 export async function ensureMemoryTable(db) {
-  if (!db || memorySchemaReady) return;
+  if (!db || initialized.has(db)) return;
   await db.batch([
     db.prepare(`
       CREATE TABLE IF NOT EXISTS ai_memories (
@@ -29,7 +30,8 @@ export async function ensureMemoryTable(db) {
     `),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_ai_mem_scope ON ai_memories(tenant_id, scope_type, scope_id, updated_at DESC)'),
   ]);
-  memorySchemaReady = true;
+  await upgradeMemories(db);
+  initialized.add(db);
 }
 
 function normFact(text) {
@@ -52,10 +54,14 @@ export async function saveMemory(db, tenantId, { scope_type, scope_id = '', cate
   const cleanSource = sanitizeText(String(source || 'chat'), 60);
   const now = new Date().toISOString();
 
+  if (!cleanScopeId) return null;
+  const audience = cleanSource === 'web_chat' && validType === 'client' ? 'client' :
+    cleanSource === 'rep_chat' && validType !== 'admin' ? 'sales' : 'private';
+
   // Deduplicate against recent memories in the same scope
   const { results: existing } = await db
-    .prepare('SELECT id, fact FROM ai_memories WHERE tenant_id = ? AND scope_type = ? AND scope_id = ? ORDER BY updated_at DESC LIMIT 100')
-    .bind(tenantId, validType, cleanScopeId)
+    .prepare('SELECT id, fact FROM ai_memories WHERE tenant_id = ? AND scope_type = ? AND scope_id = ? AND audience = ? AND source = ? ORDER BY updated_at DESC LIMIT 100')
+    .bind(tenantId, validType, cleanScopeId, audience, cleanSource)
     .all()
     .catch(() => ({ results: [] }));
 
@@ -65,8 +71,8 @@ export async function saveMemory(db, tenantId, { scope_type, scope_id = '', cate
     if (rowNorm === targetNorm || (targetNorm.length > 20 && (rowNorm.includes(targetNorm) || targetNorm.includes(rowNorm)))) {
       const keptFact = cleanFact.length >= row.fact.length ? cleanFact : row.fact;
       await db
-        .prepare('UPDATE ai_memories SET fact = ?, category = ?, updated_at = ? WHERE id = ? AND tenant_id = ?')
-        .bind(keptFact, cleanCat, now, row.id, tenantId)
+        .prepare('UPDATE ai_memories SET fact = ?, category = ?, updated_at = ? WHERE id = ? AND tenant_id = ? AND audience = ?')
+        .bind(keptFact, cleanCat, now, row.id, tenantId, audience)
         .run()
         .catch(() => {});
       return { id: row.id, scope_type: validType, scope_id: cleanScopeId, category: cleanCat, fact: keptFact, updated: true };
@@ -76,10 +82,10 @@ export async function saveMemory(db, tenantId, { scope_type, scope_id = '', cate
   const id = `mem_${generateToken(10)}`;
   await db
     .prepare(
-      `INSERT INTO ai_memories (id, tenant_id, scope_type, scope_id, category, fact, confidence, source, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO ai_memories (id, tenant_id, scope_type, scope_id, category, fact, confidence, source, created_at, updated_at, audience)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .bind(id, tenantId, validType, cleanScopeId, cleanCat, cleanFact, Math.min(100, Math.max(10, Number(confidence) || 85)), cleanSource, now, now)
+    .bind(id, tenantId, validType, cleanScopeId, cleanCat, cleanFact, Math.min(100, Math.max(10, Number(confidence) || 85)), cleanSource, now, now, audience)
     .run();
 
   return { id, scope_type: validType, scope_id: cleanScopeId, category: cleanCat, fact: cleanFact, updated: false };
@@ -95,51 +101,31 @@ export async function saveMemoriesBatch(db, tenantId, items = []) {
   return saved;
 }
 
-export async function listMemoriesForRep(db, tenantId, repId, leadIds = [], limit = 60) {
+export async function listMemoriesForRep(db, tenantId, repId, limit = 60) {
   if (!db) return { client: [], rep: [], admin: [] };
   await ensureMemoryTable(db);
-  const safeLeadIds = Array.isArray(leadIds) ? leadIds.filter(Boolean).slice(0, 40) : [];
-
-  const [{ results: repRows }, { results: adminRows }, clientRows] = await Promise.all([
-    db
-      .prepare('SELECT id, scope_type, scope_id, category, fact, source, updated_at FROM ai_memories WHERE tenant_id = ? AND scope_type = ? AND scope_id = ? ORDER BY updated_at DESC LIMIT 25')
-      .bind(tenantId, 'rep', repId)
-      .all()
-      .catch(() => ({ results: [] })),
-    db
-      .prepare('SELECT id, scope_type, scope_id, category, fact, source, updated_at FROM ai_memories WHERE tenant_id = ? AND scope_type = ? ORDER BY updated_at DESC LIMIT 20')
-      .bind(tenantId, 'admin')
-      .all()
-      .catch(() => ({ results: [] })),
-    safeLeadIds.length
-      ? db
-          .prepare(
-            `SELECT id, scope_type, scope_id, category, fact, source, updated_at
-             FROM ai_memories
-             WHERE tenant_id = ? AND scope_type = 'client' AND scope_id IN (${safeLeadIds.map(() => '?').join(',')})
-             ORDER BY updated_at DESC
-             LIMIT ?`
-          )
-          .bind(tenantId, ...safeLeadIds, limit)
-          .all()
-          .then((r) => r?.results || [])
-          .catch(() => [])
-      : Promise.resolve([]),
+  // Never accept the caller's lead list as proof of assignment.
+  const [{results: repRows}, {results: adminRows}, {results: clientRows}] = await Promise.all([
+    db.prepare(`SELECT id,scope_type,scope_id,category,fact,source,updated_at FROM ai_memories
+      WHERE tenant_id=? AND scope_type='rep' AND scope_id=? AND audience='sales'
+      ORDER BY updated_at DESC LIMIT 25`).bind(tenantId,repId).all(),
+    db.prepare(`SELECT id,scope_type,scope_id,category,fact,source,updated_at FROM ai_memories
+      WHERE tenant_id=? AND scope_type='admin' AND audience='sales'
+      ORDER BY updated_at DESC LIMIT 20`).bind(tenantId).all(),
+    db.prepare(`SELECT m.id,m.scope_type,m.scope_id,m.category,m.fact,m.source,m.updated_at,l.name AS lead_name
+      FROM ai_memories m JOIN leads l ON l.tenant_id=m.tenant_id AND l.id=m.scope_id
+      WHERE m.tenant_id=? AND l.owner_rep_id=? AND m.scope_type='client' AND m.audience IN ('sales','client')
+      ORDER BY m.updated_at DESC LIMIT ?`).bind(tenantId,repId,limit).all(),
   ]);
-
-  return {
-    client: clientRows || [],
-    rep: repRows || [],
-    admin: adminRows || [],
-  };
+  return {client:clientRows, rep:repRows, admin:adminRows};
 }
 
 export async function listMemoriesForClient(db, tenantId, leadId, limit = 20) {
   if (!db || !leadId) return [];
   await ensureMemoryTable(db);
   const { results } = await db
-    .prepare('SELECT id, category, fact, source, updated_at FROM ai_memories WHERE tenant_id = ? AND scope_type = ? AND scope_id = ? ORDER BY updated_at DESC LIMIT ?')
-    .bind(tenantId, 'client', leadId, limit)
+    .prepare('SELECT id, category, fact, source, updated_at FROM ai_memories WHERE tenant_id = ? AND scope_type = ? AND scope_id = ? AND audience = ? ORDER BY updated_at DESC LIMIT ?')
+    .bind(tenantId, 'client', leadId, 'client', limit)
     .all()
     .catch(() => ({ results: [] }));
   return results || [];
@@ -150,7 +136,7 @@ export async function listAllMemoriesForAdmin(db, tenantId, limit = 100) {
   await ensureMemoryTable(db);
   const { results } = await db
     .prepare(
-      `SELECT m.id, m.scope_type, m.scope_id, m.category, m.fact, m.source, m.updated_at,
+      `SELECT m.id, m.scope_type, m.scope_id, m.category, m.fact, m.source, m.updated_at, m.audience,
               l.name AS lead_name,
               r.name AS rep_name
        FROM ai_memories m
@@ -166,16 +152,24 @@ export async function listAllMemoriesForAdmin(db, tenantId, limit = 100) {
   return results || [];
 }
 
-export async function deleteMemory(db, tenantId, memoryId, allowedScopeIds = null) {
+export async function deleteMemory(db, tenantId, memoryId, repId = '') {
   if (!db || !memoryId) return false;
   await ensureMemoryTable(db);
-  if (Array.isArray(allowedScopeIds)) {
-    const row = await db
-      .prepare('SELECT id, scope_type, scope_id FROM ai_memories WHERE id = ? AND tenant_id = ?')
-      .bind(memoryId, tenantId)
-      .first();
-    if (!row || row.scope_type === 'admin' || !allowedScopeIds.includes(row.scope_id)) return false;
-  }
-  const res = await db.prepare('DELETE FROM ai_memories WHERE id = ? AND tenant_id = ?').bind(memoryId, tenantId).run();
-  return Number(res?.meta?.changes || 0) > 0;
+  const res = repId
+    ? await db.prepare(`DELETE FROM ai_memories WHERE id=? AND tenant_id=? AND source='rep_chat' AND audience='sales'
+        AND ((scope_type='rep' AND scope_id=?) OR (scope_type='client' AND scope_id IN
+          (SELECT id FROM leads WHERE tenant_id=? AND owner_rep_id=?)))`).bind(memoryId,tenantId,repId,tenantId,repId).run()
+    : await db.prepare('DELETE FROM ai_memories WHERE id=? AND tenant_id=?').bind(memoryId,tenantId).run();
+  return !!res.meta?.changes;
 }
+
+export async function changeAudience(db, tid, id, audience) {
+  await ensureMemoryTable(db);
+  if (!['private','sales','client'].includes(audience)) return false;
+  const res = await db.prepare(`UPDATE ai_memories SET audience=?,updated_at=?
+    WHERE id=? AND tenant_id=? AND (? <> 'client' OR scope_type='client')`)
+    .bind(audience,new Date().toISOString(),id,tid,audience).run();
+  return !!res.meta?.changes;
+}
+
+

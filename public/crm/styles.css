@@ -1485,3 +1485,11 @@ tbody tr.clickable:hover { background: #fff8f5; }
   object-fit: contain;
   display: block;
 }
+/* Memory review and archived conversations */
+#review-dialog { width:min(680px,94vw); max-height:85dvh; padding:20px; overflow:auto; background:white; color:#202124; border:0; border-radius:16px }
+#review-dialog::backdrop { background:rgb(18 32 52 / 40%) }
+#review-dialog .card-head { display:flex; align-items:center; justify-content:space-between; gap:10px }
+#review-list section { border-top:1px solid #d3d8e1; padding:14px 0; overflow-wrap:anywhere }
+#review-list select { max-width:100%; padding:6px; border:1px solid #c3c9d3; border-radius:8px }
+#review-list p { margin:8px 0; white-space:pre-wrap }
+[hidden] { display:none !important }

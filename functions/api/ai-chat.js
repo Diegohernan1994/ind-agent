@@ -225,6 +225,11 @@ export async function onRequestPost({ request, env }) {
       }
     }
 
+    const customer = await getAuthenticatedClient(request,env).catch(()=>null);
+    const linkedId = customer?.lead?.id && customer.account.email.toLowerCase() === email.toLowerCase() && !body.newProject
+      ? customer.lead.id : '';
+    const formKey = /^[a-z0-9_-]{16,80}$/i.test(body.submissionId || '') ? String(body.submissionId) : '';
+    const key = formKey ? (linkedId || 'guest')+'_'+formKey : '';
     const delivery = await deliverLead(request, env, {
       name,
       email,
@@ -241,7 +246,7 @@ export async function onRequestPost({ request, env }) {
       utm_content: body.utms?.utm_content,
       utm_term: body.utms?.utm_term,
       ai_summary: aiSummary,
-    }).catch(() => ({ delivered: false }));
+    }, {linkedId,key}).catch(() => ({ delivered: false }));
 
     if (!delivery.delivered) {
       return Response.json(
@@ -279,7 +284,7 @@ export async function onRequestPost({ request, env }) {
   const latestUserMsg = [...sanitizedHistory].reverse().find((m) => m.role === 'user')?.content || '';
   const isFirstTurn = sanitizedHistory.filter((m) => m.role === 'user').length <= 1;
   const clientSession = await getAuthenticatedClient(request, env).catch(() => null);
-  const clientLeadId = clientSession?.lead?.id || clientSession?.account?.lead_id || '';
+  const clientLeadId = clientSession?.lead?.id || '';
   const clientMemories = clientLeadId && env?.DB
     ? await listMemoriesForClient(env.DB, 'ind-main', clientLeadId, 15).catch(() => [])
     : [];
@@ -302,6 +307,7 @@ export async function onRequestPost({ request, env }) {
       maxTokens: 420,
       jsonMode: true,
     });
+    if (request.signal.aborted) return new Response(null,{status:499});
     const parsed = JSON.parse(raw);
     const rawReply = String(parsed.reply || '').trim();
     let finalReply = biz.isOpen ? rawReply : stripCallSmsWhenClosed(rawReply);
@@ -334,7 +340,7 @@ export async function onRequestPost({ request, env }) {
       }
     } else if (env?.DB && latestUserMsg && finalReply) {
       const rawSid = String(body?.sessionId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
-      const guestSid = rawSid || `guest_${ip.replace(/[^a-zA-Z0-9]/g, '').slice(0, 24)}_${new Date().toISOString().slice(0, 10)}`;
+      const guestSid = rawSid || crypto.randomUUID();
       await appendGuestMessages(
         env.DB,
         guestSid,

@@ -9,9 +9,10 @@
     "prebuild": "node scripts/sync-knowledge.mjs",
     "build": "astro build",
     "preview": "astro preview",
-    "preview:crm": "npm run build && node scripts/preview-crm.mjs",
+    "preview:crm": "node scripts/sync-knowledge.mjs && node scripts/preview-crm.mjs",
     "check": "astro check",
-    "test": "npm run build && node --test tests/*.test.mjs"
+    "test:browser": "node --test tests/browser.mjs",
+    "test": "node scripts/sync-knowledge.mjs && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "astro": "7.5.2"

@@ -5,6 +5,7 @@
 
 import { generateToken, generateWebhookSecret, hashPassword, sanitizeEnum, sanitizeText } from './_crm_security.js';
 
+import { ensureOwnership, upgradeMessages, upgrade } from './_schema.js';
 import { normalize, validDate, validateFields } from './_crm_identity.js';
 
 export const VALID_LEAD_STATUSES = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'];
@@ -69,7 +70,16 @@ export function getCaliforniaHour(isoString) {
   return getCaliforniaTimeInfo(isoString).hour;
 }
 
+const salesReady = new WeakMap();
 export async function ensureSalesTables(db, tenantId) {
+  const tid = requireTenant(tenantId);
+  let ready = salesReady.get(db);
+  if (!ready) { ready = new Map(); salesReady.set(db,ready); }
+  if (!ready.has(tid)) ready.set(tid, initSalesTables(db,tid).catch(err => {ready.delete(tid); throw err;}));
+  return ready.get(tid);
+}
+
+async function initSalesTables(db, tenantId) {
   const tid = requireTenant(tenantId);
   await db.batch([
     db.prepare(
@@ -118,9 +128,10 @@ export async function ensureSalesTables(db, tenantId) {
       )
     );
   }
+  await ensureOwnership(db);
 }
 
-// assigned_to is stored by name. Never rewrite names on a read or guess an owner.
+// Names are display labels. Ownership always uses the stable rep id.
 async function checkRep(db, tid, patch, existing = {}) {
   const error = validateFields(patch, true);
   if (error) throw new Error(error);
@@ -191,7 +202,7 @@ export async function listSalesReps(db, tenantId) {
       .bind(tid)
       .all(),
     db
-      .prepare("SELECT assigned_to, COUNT(*) AS c FROM leads WHERE tenant_id = ? AND assigned_to != '' GROUP BY assigned_to")
+      .prepare("SELECT owner_rep_id, COUNT(*) AS c FROM leads WHERE tenant_id = ? AND owner_rep_id != '' GROUP BY owner_rep_id")
       .bind(tid)
       .all(),
     db
@@ -209,7 +220,7 @@ export async function listSalesReps(db, tenantId) {
       .all(),
   ]);
 
-  const assignedMap = Object.fromEntries((assignedRows || []).map((r) => [r.assigned_to, Number(r.c || 0)]));
+  const assignedMap = Object.fromEntries((assignedRows || []).map((r) => [r.owner_rep_id, Number(r.c || 0)]));
   const clickByRepId = Object.fromEntries((clickRows || []).filter((c) => c.eff_rep_id).map((c) => [c.eff_rep_id, c]));
 
   return (reps || []).map((rep) => {
@@ -219,7 +230,7 @@ export async function listSalesReps(db, tenantId) {
       ...rep,
       active: Boolean(rep.active),
       on_shift_now: onShift,
-      assigned_leads: assignedMap[rep.name] || 0,
+      assigned_leads: assignedMap[rep.id] || 0,
       call_clicks: Number(c.clicks || 0),
       leads_called: Number(c.leads_called || 0),
       last_click_at: c.last_click_at || '',
@@ -282,9 +293,9 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
   const statements = [db.prepare(`UPDATE sales_reps SET ${updates.join(', ')} WHERE id = ? AND tenant_id = ?`).bind(...params)];
   if (renamedFrom && renamedTo) {
     statements.push(
-      db.prepare('UPDATE leads SET assigned_to = ? WHERE tenant_id = ? AND assigned_to = ?').bind(renamedTo, tid, renamedFrom),
+      db.prepare('UPDATE leads SET assigned_to = ? WHERE tenant_id = ? AND owner_rep_id = ?').bind(renamedTo, tid, repId),
       db.prepare('UPDATE lead_call_clicks SET rep_name = ? WHERE tenant_id = ? AND rep_id = ?').bind(renamedTo, tid, repId),
-      db.prepare('UPDATE tasks SET assignee = ? WHERE tenant_id = ? AND assignee = ?').bind(renamedTo, tid, renamedFrom),
+      db.prepare('UPDATE tasks SET assignee = ? WHERE tenant_id = ? AND owner_rep_id = ?').bind(renamedTo, tid, repId),
     );
   }
   await db.batch(statements);
@@ -322,20 +333,20 @@ async function pickRepForTime(db, tenantId, isoTimestamp) {
   return pool[0] || null;
 }
 
-export async function recordCallClick(db, tenantId, leadId, clickedBy = '') {
+export async function recordCallClick(db, tenantId, leadId, clickedBy = '', repId = '') {
   const tid = requireTenant(tenantId);
   await ensureSalesTables(db, tid);
-  const lead = await db.prepare('SELECT id, phone, assigned_to, first_contacted_at FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).first();
+  const lead = await db.prepare("SELECT id, phone, assigned_to, owner_rep_id FROM leads WHERE id = ? AND tenant_id = ? AND (? = '' OR owner_rep_id = ?)").bind(leadId, tid, repId, repId).first();
   if (!lead) return null;
   const reps = await listSalesReps(db, tid);
-  const owners = reps.filter(r => r.name === lead.assigned_to);
+  const owners = reps.filter(r => r.id === lead.owner_rep_id);
   const rep = owners.length === 1 ? owners[0] : null;
   const id = generateToken(10);
   const now = utcNowIso();
-  await db
+  const inserted = await db
     .prepare(
       `INSERT INTO lead_call_clicks (id, tenant_id, lead_id, rep_id, rep_name, rep_phone, lead_phone, clicked_by, clicked_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? FROM leads WHERE id=? AND tenant_id=? AND owner_rep_id=?`
     )
     .bind(
       id,
@@ -346,20 +357,15 @@ export async function recordCallClick(db, tenantId, leadId, clickedBy = '') {
       rep?.phone || '',
       lead.phone || '',
       sanitizeText(clickedBy || rep?.name || '', 120),
-      now
+      now, leadId,tid,lead.owner_rep_id
     )
     .run();
+  if (!inserted.meta?.changes) return null;
 
-  if (!lead.first_contacted_at) {
-    await db
-      .prepare('UPDATE leads SET first_contacted_at = ?, updated_at = ? WHERE id = ? AND tenant_id = ?')
-      .bind(now, now, leadId, tid)
-      .run();
-  }
-
+  // Opening a dialer only records an attempt. Contact requires a stage change.
   const countRow = await db
-    .prepare('SELECT COUNT(*) AS c FROM lead_call_clicks WHERE tenant_id = ? AND lead_id = ?')
-    .bind(tid, leadId)
+    .prepare("SELECT COUNT(*) AS c FROM lead_call_clicks WHERE tenant_id=? AND lead_id=? AND (?='' OR rep_id=?)")
+    .bind(tid, leadId, repId, repId)
     .first();
   return {
     id,
@@ -463,7 +469,7 @@ export async function getSession(db, token) {
       `SELECT s.token, s.user_id, s.tenant_id, s.csrf_token, s.expires_at,
               u.username, u.full_name, u.role, COALESCE(u.rep_id, '') AS rep_id
        FROM sessions s
-       JOIN users u ON u.id = s.user_id
+       JOIN users u ON u.id = s.user_id AND u.tenant_id = s.tenant_id
        WHERE s.token = ? AND s.expires_at > ?`
     )
     .bind(token, now)
@@ -605,7 +611,7 @@ export function enrichLead(row) {
   };
 }
 
-export async function createLead(db, tenantId, data) {
+export async function createLead(db, tenantId, data, handoffId = '') {
   const tid = requireTenant(tenantId);
   const id = generateToken(10);
   const now = utcNowIso();
@@ -632,9 +638,12 @@ export async function createLead(db, tenantId, data) {
       : { score: scored.score, grade: scored.grade, reasons: scored.reasons };
   const qualJson = JSON.stringify(baseQual).slice(0, 4000);
 
+  await ensureSalesTables(db,tid);
   const assignedToInput = sanitizeText(data.assigned_to || '', 120);
   const autoRep = assignedToInput ? null : await pickRepForTime(db, tid, data.submission_date_iso || data.submission_date_time || now);
-  const assignedTo = assignedToInput || autoRep?.name || '';
+  const owner = autoRep || (assignedToInput ? await resolveOwner(db, tid, assignedToInput, data.owner_id) : null);
+  if (assignedToInput && !owner) throw new Error('Choose one active sales rep.');
+  const assignedTo = owner?.name || '';
 
   await db
     .prepare(
@@ -643,8 +652,8 @@ export async function createLead(db, tenantId, data) {
         source, status, priority, deal_value, assigned_to, city, website,
         ai_summary, ai_qualification_json, page_url, page_title,
         utm_source, utm_medium, utm_campaign, utm_content, utm_term,
-        client_ip, user_agent, submission_date_time, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        client_ip, user_agent, submission_date_time, created_at, updated_at, owner_rep_id, handoff_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       id,
@@ -675,11 +684,13 @@ export async function createLead(db, tenantId, data) {
       sanitizeText(data.user_agent || '', 300),
       sanitizeText(data.submission_date_time || now, 80),
       now,
-      now
+      now,
+      owner?.id || '',
+      handoffId
     )
     .run();
 
-  return getLead(db, tid, id);
+  return getLead(db, tid, id, data.owner_id && owner ? owner.id : '');
 }
 
 function leadQuery(tenantId, filters) {
@@ -700,6 +711,10 @@ function leadQuery(tenantId, filters) {
   if (filters.priority && VALID_PRIORITIES.includes(filters.priority)) {
     where.push('priority = ?');
     params.push(filters.priority);
+  }
+  if (filters.repId) {
+    where.push('owner_rep_id = ?');
+    params.push(filters.repId);
   }
   if (filters.assigned_to && String(filters.assigned_to).trim()) {
     where.push('assigned_to = ?');
@@ -722,6 +737,7 @@ function leadQuery(tenantId, filters) {
 }
 
 export async function countLeads(db, tenantId, filters = {}) {
+  await ensureSalesTables(db,tenantId);
   const { condition, params } = leadQuery(tenantId, filters);
   const row = await db.prepare(`SELECT COUNT(*) AS n FROM leads WHERE ${condition}`).bind(...params).first();
   return row.n;
@@ -733,7 +749,7 @@ export async function listLeads(db, tenantId, filters = {}) {
   const { condition, params } = leadQuery(tenantId, filters);
   const limit = Math.min(1000, Math.max(1, Math.trunc(Number(filters.limit) || 200)));
   const offset = Math.max(0, Math.trunc(Number(filters.offset) || 0));
-  const columns = filters.compact
+  const columns = filters.compact || filters.repId
     ? 'id, name, email, phone, company, city, website, message, ai_summary, utm_source, utm_campaign, source, interest, status, priority, deal_value, assigned_to, first_contacted_at, created_at'
     : '*';
   const [{ results }, { results: clickRows }] = await Promise.all([
@@ -741,8 +757,8 @@ export async function listLeads(db, tenantId, filters = {}) {
       `SELECT ${columns} FROM leads WHERE ${condition} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`
     ).bind(...params, limit, offset).all(),
     db.prepare(
-      'SELECT lead_id, COUNT(*) AS clicks, MAX(clicked_at) AS last_click_at FROM lead_call_clicks WHERE tenant_id = ? GROUP BY lead_id'
-    ).bind(tid).all(),
+      'SELECT lead_id, COUNT(*) AS clicks, MAX(clicked_at) AS last_click_at FROM lead_call_clicks WHERE tenant_id = ? AND (?=\'\' OR rep_id=?) GROUP BY lead_id'
+    ).bind(tid, filters.repId||'', filters.repId||'').all(),
   ]);
   const clickMap = Object.fromEntries((clickRows || []).map((c) => [c.lead_id, { clicks: Number(c.clicks || 0), last_click_at: c.last_click_at || '' }]));
   return results.map((row) => ({
@@ -773,11 +789,16 @@ export async function* exportLeadBatches(db, tenantId, filters, view = 'export')
   }
 }
 
-export async function getLead(db, tenantId, leadId) {
+export async function getLead(db, tenantId, leadId, repId = '') {
   const tid = requireTenant(tenantId);
   await ensureSalesTables(db, tid);
-  const lead = await db.prepare('SELECT * FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).first();
+  const lead = await db.prepare("SELECT * FROM leads WHERE id = ? AND tenant_id = ? AND (? = '' OR owner_rep_id = ?)").bind(leadId, tid, repId, repId).first();
   if (!lead) return null;
+  delete lead.handoff_id;
+  if (repId) {
+    delete lead.client_ip;
+    delete lead.user_agent;
+  }
   lead.source = sourceKey(lead.source);
   const [{ results: notes }, { results: tasks }, { results: callClicks }, reps] = await Promise.all([
     db
@@ -792,20 +813,20 @@ export async function getLead(db, tenantId, leadId) {
     db
       .prepare(
         `SELECT id, title, due_date, status, assignee, created_at
-         FROM tasks WHERE lead_id = ? AND tenant_id = ? ORDER BY created_at DESC`
+         FROM tasks WHERE lead_id = ? AND tenant_id = ? AND (? = '' OR owner_rep_id = ?) ORDER BY created_at DESC`
       )
-      .bind(leadId, tid)
+      .bind(leadId, tid, repId, repId)
       .all(),
     db
       .prepare(
         `SELECT id, rep_id, rep_name, rep_phone, lead_phone, clicked_by, clicked_at, COUNT(*) OVER () AS total_clicks
-         FROM lead_call_clicks WHERE tenant_id = ? AND lead_id = ? ORDER BY clicked_at DESC LIMIT 50`
+         FROM lead_call_clicks WHERE tenant_id = ? AND lead_id = ? AND (? = '' OR rep_id = ?) ORDER BY clicked_at DESC LIMIT 50`
       )
-      .bind(tid, leadId)
+      .bind(tid, leadId, repId, repId)
       .all(),
     listSalesReps(db, tid),
   ]);
-  const owners = reps.filter(r => r.name === lead.assigned_to);
+  const owners = reps.filter(r => r.id === lead.owner_rep_id);
   const assignedRep = owners.length === 1 ? owners[0] : null;
   const enriched = enrichLead(lead);
   return {
@@ -818,9 +839,9 @@ export async function getLead(db, tenantId, leadId) {
   };
 }
 
-export async function updateLead(db, tenantId, leadId, patch) {
+export async function updateLead(db, tenantId, leadId, patch, repId = '', actor = '') {
   const tid = requireTenant(tenantId);
-  const existing = await getLead(db, tid, leadId);
+  const existing = await getLead(db, tid, leadId, repId);
   if (!existing) return null;
 
   const updates = [];
@@ -849,7 +870,7 @@ export async function updateLead(db, tenantId, leadId, patch) {
     ['phone', 40],
     ['company', 160],
     ['interest', 160],
-    ['assigned_to', 120],
+
     ['city', 120],
     ['website', 240],
   ]) {
@@ -858,16 +879,48 @@ export async function updateLead(db, tenantId, leadId, patch) {
       params.push(sanitizeText(patch[f], max));
     }
   }
+  let transfer = null;
+  if (!repId && 'assigned_to' in patch && (patch.assigned_to !== existing.assigned_to || (patch.owner_id && patch.owner_id !== existing.owner_rep_id))) {
+    const next = patch.assigned_to ? await resolveOwner(db, tid, patch.assigned_to, patch.owner_id) : null;
+    if (patch.assigned_to && !next) throw new Error('Choose one active sales rep.');
+    transfer = { id: next?.id || '', name: next?.name || '' };
+    updates.push('assigned_to = ?', 'owner_rep_id = ?');
+    params.push(transfer.name, transfer.id);
+  }
   if (!updates.length) return existing;
   updates.push('updated_at = ?');
-  params.push(utcNowIso(), leadId, tid);
-  await db.prepare(`UPDATE leads SET ${updates.join(', ')} WHERE id = ? AND tenant_id = ?`).bind(...params).run();
-  return getLead(db, tid, leadId);
+  const now = utcNowIso();
+  params.push(now, leadId, tid, existing.owner_rep_id);
+  const change = db.prepare(`UPDATE leads SET ${updates.join(', ')} WHERE id = ? AND tenant_id = ? AND owner_rep_id = ?`).bind(...params);
+  if (transfer) {
+    await ensureRepPanelTables(db);
+    const guard = 'EXISTS(SELECT 1 FROM leads WHERE id = ? AND tenant_id = ? AND owner_rep_id = ?)';
+    const check = [leadId, tid, existing.owner_rep_id];
+    const batch = [
+      db.prepare(`UPDATE tasks SET assignee=?, owner_rep_id=? WHERE lead_id=? AND tenant_id=? AND status='open' AND ${guard}`)
+        .bind(transfer.name, transfer.id, leadId, tid, ...check),
+      db.prepare(`INSERT INTO lead_notes(id,lead_id,author,body,created_at)
+        SELECT ?,?,?,?,? WHERE ${guard}`).bind(generateToken(10), leadId, sanitizeText(actor || 'CRM', 80),
+        `Asignación: ${existing.assigned_to || '—'} → ${transfer.name || '—'}`, now, ...check),
+    ];
+    // A transcript can mention many customers. Start a clean context for the previous owner.
+    if (existing.owner_rep_id) batch.push(...archiveStatements(db,tid,existing.owner_rep_id,guard,check));
+    batch.push(change);
+    const result = await db.batch(batch);
+    if (!result.at(-1)?.meta?.changes) return null;
+  } else if (!(await change.run()).meta?.changes) return null;
+  return getLead(db, tid, leadId, repId);
 }
 
 export async function deleteLead(db, tenantId, leadId) {
   const tid = requireTenant(tenantId);
-  const res = await db.prepare('DELETE FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).run();
+  await ensureRepPanelTables(db);
+  await ensureSalesTables(db,tid);
+  const [,res] = await db.batch([
+    db.prepare(`UPDATE rep_agent_messages SET archived=1 WHERE tenant_id=? AND archived=0
+      AND rep_id=(SELECT owner_rep_id FROM leads WHERE id=? AND tenant_id=?)`).bind(tid,leadId,tid),
+    db.prepare('DELETE FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid),
+  ]);
   const deleted = Number(res?.meta?.changes || 0) > 0;
   if (deleted) {
     await db
@@ -879,65 +932,76 @@ export async function deleteLead(db, tenantId, leadId) {
   return deleted;
 }
 
-export async function addLeadNote(db, tenantId, leadId, author, body) {
+export async function addLeadNote(db, tenantId, leadId, author, body, repId = '') {
   const tid = requireTenant(tenantId);
   const cleanBody = sanitizeText(body, 2000);
   if (!cleanBody) throw new Error('Note body is required.');
-  const owner = await db.prepare('SELECT id FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).first();
+  await ensureSalesTables(db, tid);
+  const owner = await db.prepare("SELECT id FROM leads WHERE id = ? AND tenant_id = ? AND (? = '' OR owner_rep_id = ?)").bind(leadId, tid, repId, repId).first();
   if (!owner) return null;
   const id = generateToken(10);
   const now = utcNowIso();
-  await db
-    .prepare('INSERT INTO lead_notes (id, lead_id, author, body, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(id, leadId, sanitizeText(author, 80), cleanBody, now)
-    .run();
+  const note = await db.prepare(`INSERT INTO lead_notes (id,lead_id,author,body,created_at)
+    SELECT ?,id,?,?,? FROM leads WHERE id=? AND tenant_id=? AND (?='' OR owner_rep_id=?)`)
+    .bind(id, sanitizeText(author, 80), cleanBody, now, leadId, tid, repId, repId).run();
+  if (!note.meta?.changes) return null;
   await db.prepare('UPDATE leads SET updated_at = ? WHERE id = ? AND tenant_id = ?').bind(now, leadId, tid).run();
   return { id, lead_id: leadId, author, body: cleanBody, created_at: now };
 }
 
-export async function listTasks(db, tenantId) {
+export async function listTasks(db, tenantId, repId = '') {
   const tid = requireTenant(tenantId);
+  await ensureSalesTables(db,tid);
   const { results } = await db
     .prepare(
       `SELECT t.id, t.lead_id, t.title, t.due_date, t.status, t.assignee, t.created_at,
               COALESCE(l.name, '') AS lead_name, COALESCE(l.company, '') AS lead_company
        FROM tasks t
        LEFT JOIN leads l ON l.id = t.lead_id AND l.tenant_id = t.tenant_id
-       WHERE t.tenant_id = ?
+       WHERE t.tenant_id = ? AND (? = '' OR (t.owner_rep_id = ? AND (t.lead_id IS NULL OR l.owner_rep_id = ?)))
        ORDER BY CASE t.status WHEN 'open' THEN 0 ELSE 1 END, t.due_date ASC, t.created_at DESC`
     )
-    .bind(tid)
+    .bind(tid, repId, repId, repId)
     .all();
   return results || [];
 }
 
-export async function createTask(db, tenantId, data) {
+export async function createTask(db, tenantId, data, repId = '') {
   const tid = requireTenant(tenantId);
   const title = sanitizeText(data.title || '', 240);
   if (!title || data.title.length > 240) throw new Error('Invalid task title.');
   if (data.due_date && !validDate(data.due_date)) throw new Error('Invalid due date.');
+  await ensureSalesTables(db,tid);
   const leadId = (data.lead_id || '').trim() || null;
-  if (leadId) {
-    const exists = await db.prepare('SELECT id FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).first();
-    if (!exists) throw new Error('Lead not found.');
-  }
+  const lead = leadId ? await db.prepare('SELECT owner_rep_id,assigned_to FROM leads WHERE id=? AND tenant_id=?').bind(leadId,tid).first() : null;
+  if (leadId && (!lead || (repId && lead.owner_rep_id !== repId))) throw new Error('Lead not available.');
+  const owner = repId ? await getSalesRepById(db,tid,repId) :
+    (lead?.owner_rep_id ? await getSalesRepById(db,tid,lead.owner_rep_id) :
+      (data.assignee ? await resolveOwner(db,tid,data.assignee) : null));
+  if (repId && !owner?.active) throw new Error('Inactive sales rep.');
   const id = generateToken(10);
   const now = utcNowIso();
-  await db
-    .prepare(
-      'INSERT INTO tasks (id, tenant_id, lead_id, title, due_date, status, assignee, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    )
-    .bind(id, tid, leadId, title, sanitizeText(data.due_date || '', 40), 'open', sanitizeText(data.assignee || '', 80), now)
-    .run();
-  return { id, tenant_id: tid, lead_id: leadId, title, due_date: data.due_date || '', status: 'open', created_at: now };
+  const assignee = owner?.name || sanitizeText(data.assignee || '',120);
+  const result = await db.prepare(`INSERT INTO tasks (id, tenant_id, lead_id, title, due_date, status, assignee, created_at, owner_rep_id)
+    SELECT ?,?,?,?,?, 'open',?,?,? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM leads WHERE id=? AND tenant_id=? AND owner_rep_id=?)`)
+    .bind(id,tid,leadId,title,data.due_date || '',assignee,now,owner?.id || '',leadId,leadId,tid,lead?.owner_rep_id || '').run();
+  if (!result.meta?.changes) throw new Error('Assignment changed.');
+  return { id, tenant_id:tid, lead_id:leadId, title, due_date:data.due_date || '', status:'open', assignee, created_at:now };
 }
 
-export async function updateTask(db, tenantId, taskId, status) {
+export async function updateTask(db, tenantId, taskId, status, repId = '') {
   const tid = requireTenant(tenantId);
+  await ensureSalesTables(db,tid);
   const clean = sanitizeEnum(status, VALID_TASK_STATUSES, 'open');
   const res = await db
-    .prepare('UPDATE tasks SET status = ? WHERE id = ? AND tenant_id = ?')
-    .bind(clean, taskId, tid)
+    .prepare(`UPDATE tasks SET status = ?,
+      (assignee,owner_rep_id) = (SELECT CASE WHEN ?='open' THEN COALESCE(l.assigned_to,tasks.assignee) ELSE tasks.assignee END,
+         CASE WHEN ?='open' THEN COALESCE(l.owner_rep_id,tasks.owner_rep_id) ELSE tasks.owner_rep_id END
+         FROM (SELECT 1) LEFT JOIN leads l ON l.id=tasks.lead_id AND l.tenant_id=tasks.tenant_id)
+      WHERE id = ? AND tenant_id = ?
+      AND (?='' OR (owner_rep_id=? AND (lead_id IS NULL OR EXISTS(
+        SELECT 1 FROM leads l WHERE l.tenant_id=tasks.tenant_id AND l.id=tasks.lead_id AND l.owner_rep_id=?))))`)
+    .bind(clean,clean,clean,taskId,tid,repId,repId,repId)
     .run();
   return Number(res?.meta?.changes || 0) > 0;
 }
@@ -1147,13 +1211,24 @@ export async function getWebAnalytics(db, tenantId, days = 30) {
   };
 }
 
-export async function reserveAiQuota(db, tenantId, env) {
+export async function reserveAiQuota(db, tenantId, env, channel = 'admin') {
+  if (!db) return {allowed:false,reason:'Quota unavailable.'};
+  try { return await reserveCalls(db,tenantId,env,channel); }
+  catch { return {allowed:false,reason:'Quota unavailable.'}; }
+}
+
+async function reserveCalls(db, tenantId, env, channel) {
   const tid = requireTenant(tenantId);
   const today = ptToday();
   const tenant = await getTenant(db, tid);
-  const tCap = Number(tenant?.daily_ai_limit || 250);
-  const tokCap = Number(tenant?.daily_token_limit || 300000);
-  const gCap = Number(env?.AI_GLOBAL_DAILY_LIMIT || 1000);
+  if (!tenant) return {allowed:false, reason:'Quota unavailable.'};
+  // Public traffic leaves 25% of the shared daily budget for internal use.
+  // Sales can use the next 15%, with the last 10% reserved for the owner.
+  const share = channel==='public' ? 0.75 : channel==='sales' ? 0.90 : 1;
+  const cap = n => Math.ceil(Number(n)*share);
+  const tCap = cap(tenant.daily_ai_limit ?? 250);
+  const tokCap = cap(tenant.daily_token_limit ?? 300000);
+  const gCap = cap(env?.AI_GLOBAL_DAILY_LIMIT || 1000);
 
   await db
     .prepare(
@@ -1208,7 +1283,9 @@ export const VALID_SUPPORT_STATUSES = ['open', 'resolved'];
 export const VALID_SUPPORT_CATEGORIES = ['bug', 'visual', 'data', 'agent', 'suggestion'];
 export const VALID_SUPPORT_PRIORITIES = ['low', 'normal', 'urgent'];
 
+const supportReady = new WeakSet();
 export async function ensureSupportTable(db) {
+  if (supportReady.has(db)) return;
   await db.batch([
     db.prepare(
       `CREATE TABLE IF NOT EXISTS support_tickets (
@@ -1229,6 +1306,9 @@ export async function ensureSupportTable(db) {
     ),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_support_tenant_created ON support_tickets(tenant_id, created_at DESC)'),
   ]);
+  // A username can change hands. Only management reviews tickets without an original user id.
+  await upgrade(db,'support_tickets',{reporter_id:"TEXT NOT NULL DEFAULT ''"});
+  supportReady.add(db);
 }
 
 export async function createSupportTicket(db, tenantId, data) {
@@ -1245,12 +1325,13 @@ export async function createSupportTicket(db, tenantId, data) {
   await db
     .prepare(
       `INSERT INTO support_tickets
-       (id, tenant_id, reporter_name, reporter_username, subject, category, priority, message, attachments_json, email_sent, email_error, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`
+       (id, tenant_id, reporter_id, reporter_name, reporter_username, subject, category, priority, message, attachments_json, email_sent, email_error, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`
     )
     .bind(
       id,
       tid,
+      sanitizeText(data.reporter_id || '', 120),
       sanitizeText(data.reporter_name || '', 120),
       sanitizeText(data.reporter_username || '', 120),
       subject,
@@ -1278,19 +1359,19 @@ export async function createSupportTicket(db, tenantId, data) {
   };
 }
 
-export async function listSupportTickets(db, tenantId, limit = 30) {
+export async function listSupportTickets(db, tenantId, limit = 30, reporter = '') {
   const tid = requireTenant(tenantId);
   await ensureSupportTable(db);
   const { results } = await db
     .prepare(
       `SELECT id, reporter_name, reporter_username, subject, category, priority, message, attachments_json, email_sent, email_error, status, created_at
-       FROM support_tickets WHERE tenant_id = ? ORDER BY created_at DESC LIMIT ?`
+       FROM support_tickets WHERE tenant_id = ? AND (? = '' OR reporter_id = ?) ORDER BY created_at DESC LIMIT ?`
     )
-    .bind(tid, Math.max(1, Math.min(limit, 100)))
+    .bind(tid, reporter, reporter, Math.max(1, Math.min(limit, 100)))
     .all();
-  return (results || []).map((row) => {
+  return (results || []).map(({attachments_json, ...row}) => {
     let attachments = [];
-    try { attachments = JSON.parse(row.attachments_json || '[]'); } catch { attachments = []; }
+    try { attachments = JSON.parse(attachments_json || '[]'); } catch { attachments = []; }
     return {
       ...row,
       attachments: Array.isArray(attachments) ? attachments : [],
@@ -1315,7 +1396,7 @@ export async function notifyLeadAssigned(db, env, tenantId, lead) {
       'https://indconstruction.gdtwo.com/crm/';
 
     const reps = await listSalesReps(db, tenantId);
-    const rep = reps.find((r) => normalize(r.name) === normalize(lead.assigned_to)) || null;
+    const rep = reps.find((r) => r.id === lead.owner_rep_id) || null;
     // Resend's sandbox sender (onboarding@resend.dev) can only deliver to the account owner email.
     const rawRecipients = verifiedFrom ? [ownerEmail, rep?.email || ''] : [ownerEmail];
     const recipients = Array.from(
@@ -1383,10 +1464,10 @@ export async function updateSupportTicketStatus(db, tenantId, ticketId, status) 
 }
 
 // ---------- Sales Rep Individual AI Panels & Accounts ----------
-let repPanelSchemaReady = false;
+const repPanelSchemaReady = new WeakSet();
 
 export async function ensureRepPanelTables(db) {
-  if (repPanelSchemaReady) return;
+  if (repPanelSchemaReady.has(db)) return;
   let usersColReady = false;
   const info = await db.prepare('PRAGMA table_info(users)').all().catch(() => null);
   const cols = new Set((info?.results || []).map((r) => r.name));
@@ -1418,8 +1499,9 @@ export async function ensureRepPanelTables(db) {
     ),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_rep_msg_tenant_rep ON rep_agent_messages(tenant_id, rep_id, created_at ASC)'),
   ]);
+  await upgradeMessages(db);
   if (usersColReady) {
-    repPanelSchemaReady = true;
+    repPanelSchemaReady.add(db);
   }
 }
 
@@ -1492,15 +1574,15 @@ export async function listRepPanels(db, tenantId, onlyRepId = '') {
     db
       .prepare(
         `SELECT rep_id, COUNT(*) AS total, MAX(created_at) AS last_at
-         FROM rep_agent_messages WHERE tenant_id = ? GROUP BY rep_id`
+         FROM rep_agent_messages WHERE tenant_id = ? AND archived = 0 GROUP BY rep_id`
       )
       .bind(tid)
       .all(),
     db
       .prepare(
-        `SELECT assigned_to, COUNT(*) AS open_count
+        `SELECT owner_rep_id, COUNT(*) AS open_count
          FROM leads WHERE tenant_id = ? AND assigned_to != '' AND status IN ('new', 'contacted', 'qualified', 'proposal')
-         GROUP BY assigned_to`
+         GROUP BY owner_rep_id`
       )
       .bind(tid)
       .all(),
@@ -1508,13 +1590,13 @@ export async function listRepPanels(db, tenantId, onlyRepId = '') {
 
   const userByRep = Object.fromEntries((repUsers || []).map((u) => [u.rep_id, u]));
   const statByRep = Object.fromEntries((msgStats || []).map((m) => [m.rep_id, m]));
-  const openByName = Object.fromEntries((newLeadStats || []).map((r) => [r.assigned_to, Number(r.open_count || 0)]));
+  const openById = Object.fromEntries((newLeadStats || []).map((r) => [r.owner_rep_id, Number(r.open_count || 0)]));
 
   const filtered = onlyRepId ? reps.filter((r) => r.id === onlyRepId) : reps;
   const lastPreviews = await Promise.all(
     filtered.map(async (r) => {
       const row = await db
-        .prepare('SELECT body, role, created_at FROM rep_agent_messages WHERE tenant_id = ? AND rep_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1')
+        .prepare('SELECT body, role, created_at FROM rep_agent_messages WHERE tenant_id = ? AND rep_id = ? AND archived = 0 ORDER BY created_at DESC, rowid DESC LIMIT 1')
         .bind(tid, r.id)
         .first();
       return [r.id, row || null];
@@ -1528,7 +1610,7 @@ export async function listRepPanels(db, tenantId, onlyRepId = '') {
     const last = previewMap[rep.id];
     return {
       ...rep,
-      open_leads: openByName[rep.name] || 0,
+      open_leads: openById[rep.id] || 0,
       linked_account: linked ? { id: linked.id, username: linked.username, full_name: linked.full_name } : null,
       message_count: Number(ms.total || 0),
       last_message_at: ms.last_at || '',
@@ -1538,24 +1620,26 @@ export async function listRepPanels(db, tenantId, onlyRepId = '') {
   });
 }
 
-export async function listRepPanelMessages(db, tenantId, repId, limit = 120) {
+export async function listRepPanelMessages(db, tenantId, repId, limit = 120, archived = false) {
   const tid = requireTenant(tenantId);
   await ensureRepPanelTables(db);
   const safeLimit = Math.min(300, Math.max(1, Math.trunc(Number(limit) || 120)));
   const { results } = await db
     .prepare(
-      `SELECT id, rep_id, role, body, author_username, created_at
+      `SELECT id, rep_id, role, body, author_username, created_at, details, archived
        FROM rep_agent_messages
-       WHERE tenant_id = ? AND rep_id = ?
+       WHERE tenant_id = ? AND rep_id = ? AND archived = ?
        ORDER BY created_at DESC, rowid DESC
        LIMIT ?`
     )
-    .bind(tid, repId, safeLimit)
+    .bind(tid, repId, archived ? 1 : 0, safeLimit)
     .all();
-  return (results || []).reverse();
+  return (results || []).reverse().map(({details, ...row}) => ({
+    ...row, ...JSON.parse(details || '{}'),
+  }));
 }
 
-export async function addRepPanelMessage(db, tenantId, repId, role, body, authorUsername = '') {
+export async function addRepPanelMessage(db, tenantId, repId, role, body, authorUsername = '', details = {}, parentId = '') {
   const tid = requireTenant(tenantId);
   await ensureRepPanelTables(db);
   const cleanRole = role === 'assistant' ? 'assistant' : 'user';
@@ -1564,27 +1648,39 @@ export async function addRepPanelMessage(db, tenantId, repId, role, body, author
   const id = generateToken(12);
   const now = utcNowIso();
   const author = sanitizeText(authorUsername || '', 80);
-  await db
-    .prepare(
-      `INSERT INTO rep_agent_messages (id, tenant_id, rep_id, role, body, author_username, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    )
-    .bind(id, tid, repId, cleanRole, cleanBody, author, now)
+  const result = await db.prepare(`INSERT INTO rep_agent_messages
+      (id, tenant_id, rep_id, role, body, author_username, created_at, details)
+      SELECT ?,?,?,?,?,?,?,? WHERE ?='' OR EXISTS(SELECT 1 FROM rep_agent_messages
+        WHERE id=? AND tenant_id=? AND rep_id=? AND archived=0)`)
+    .bind(id, tid, repId, cleanRole, cleanBody, author, now, JSON.stringify(details), parentId, parentId, tid, repId)
     .run();
-  return { id, rep_id: repId, role: cleanRole, body: cleanBody, author_username: author, created_at: now };
+  if (!result.meta?.changes) return null;
+  return { id, rep_id: repId, role: cleanRole, body: cleanBody, author_username: author, created_at: now, ...details };
+}
+
+function archiveStatements(db, tid, repId, guard = '1', params = []) {
+  return [db.prepare(`UPDATE rep_agent_messages SET archived=1 WHERE tenant_id=? AND rep_id=?
+    AND archived=0 AND ${guard}`).bind(tid, repId, ...params)];
 }
 
 export async function clearRepPanelMessages(db, tenantId, repId) {
   const tid = requireTenant(tenantId);
   await ensureRepPanelTables(db);
-  const res = await db
-    .prepare('DELETE FROM rep_agent_messages WHERE tenant_id = ? AND rep_id = ?')
-    .bind(tid, repId)
-    .run();
+  const [res] = await db.batch(archiveStatements(db,tid,repId));
   return Number(res?.meta?.changes || 0);
 }
 
-export async function getRepActivitySnapshot(db, tenantId, repId) {
+export async function repTotals(db, tid, repId) {
+  return db.prepare(`SELECT COUNT(*) AS assigned,
+      COALESCE(SUM(status NOT IN ('won','lost')),0) AS open,
+      COALESCE(SUM(status NOT IN ('won','lost') AND priority='hot'),0) AS hot,
+      COALESCE(SUM(CASE WHEN status NOT IN ('won','lost') THEN deal_value ELSE 0 END),0) AS pipeline,
+      (SELECT COUNT(*) FROM tasks t WHERE t.tenant_id=? AND t.owner_rep_id=? AND t.status='open'
+        AND (t.lead_id IS NULL OR EXISTS (SELECT 1 FROM leads l WHERE l.tenant_id=t.tenant_id AND l.id=t.lead_id AND l.owner_rep_id=t.owner_rep_id))) AS pending
+    FROM leads WHERE tenant_id=? AND owner_rep_id=?`).bind(tid, repId, tid, repId).first();
+}
+
+export async function getRepActivitySnapshot(db, tenantId, repId, page = 1) {
   const tid = requireTenant(tenantId);
   await ensureRepPanelTables(db);
   await ensureSalesTables(db, tid);
@@ -1593,59 +1689,64 @@ export async function getRepActivitySnapshot(db, tenantId, repId) {
   const rep = panels[0] || null;
   if (!rep) return null;
 
+  const offset = Math.max(0, Math.trunc(Number(page) || 1) - 1) * 100;
   const [
     { results: leadRows },
     { results: noteRows },
     { results: taskRows },
     { results: clickRows },
-    agentMessages,
+    agentMessages, totals,
   ] = await Promise.all([
     db
       .prepare(
         `SELECT id, name, email, phone, company, city, interest, source, status, priority, deal_value,
                 message, ai_summary, first_contacted_at, created_at, updated_at
          FROM leads
-         WHERE tenant_id = ? AND assigned_to = ?
-         ORDER BY created_at DESC
-         LIMIT 100`
+                  WHERE tenant_id = ? AND owner_rep_id = ?
+          ORDER BY created_at DESC, id DESC
+          LIMIT 101 OFFSET ?`
       )
-      .bind(tid, rep.name)
+      .bind(tid, rep.id, offset)
       .all(),
     db
       .prepare(
         `SELECT n.id, n.lead_id, n.author, n.body, n.created_at, l.name AS lead_name
          FROM lead_notes n
          JOIN leads l ON l.id = n.lead_id
-         WHERE l.tenant_id = ? AND l.assigned_to = ?
+         WHERE l.tenant_id = ? AND l.owner_rep_id = ?
          ORDER BY n.created_at DESC
          LIMIT 100`
       )
-      .bind(tid, rep.name)
+      .bind(tid, rep.id)
       .all(),
     db
       .prepare(
         `SELECT id, lead_id, title, due_date, status, assignee, created_at
-         FROM tasks
-         WHERE tenant_id = ? AND assignee = ?
-         ORDER BY status ASC, created_at DESC
-         LIMIT 60`
+         FROM tasks t
+         WHERE t.tenant_id = ? AND t.owner_rep_id = ? AND (t.lead_id IS NULL OR EXISTS(
+           SELECT 1 FROM leads l WHERE l.id=t.lead_id AND l.tenant_id=t.tenant_id AND l.owner_rep_id=t.owner_rep_id))
+         ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, due_date ASC, created_at DESC, id DESC
+         LIMIT 101 OFFSET ?`
       )
-      .bind(tid, rep.name)
+      .bind(tid, rep.id, offset)
       .all(),
     db
       .prepare(
         `SELECT c.id, c.lead_id, c.lead_phone, c.rep_phone, c.clicked_by, c.clicked_at, l.name AS lead_name
          FROM lead_call_clicks c
-         LEFT JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
-         WHERE c.tenant_id = ? AND (c.rep_id = ? OR c.rep_name = ?)
-         ORDER BY c.clicked_at DESC
-         LIMIT 80`
+         JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
+         WHERE c.tenant_id = ? AND c.rep_id = ? AND l.owner_rep_id=c.rep_id
+         ORDER BY c.clicked_at DESC LIMIT 80`
       )
-      .bind(tid, rep.id, rep.name)
+      .bind(tid,rep.id)
       .all(),
     listRepPanelMessages(db, tid, rep.id, 150),
+    repTotals(db, tid, rep.id),
   ]);
 
+  const hasMore = leadRows.length > 100 || taskRows.length > 100;
+  leadRows.splice(100);
+  taskRows.splice(100);
   const notesByLead = {};
   for (const n of noteRows || []) {
     if (!notesByLead[n.lead_id]) notesByLead[n.lead_id] = [];
@@ -1728,7 +1829,7 @@ export async function getRepActivitySnapshot(db, tenantId, repId) {
   timeline.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
 
   return {
-    rep,
+    rep, totals, hasMore,
     leads,
     tasks: taskRows || [],
     call_clicks: clickRows || [],

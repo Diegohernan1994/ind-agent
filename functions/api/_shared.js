@@ -80,19 +80,12 @@ export async function callOpenAI({
   env = null,
   tenantId = 'ind-main',
 }) {
-  if (env?.DB) {
-    try {
-      await ensureDefaultTenant(env.DB, tenantId).catch(() => {});
-      const quota = await reserveAiQuota(env.DB, tenantId, env);
-      if (!quota.allowed) {
-        const err = new Error(quota.reason || 'Daily AI quota reached.');
-        err.code = 'QUOTA_EXCEEDED';
-        throw err;
-      }
-    } catch (err) {
-      if (err?.code === 'QUOTA_EXCEEDED') throw err;
-      // Do not fail openAI call if D1 quota tables aren't initialized yet
-    }
+  if (env?.DB) await ensureDefaultTenant(env.DB,tenantId).catch(()=>{});
+  const quota = await reserveAiQuota(env?.DB,tenantId,env,'public');
+  if (!quota.allowed) {
+    const err = new Error(quota.reason);
+    err.code = 'QUOTA_EXCEEDED';
+    throw err;
   }
 
   const body = {
@@ -127,7 +120,7 @@ export async function callOpenAI({
   return content;
 }
 
-export async function deliverLead(request, env, lead) {
+export async function deliverLead(request, env, lead, handoff = {}) {
   const webhookUrl = getEnv(env, 'LEAD_WEBHOOK_URL');
   const webhookSecret = getEnv(env, 'LEAD_WEBHOOK_SECRET');
 
@@ -171,10 +164,37 @@ export async function deliverLead(request, env, lead) {
   if (env?.DB) {
     try {
       await ensureDefaultTenant(env.DB, 'ind-main');
-      const createdLead = await createLead(env.DB, 'ind-main', payload);
+      const {key='', linkedId=''} = handoff;
+      let createdLead;
+      if (linkedId) {
+        const noteId = key ? 'consult_'+key : crypto.randomUUID();
+        const now = new Date().toISOString();
+        const note = ['Consulta de Indie',payload.name,payload.phone,payload.email,payload.ai_summary || payload.message].filter(Boolean).join(' · ');
+        const [written] = await env.DB.batch([
+          env.DB.prepare(`INSERT OR IGNORE INTO lead_notes(id,lead_id,author,body,created_at)
+            SELECT ?,id,'Indie',?,? FROM leads WHERE tenant_id=? AND id=?`)
+            .bind(noteId,note.slice(0,2000),now,'ind-main',linkedId),
+          env.DB.prepare('UPDATE leads SET updated_at=? WHERE tenant_id=? AND id=? AND changes()>0')
+            .bind(now,'ind-main',linkedId),
+        ]);
+        if (!written.meta?.changes) {
+          const repeat = await env.DB.prepare('SELECT id FROM lead_notes WHERE id=? AND lead_id=?').bind(noteId,linkedId).first();
+          return {delivered:!!repeat,mode:'existing'};
+        }
+        createdLead = await env.DB.prepare('SELECT * FROM leads WHERE tenant_id=? AND id=?').bind('ind-main',linkedId).first();
+      } else {
+        try { createdLead = await createLead(env.DB, 'ind-main', payload, key); }
+        catch (err) {
+          if (key && await env.DB.prepare('SELECT id FROM leads WHERE tenant_id=? AND handoff_id=?').bind('ind-main',key).first()) {
+            return {delivered:true,mode:'existing'};
+          }
+          throw err;
+        }
+      }
       savedToD1 = true;
       await notifyLeadAssigned(env.DB, env, 'ind-main', createdLead).catch(() => {});
     } catch {
+      if (handoff.linkedId) return {delivered:false,mode:'existing'};
       // Do not block external webhook if D1 tables aren't initialized yet
     }
   }

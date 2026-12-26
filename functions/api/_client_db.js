@@ -9,11 +9,11 @@ export const CLIENT_COOKIE_NAME = 'ind_client_session';
 export const CLIENT_TENANT_ID = 'ind-main';
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
-let schemaReady = false;
+const schemaReady = new WeakSet();
 
 export async function ensureClientTables(db) {
   if (!db) return;
-  if (schemaReady) return;
+  if (schemaReady.has(db)) return;
   await db.batch([
     db.prepare(`
       CREATE TABLE IF NOT EXISTS client_accounts (
@@ -65,7 +65,7 @@ export async function ensureClientTables(db) {
     `),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_guest_chat_sess ON guest_chat_messages(tenant_id, session_key, created_at)`),
   ]);
-  schemaReady = true;
+  schemaReady.add(db);
 }
 
 export function makeClientCookie(request, token, maxAge = SESSION_MAX_AGE) {
@@ -104,20 +104,7 @@ async function fetchSafeLeadForClient(db, tenantId, account) {
       .first()
       .catch(() => null);
   }
-  if (!lead && account.email) {
-    lead = await db
-      .prepare(`SELECT id, status, interest, city, assigned_to, updated_at, created_at FROM leads WHERE lower(email) = lower(?) AND tenant_id = ? ORDER BY created_at DESC LIMIT 1`)
-      .bind(account.email, tenantId)
-      .first()
-      .catch(() => null);
-    if (lead && lead.id !== account.lead_id) {
-      await db
-        .prepare(`UPDATE client_accounts SET lead_id = ?, updated_at = ? WHERE id = ?`)
-        .bind(lead.id, new Date().toISOString(), account.id)
-        .run()
-        .catch(() => {});
-    }
-  }
+  // Only an explicit account-to-project link can expose project information.
   return lead;
 }
 
@@ -148,7 +135,7 @@ export async function getAuthenticatedClient(request, env, tenantId = CLIENT_TEN
     .prepare(`
       SELECT a.*
       FROM client_sessions s
-      JOIN client_accounts a ON a.id = s.account_id
+      JOIN client_accounts a ON a.id = s.account_id AND a.tenant_id = s.tenant_id
       WHERE s.token = ? AND s.tenant_id = ? AND s.expires_at > ?
       LIMIT 1
     `)
@@ -409,32 +396,21 @@ export async function registerClientAccount(db, { full_name, email, password, ph
     return { ok: false, status: 409, error: 'An account with this email already exists. Please sign in.' };
   }
 
-  // Link to existing lead or create one so IND AI Desk tracks the homeowner
-  let lead = await db
-    .prepare(`SELECT id, status, interest, city, assigned_to, updated_at, created_at FROM leads WHERE tenant_id = ? AND lower(email) = lower(?) ORDER BY created_at DESC LIMIT 1`)
-    .bind(tenantId, cleanEmail)
-    .first()
-    .catch(() => null);
-
-  if (!lead) {
-    try {
-      const created = await createLead(db, tenantId, {
-        name: cleanName,
-        email: cleanEmail,
-        phone: cleanPhone,
-        city: cleanCity,
-        company: 'Homeowner',
-        interest: 'Home Remodeling',
-        source: 'ai_chat',
-        message: 'Created client account in Indie AI Advisor.',
-      });
-      if (created?.id) {
-        lead = created;
-        if (env) await notifyLeadAssigned(db, env, tenantId, created).catch(() => {});
-      }
-    } catch {
-      // keep non-fatal if leads table isn't initialized yet
-    }
+  // An email match alone cannot establish ownership of a preexisting project.
+  let lead = null;
+  try {
+    lead = await createLead(db, tenantId, {
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      city: cleanCity,
+      company: 'Homeowner',
+      interest: 'Home Remodeling',
+      source: 'ai_chat',
+      message: 'Created client account in Indie AI Advisor.',
+    });
+  } catch {
+    // Accounts can still be created while the sales tables are unavailable.
   }
 
   const now = new Date().toISOString();
@@ -449,6 +425,7 @@ export async function registerClientAccount(db, { full_name, email, password, ph
     .bind(accountId, tenantId, cleanEmail, cleanName, cleanPhone, cleanCity, passwordHash, lead?.id || '', now, now)
     .run();
 
+  if (lead && env) await notifyLeadAssigned(db, env, tenantId, lead).catch(() => {});
   if (Array.isArray(initialMessages) && initialMessages.length > 0) {
     await appendClientMessages(db, accountId, initialMessages.slice(-20), tenantId);
   }

@@ -1,6 +1,7 @@
 ---
 export function getStaticPaths() {
   return [
+    { params: { slug: 'desk' }, props: { repName: 'IND' } },
     { params: { slug: 'ethan' }, props: { repName: 'Ethan Parker' } },
     { params: { slug: 'noah' }, props: { repName: 'Noah Brooks' } },
     { params: { slug: 'liam' }, props: { repName: 'Liam Carter' } },
@@ -743,6 +744,18 @@ const { repName } = Astro.props;
         .rep-tab { padding: 14px; }
         .msg-row { max-width: 94%; }
       }
+      .rep-topbar [hidden] {display:none!important}
+      .msg-bubble {overflow-wrap:anywhere}
+      .shared-notice {display:block;text-align:center;font-size:12px;color:#e0ded9;padding:5px}
+      @media (max-width: 600px) {
+        .rep-topbar {flex-wrap:wrap;gap:8px;padding:10px 12px}
+        .rep-topbar-left,.rep-topbar-actions {flex-wrap:wrap;width:100%;gap:6px}
+        .rep-topbar h1 {font-size:15px;flex:1;min-width:110px}
+        .rep-topbar-actions .btn {padding:7px 9px;font-size:12px}
+        .rep-topbar-actions .lang-pill {margin-right:auto}
+        .toolbar input,.toolbar select {max-width:100%;min-width:0}
+        .rep-main,.rep-content,.rep-tab,.indie-desk {min-width:0}
+      }
     </style>
   </head>
   <body data-rep-slug={slug} data-rep-name={repName}>
@@ -856,6 +869,7 @@ const { repName } = Astro.props;
                 <p id="hero-sub" data-t="hero_sub">Tu asistente personal de ventas Indie. Pregunta por tus leads, redacta mensajes o pídeme actualizar etapas, notas y tareas.</p>
               </div>
 
+              <small class="shared-notice" data-t="shared_notice">Chat compartido con administración</small>
               <div class="indie-thread" id="chat-thread" role="log" aria-live="polite"></div>
 
               <div class="indie-bottom">
@@ -983,7 +997,7 @@ const { repName } = Astro.props;
           </div>
           <div class="field">
             <label for="dr-value" data-t="lbl_value">Valor estimado (USD)</label>
-            <input id="dr-value" name="deal_value" type="number" min="0" step="100" />
+            <input id="dr-value" name="deal_value" type="number" min="0" step="0.01" />
           </div>
           <button type="submit" class="btn primary" style="width:100%" data-t="btn_save">Guardar cambios</button>
         </form>
@@ -1020,9 +1034,11 @@ const { repName } = Astro.props;
       </form>
     </dialog>
 
+    <script is:inline src="/crm/rep-turn.js"></script>
     <script is:inline>
       (() => {
-        const SLUG = document.body.dataset.repSlug || 'ethan';
+        const pathKey = document.body.dataset.repSlug;
+        const SLUG = pathKey === 'desk' ? new URLSearchParams(location.search).get('id') || '' : pathKey;
         const INITIAL_NAME = document.body.dataset.repName || '';
         const API_BASE = `/api/rep-desk/${encodeURIComponent(SLUG)}`;
         const $ = (s) => document.querySelector(s);
@@ -1118,13 +1134,13 @@ const { repName } = Astro.props;
             pr_cold: 'Frío',
             kpi_leads: 'Mis Leads',
             kpi_open: 'Abiertos',
-            kpi_calls: 'Llamadas',
+            kpi_calls: 'Intentos de llamada',
             kpi_tasks: 'Tareas pendientes',
             empty_leads: 'Aún no tienes leads asignados.',
             empty_tasks: 'No tienes tareas pendientes.',
             empty_tl: 'Todavía no hay actividad registrada.',
             empty_memories: 'Aún no hay aprendizajes guardados. A medida que chatees con Indie o agregues notas, recordará cada detalle.',
-            calls_count: '{n} llamadas',
+            calls_count: '{n} intentos de llamada',
             default_interest: 'Consulta',
             mem_client_fallback: 'Cliente',
             mem_rep_fallback: 'Mi estilo',
@@ -1144,11 +1160,12 @@ const { repName } = Astro.props;
             action_task_created: 'Tarea creada: {title}',
             learned_prefix: 'Aprendido',
             typing_msg: 'Indie está escribiendo...',
-            confirm_reset_chat: '¿Reiniciar la conversación con Indie?',
+            shared_notice: 'Chat compartido con administración',
+            confirm_reset_chat: '¿Archivar el historial para administración e iniciar un chat nuevo?',
             tl_lead_assigned: 'Lead asignado',
             tl_lead_contacted: 'Primer contacto',
             tl_lead_note: 'Nota de avance',
-            tl_call_click: 'Llamada registrada',
+            tl_call_click: 'Intento de llamada',
             tl_task: 'Tarea de seguimiento',
             tl_agent_chat: 'Chat con Indie',
             err_auth: 'Tu sesión expiró o no tienes permiso para esta acción (401/403). Inicia sesión en el CRM e intenta de nuevo.',
@@ -1221,13 +1238,13 @@ const { repName } = Astro.props;
             pr_cold: 'Cold',
             kpi_leads: 'My Leads',
             kpi_open: 'Open',
-            kpi_calls: 'Calls',
+            kpi_calls: 'Call attempts',
             kpi_tasks: 'Open Tasks',
             empty_leads: 'No leads assigned to you yet.',
             empty_tasks: 'No pending tasks.',
             empty_tl: 'No recorded activity yet.',
             empty_memories: 'No saved memories yet. As you chat with Indie or add notes, it will remember each detail.',
-            calls_count: '{n} calls',
+            calls_count: '{n} call attempts',
             default_interest: 'Inquiry',
             mem_client_fallback: 'Client',
             mem_rep_fallback: 'My style',
@@ -1247,11 +1264,12 @@ const { repName } = Astro.props;
             action_task_created: 'Task created: {title}',
             learned_prefix: 'Learned',
             typing_msg: 'Indie is typing...',
-            confirm_reset_chat: 'Reset conversation with Indie?',
+            shared_notice: 'Chat shared with management',
+            confirm_reset_chat: 'Archive this chat for management and start a new one?',
             tl_lead_assigned: 'Lead assigned',
             tl_lead_contacted: 'First contact',
             tl_lead_note: 'Progress note',
-            tl_call_click: 'Call logged',
+            tl_call_click: 'Call attempt',
             tl_task: 'Follow-up task',
             tl_agent_chat: 'Chat with Indie',
             err_auth: 'Your session expired or you do not have permission for this action (401/403). Please sign in to the CRM and try again.',
@@ -1266,6 +1284,7 @@ const { repName } = Astro.props;
         let activeTab = 'agent';
         let toastTimer = 0;
         let state = {
+          totals: {}, actorId: '',
           csrfToken: '',
           rep: null,
           leads: [],
@@ -1409,7 +1428,7 @@ const { repName } = Astro.props;
           }
         }
 
-        function appendMsg(role, body, meta, actions = [], draft = null, learned = []) {
+        function appendMsg(role, body, meta, message = {}, learned = []) {
           const thread = $('#chat-thread');
           $('#indie-desk').classList.add('has-messages');
           const row = el('div', { class: `msg-row ${role === 'user' ? 'user' : 'assistant'}` });
@@ -1420,78 +1439,10 @@ const { repName } = Astro.props;
           }
           const bubble = el('div', { class: 'msg-bubble' });
           bubble.appendChild(document.createTextNode(String(body || '')));
-          if ((actions && actions.length) || (learned && learned.length)) {
-            const wrap = el('div');
-            for (const a of actions || []) {
-              let label = '';
-              if (a.type === 'update_lead_stage') label = `✓ ${a.lead_name || ''}: ${t('st_' + (a.status || 'new'))}`;
-              else if (a.type === 'add_lead_note') label = `✓ ${t('action_note_saved', { name: a.lead_name || '' })}`;
-              else if (a.type === 'create_task') label = `✓ ${t('action_task_created', { title: a.title || '' })}`;
-              else if (a.title || a.summary) label = `✓ ${a.title || a.summary}`;
-              if (label) wrap.appendChild(el('span', { class: 'action-badge' }, label));
-            }
-            for (const m of learned || []) {
-              const fact = typeof m === 'string' ? m : String(m?.fact || '');
-              if (!fact) continue;
-              wrap.appendChild(el('span', { class: 'action-badge' }, `🧠 ${t('learned_prefix')}: ${fact.slice(0, 64)}`));
-            }
-            if (wrap.childElementCount) bubble.appendChild(wrap);
-          }
-          if (draft && draft.body) {
-            const dWrap = el('div', { class: 'draft-actions' });
-            if (draft.to_email) {
-              const subj = draft.subject || t('email_subject_followup');
-              const mailHref = `mailto:${encodeURIComponent(draft.to_email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(draft.body)}`;
-              const aMail = el('a', { class: 'draft-btn', href: mailHref }, t('btn_open_email'));
-              aMail.addEventListener('click', () => {
-                if (draft.lead_id) {
-                  api(`/leads/${encodeURIComponent(draft.lead_id)}/outreach`, {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      channel: 'email',
-                      summary: t('outreach_email_draft_summary', { email: draft.to_email, subject: subj }),
-                    }),
-                  }).then(({ res, data }) => {
-                    if (!res.ok || !data?.ok) showApiError(res, data);
-                    else void loadAll({ preserveChat: true });
-                  });
-                }
-              });
-              dWrap.appendChild(aMail);
-            }
-            if (draft.to_phone) {
-              const cleanTel = String(draft.to_phone).replace(/[^+\d]/g, '');
-              if (cleanTel) {
-                const smsHref = `sms:${cleanTel}?&body=${encodeURIComponent(draft.body)}`;
-                const aSms = el('a', { class: 'draft-btn', href: smsHref }, t('btn_send_sms'));
-                aSms.addEventListener('click', () => {
-                  if (draft.lead_id) {
-                    api(`/leads/${encodeURIComponent(draft.lead_id)}/outreach`, {
-                      method: 'POST',
-                      body: JSON.stringify({
-                        channel: 'sms',
-                        summary: t('outreach_sms_summary', { phone: draft.to_phone }),
-                      }),
-                    }).then(({ res, data }) => {
-                      if (!res.ok || !data?.ok) showApiError(res, data);
-                      else void loadAll({ preserveChat: true });
-                    });
-                  }
-                });
-                dWrap.appendChild(aSms);
-              }
-            }
-            const copyBtn = el('button', { type: 'button', class: 'draft-btn secondary' }, t('btn_copy_text'));
-            copyBtn.addEventListener('click', async () => {
-              try {
-                await navigator.clipboard.writeText(draft.body);
-                copyBtn.textContent = t('btn_copied');
-                setTimeout(() => { copyBtn.textContent = t('btn_copy_text'); }, 1600);
-              } catch {}
-            });
-            dWrap.appendChild(copyBtn);
-            bubble.appendChild(dWrap);
-          }
+          if (role==='assistant') window.renderIndieTurn(bubble,message,{
+            es:lang==='es',api,refresh:()=>loadAll(),repId:state.rep?.id,actorId:state.actorId
+          });
+          for (const item of learned) bubble.append(el('span',{class:'action-badge'},item.fact || ''));
           if (meta) {
             bubble.appendChild(el('span', { class: 'msg-meta' }, meta));
           }
@@ -1506,7 +1457,7 @@ const { repName } = Astro.props;
           const msgs = state.agent_messages || [];
           $('#indie-desk').classList.toggle('has-messages', msgs.length > 0);
           for (const m of msgs) {
-            appendMsg(m.role, m.body, m.role === 'assistant' ? 'Indie · IND Construction' : (m.author_username || state.rep?.name || ''));
+            appendMsg(m.role, m.body, m.role === 'assistant' ? 'Indie · IND Construction' : (m.author_username || state.rep?.name || ''),m);
           }
         }
 
@@ -1645,10 +1596,10 @@ const { repName } = Astro.props;
         function renderSummary() {
           const kpis = $('#summary-kpis');
           kpis.replaceChildren();
-          const openLeads = (state.leads || []).filter((l) => !['won', 'lost'].includes(l.status)).length;
-          const openTasks = (state.tasks || []).filter((tk) => tk.status === 'open').length;
+          const openLeads = state.totals.open;
+          const openTasks = state.totals.pending;
           for (const [label, val] of [
-            [t('kpi_leads'), (state.leads || []).length],
+            [t('kpi_leads'), state.totals.assigned],
             [t('kpi_open'), openLeads],
             [t('kpi_calls'), state.rep?.call_clicks || 0],
             [t('kpi_tasks'), openTasks],
@@ -1663,7 +1614,7 @@ const { repName } = Astro.props;
             memBox.replaceChildren();
             const leadMap = Object.fromEntries((state.leads || []).map((l) => [l.id, l.name]));
             const allMems = [
-              ...(state.memories?.client || []).map((m) => ({ ...m, label: leadMap[m.scope_id] || t('mem_client_fallback') })),
+              ...(state.memories?.client || []).map((m) => ({ ...m, label: m.lead_name || leadMap[m.scope_id] || t('mem_client_fallback') })),
               ...(state.memories?.rep || []).map((m) => ({ ...m, label: state.rep?.name || t('mem_rep_fallback') })),
             ];
             if (!allMems.length) {
@@ -1693,7 +1644,8 @@ const { repName } = Astro.props;
                   }
                   await loadAll({ preserveChat: true });
                 });
-                row.append(left, del);
+                row.append(left);
+                if (m.source==='rep_chat') row.append(del);
                 memBox.appendChild(row);
               }
             }
@@ -1731,14 +1683,28 @@ const { repName } = Astro.props;
           }
         }
 
+        let drawerVersion = 0;
+        function closeDrawer() {
+          drawerVersion++;
+          state.selectedLeadId = '';
+          $('#lead-drawer').hidden = true;
+          $('#dr-note-body').value = '';
+        }
         async function openLeadDrawer(leadId) {
-          state.selectedLeadId = leadId;
+          const version = ++drawerVersion;
+          if (state.selectedLeadId !== leadId) {
+            $('#dr-note-body').value = '';
+            $('#lead-drawer').hidden = true;
+          }
+          state.selectedLeadId = '';
           const { res, data } = await api(`/leads/${encodeURIComponent(leadId)}`);
-          if (!res.ok || !data?.lead) {
+          if (version !== drawerVersion) return;
+          if (!res.ok || data?.lead?.id !== leadId) {
             showApiError(res, data);
             return;
           }
           const l = data.lead;
+          state.selectedLeadId = l.id;
           $('#dr-name').textContent = l.name || '—';
           $('#dr-contact').textContent = [l.email, l.phone, l.city, l.interest].filter(Boolean).join(' · ');
 
@@ -1806,13 +1772,27 @@ const { repName } = Astro.props;
           $('#lead-drawer').hidden = false;
         }
 
+        let refreshVersion = 0;
         async function loadAll(opts = {}) {
+          const version=++refreshVersion;
           const { preserveChat = false } = opts || {};
           const { res, data } = await api('/bootstrap');
           if (!res.ok || !data?.ok) {
             showApiError(res, data);
             return false;
           }
+          for (let page=2; data.hasMore; page++) {
+            const next=await api('/bootstrap?page='+page);
+            if(version!==refreshVersion) return false;
+            if(!next.data?.ok || next.data.rep.id!==data.rep.id) { showApiError(next.res,next.data); return false; }
+            data.leads.push(...next.data.leads);
+            data.tasks.push(...next.data.tasks);
+            data.hasMore=next.data.hasMore;
+          }
+          if(version!==refreshVersion) return false;
+          if (state.selectedLeadId && !data.leads.some(l=>l.id===state.selectedLeadId)) closeDrawer();
+          state.totals=data.totals;
+          state.actorId=data.actor_id;
           if (data.csrfToken) state.csrfToken = data.csrfToken;
           state.rep = data.rep;
           state.leads = data.leads || [];
@@ -1821,7 +1801,7 @@ const { repName } = Astro.props;
           state.agent_messages = data.agent_messages || [];
           state.memories = data.memories || { client: [], rep: [], admin: [] };
           renderHeader();
-          if (!preserveChat) renderChat();
+          if (!preserveChat || !$('#indie-typing-row') || !state.agent_messages.length) renderChat();
           renderLeads();
           renderKanban();
           renderTasks();
@@ -1831,7 +1811,7 @@ const { repName } = Astro.props;
 
         async function sendChat(text) {
           const clean = String(text || '').trim();
-          if (!clean) return;
+          if (!clean || $('#chat-send').disabled || !state.rep) return;
           $('#chat-input').value = '';
           $('#chat-send').disabled = true;
           appendMsg('user', clean, state.rep?.name || '');
@@ -1853,8 +1833,8 @@ const { repName } = Astro.props;
             });
             typing.remove();
             if (res.ok && data?.ok) {
-              appendMsg('assistant', data.assistant_message?.body || '', 'Indie · IND Construction', data.executed_actions || [], data.draft || null, data.learned_memories || []);
-              if (data.executed_actions?.length || data.learned_memories?.length) {
+              appendMsg('assistant', data.assistant_message?.body || '', 'Indie · IND Construction', data.assistant_message, data.learned_memories || []);
+              if (data.learned_memories?.length) {
                 await loadAll({ preserveChat: true });
               }
             } else {
@@ -1892,9 +1872,7 @@ const { repName } = Astro.props;
               closeSidebar();
               $('#rep-menu-btn')?.focus();
             }
-            if (!$('#lead-drawer').hidden) {
-              $('#lead-drawer').hidden = true;
-            }
+            closeDrawer();
           }
         });
 
@@ -1916,12 +1894,13 @@ const { repName } = Astro.props;
         $('#lead-search').addEventListener('input', renderLeads);
         $('#lead-stage-filter').addEventListener('change', renderLeads);
 
-        $('#dr-close').addEventListener('click', () => { $('#lead-drawer').hidden = true; });
-        $('#lead-drawer').addEventListener('click', (e) => { if (e.target.id === 'lead-drawer') $('#lead-drawer').hidden = true; });
+        $('#dr-close').addEventListener('click', closeDrawer);
+        $('#lead-drawer').addEventListener('click', (e) => { if (e.target.id === 'lead-drawer') closeDrawer(); });
         $('#dr-edit-form').addEventListener('submit', async (e) => {
           e.preventDefault();
-          if (!state.selectedLeadId) return;
-          const { res, data } = await api(`/leads/${encodeURIComponent(state.selectedLeadId)}`, {
+          const id=state.selectedLeadId;
+          if (!id) return;
+          const { res, data } = await api(`/leads/${encodeURIComponent(id)}`, {
             method: 'PATCH',
             body: JSON.stringify({
               status: $('#dr-status').value,
@@ -1934,23 +1913,28 @@ const { repName } = Astro.props;
             return;
           }
           await loadAll({ preserveChat: true });
-          await openLeadDrawer(state.selectedLeadId);
+          if (state.selectedLeadId===id) await openLeadDrawer(id);
         });
         $('#dr-note-form').addEventListener('submit', async (e) => {
           e.preventDefault();
           const body = $('#dr-note-body').value.trim();
-          if (!body || !state.selectedLeadId) return;
-          const { res, data } = await api(`/leads/${encodeURIComponent(state.selectedLeadId)}/notes`, {
+          const id=state.selectedLeadId;
+          if (!body || !id) return;
+          const save=$('#dr-note-form button[type=submit]');
+          if (save.disabled) return;
+          save.disabled=true;
+          const { res, data } = await api(`/leads/${encodeURIComponent(id)}/notes`, {
             method: 'POST',
             body: JSON.stringify({ body }),
           });
+          save.disabled=false;
           if (!res.ok || !data?.ok) {
             showApiError(res, data);
             return;
           }
-          $('#dr-note-body').value = '';
+          if (state.selectedLeadId===id && $('#dr-note-body').value.trim()===body) $('#dr-note-body').value = '';
           await loadAll({ preserveChat: true });
-          await openLeadDrawer(state.selectedLeadId);
+          if (state.selectedLeadId===id) await openLeadDrawer(id);
         });
 
         $('#task-form').addEventListener('submit', async (e) => {

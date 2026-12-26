@@ -304,6 +304,7 @@
         <input name="name" required maxlength="120" placeholder="Your Name *" aria-label="Your Name" />
         <input name="email" type="email" required maxlength="254" placeholder="Email *" aria-label="Email" />
         <input name="phone" type="tel" maxlength="40" placeholder="Phone (optional)" aria-label="Phone" />
+        <label id="ind-new-project" hidden><input type="checkbox" name="new_project" /> <span>Otro proyecto</span></label>
         <button type="submit" class="handoff-submit">Send to IND Team</button>
       </div>
       <output class="handoff-status" aria-live="polite"></output>
@@ -584,6 +585,11 @@
       field.placeholder = copy(en, es);
       field.setAttribute('aria-label', field.placeholder.replace(' *', ''));
     }
+    const another = handoffForm.querySelector<HTMLElement>('#ind-new-project');
+    if (another) {
+      another.hidden = !currentClient;
+      another.querySelector('span')!.textContent = copy('This is a new project','Es otro proyecto');
+    }
     const submit = handoffForm.querySelector<HTMLButtonElement>('.handoff-submit')!;
     if (!submit.disabled) submit.textContent = copy('Send to IND Team', 'Enviar al equipo');
     if (whyAiBtn) whyAiBtn.textContent = copy('Why chat with AI?', '¿Por qué chatear con IA?');
@@ -652,6 +658,8 @@
   let streaming = false;
   let listening = false;
   let runToken = 0;
+  let activeRequest: AbortController | null = null;
+  let submissionId = crypto.randomUUID();
   let speechRef: SpeechInstance | null = null;
   let noteTimer: number | undefined;
   let stateTimer: number | undefined;
@@ -1124,19 +1132,6 @@
     return span;
   }
 
-  function renderChips(prompts: string[]) {
-    if (!chipsBox) return;
-    while (chipsBox.firstChild) chipsBox.removeChild(chipsBox.firstChild);
-    for (const txt of prompts.slice(0, 3)) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'askb__chip';
-      btn.textContent = txt;
-      btn.addEventListener('click', () => void sendPrompt(txt));
-      chipsBox.appendChild(btn);
-    }
-  }
-
   chipsBox?.querySelectorAll<HTMLButtonElement>('.askb__chip').forEach((btn) => {
     btn.addEventListener('click', () => void sendPrompt(btn.textContent || ''));
   });
@@ -1195,9 +1190,10 @@
     setMascotState('thinking');
     syncBarState();
     const token = ++runToken;
+    activeRequest = new AbortController();
+    if (topResetBtn) topResetBtn.hidden = false;
 
     let fullReply = '';
-    let suggested: string[] = [];
     let shouldShowHandoff = false;
     let isAfterHours = false;
     let openAuthMode: 'none' | 'login' | 'register' = 'none';
@@ -1207,13 +1203,13 @@
       const res = await fetch('/api/ai-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        signal: activeRequest.signal,
         body: chatBody({ action: 'chat', mode: 'swift' }),
       });
       const data = await res.json();
       if (res.ok && data.ok && data.reply) {
         responseMode = String(data.mode || 'local');
         fullReply = String(data.reply).replace(/\*\*([^*]+)\*\*/g, '$1');
-        suggested = Array.isArray(data.suggestedPrompts) ? data.suggestedPrompts : [];
         shouldShowHandoff = Boolean(data.showHandoff);
         isAfterHours = Boolean(data.afterHours);
         if (data.openAuth === 'login' || data.openAuth === 'register') {
@@ -1227,6 +1223,7 @@
     }
 
     if (runToken !== token) return;
+    activeRequest = null;
     if (responseMode) {
       const modeLabel = responseMode === 'gpt' ? 'IND Construction'
         : responseMode === 'demo' ? 'Demo'
@@ -1284,6 +1281,7 @@
     for (let i = 0; i < parts.length; i++) {
       if (runToken !== token) return;
       await new Promise((r) => window.setTimeout(r, reduceMotion.matches ? 0 : 20 + Math.random() * 28));
+      if (runToken !== token) return;
       aiText.textContent = parts.slice(0, i + 1).join('');
       if (logEl) logEl.scrollTop = logEl.scrollHeight;
     }
@@ -1312,12 +1310,22 @@
     }
   }
 
-  stopBtn?.addEventListener('click', () => {
+  function interruptReply() {
+    activeRequest?.abort();
+    activeRequest = null;
+    const live = logEl?.querySelector<HTMLElement>('[data-live]');
+    const text = live?.querySelector<HTMLElement>('.askb__text');
+    if (text) {
+      if (text.querySelector('.askb__dots')) text.textContent = copy('Reply stopped.', 'Respuesta detenida.');
+      live?.removeAttribute('data-live');
+    }
     runToken++;
     streaming = false;
     setMascotState('idle');
-    logEl?.querySelector('[data-live]')?.removeAttribute('data-live');
     syncBarState();
+  }
+  stopBtn?.addEventListener('click', () => {
+    interruptReply();
     area?.focus();
   });
 
@@ -1352,7 +1360,7 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: chatBody({
-          action: 'handoff',
+          action: 'handoff', submissionId, newProject: Boolean(currentClient && fd.has('new_project')),
           lead: {
             name: String(fd.get('name') || ''),
             email: String(fd.get('email') || ''),
@@ -1372,6 +1380,7 @@
       const data = await res.json();
       if (res.ok && data.ok && data.accepted) {
         handoffForm.reset();
+        submissionId = crypto.randomUUID();
         setMascotState('happy', copy('Brief received', 'Consulta recibida'));
         if (handoffStatus) handoffStatus.textContent = copy('Thank you! We received your details.', '¡Gracias! Recibimos tu consulta.');
       } else {
@@ -1522,6 +1531,8 @@
       if (topResetBtn) topResetBtn.hidden = history.length === 0;
     }
 
+    const another = document.querySelector<HTMLElement>('#ind-new-project');
+    if (another) another.hidden = !currentClient;
     window.dispatchEvent(new CustomEvent('ind:client-auth', { detail: { client: currentClient, spanish } }));
   }
 
@@ -1609,12 +1620,16 @@
   }
 
   async function resetConversation(opts?: { skipServer?: boolean; broadcast?: boolean }) {
+    interruptReply();
+    try { sessionStorage.removeItem('ind_guest_chat_id'); } catch {}
+    submissionId = crypto.randomUUID();
+    if (handoffForm) { handoffForm.hidden=true; handoffForm.reset(); }
+    panel?.removeAttribute('data-started');
     if (currentClient && !opts?.skipServer) {
-      await fetch('/api/client-auth', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'reset_chat' }),
-      }).catch(() => {});
+      const response = await fetch('/api/client-auth', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'reset_chat'}),
+      }).catch(()=>null);
+      if (!response?.ok) {showNote(copy('Unable to start a new chat.','No se pudo iniciar otro chat.'));return;}
     }
     history.length = 0;
     if (logEl) {
@@ -1765,8 +1780,10 @@
 
   async function refreshClientSession() {
     try {
+      const version = runToken;
       const res = await fetch('/api/client-auth', { headers: { Accept: 'application/json' } });
       const data = await res.json().catch(() => ({}));
+      if (version !== runToken) return;
       if (res.ok && data.authenticated && data.client) {
         currentClient = data.client;
         if (Array.isArray(data.messages) && data.messages.length > 0) {
@@ -2375,6 +2392,9 @@
     gap: .4rem;
     padding: .15rem .75rem .35rem;
   }
+  #ind-new-project {grid-column:1/-1; font-size:13px}
+  #ind-new-project[hidden] {display:none}
+  #ind-new-project input {width:auto!important;height:auto!important;vertical-align:middle}
   .handoff-open[hidden] { display: none; }
   .handoff-open { margin: 0; }
   .why-ai-tab {

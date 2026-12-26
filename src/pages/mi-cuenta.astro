@@ -806,7 +806,7 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
 
       function createIndieMiniSvg(): SVGSVGElement {
         const ns = 'http://www.w3.org/2000/svg';
-        const el = (tag: string, attrs: Record<string, string>) => {
+        const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string>) => {
           const n = document.createElementNS(ns, tag);
           for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
           return n;

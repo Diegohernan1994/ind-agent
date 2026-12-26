@@ -13,17 +13,15 @@ import { askCrmCopilot, resolveContact } from '../_crm_answers.js';
 import { validateFields } from '../_crm_identity.js';
 import {
   askAdminMemoryCopilot,
-  askRepIndieAgent,
   draftFirstResponse,
-  executeRepAiActions,
   synthesizeSpeechCloudflare,
   transcribeAudioCloudflare,
 } from '../_crm_copilot.js';
-import { deleteMemory, listAllMemoriesForAdmin } from '../_ai_memory.js';
+import { startRepTurn, decideRepTurn } from '../_rep_turn.js';
+import { changeAudience, deleteMemory, listAllMemoriesForAdmin } from '../_ai_memory.js';
 import { getAgentConversationDetail, listAgentConversations } from '../_client_db.js';
 import {
   addLeadNote,
-  addRepPanelMessage,
   clearRepPanelMessages,
   countLeads,
   countUsers,
@@ -167,7 +165,7 @@ async function readJson(request, maxBytes = 128000) {
   }
 }
 
-const TEMP_CRM_NO_AUTH = true; // Temporary dev/demo access for /crm/ only — set to false before final launch.
+const useDemo = (request,env) => env.REQUIRE_LOGIN !== '1' && !parseCookie(request,SESSION_COOKIE_NAME);
 
 const TEMP_ADMIN_SESSION = {
   token: 'temp-no-auth',
@@ -180,8 +178,8 @@ const TEMP_ADMIN_SESSION = {
   rep_id: '',
 };
 
-async function requireAuth(request, db, requireCsrf = false) {
-  if (TEMP_CRM_NO_AUTH) {
+async function requireAuth(request, db, env, requireCsrf = false) {
+  if (useDemo(request,env)) {
     return { session: TEMP_ADMIN_SESSION };
   }
   const token = parseCookie(request, SESSION_COOKIE_NAME);
@@ -230,7 +228,7 @@ export async function onRequest(context) {
 
   // ---------- AUTH ----------
   if (method === 'GET' && route === 'auth/me') {
-    if (TEMP_CRM_NO_AUTH) {
+    if (useDemo(request,env)) {
       const tenant = await getTenant(db, 'ind-main').catch(() => null);
       return jsonResponse(request, 200, {
         ok: true,
@@ -430,7 +428,7 @@ export async function onRequest(context) {
 
   // ---------- AUTHENTICATED CRM ROUTES ----------
   const isMutation = !['GET', 'HEAD'].includes(method);
-  const auth = await requireAuth(request, db, isMutation);
+  const auth = await requireAuth(request, db, env, isMutation);
   if (auth.errorRes) return auth.errorRes;
   const { session } = auth;
   const tid = session.tenant_id;
@@ -443,6 +441,15 @@ export async function onRequest(context) {
     }
     return cachedOwnRep;
   }
+
+  if (!isAdmin) {
+    const own = await getOwnRep();
+    if (session.role !== 'agent' || !own?.active ||
+        !['leads','rep-panels','tasks','support'].includes(segments[0])) {
+      return jsonResponse(request,403,{ok:false,error:'Restricted CRM section.'});
+    }
+  }
+  const scope = isAdmin ? '' : sessionRepId;
 
   // ---------- ALL AGENT CONVERSATIONS (LOGGED-IN VS GUESTS) ----------
   if (method === 'GET' && route === 'agent-conversations') {
@@ -483,7 +490,7 @@ export async function onRequest(context) {
     if (!isAdmin && repId !== sessionRepId) {
       return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own activity panel.' });
     }
-    const snapshot = await getRepActivitySnapshot(db, tid, repId);
+    const snapshot = await getRepActivitySnapshot(db, tid, repId, url.searchParams.get('page'));
     if (!snapshot) return jsonResponse(request, 404, { ok: false, error: 'Sales rep not found.' });
     return jsonResponse(request, 200, { ok: true, ...snapshot });
   }
@@ -497,13 +504,21 @@ export async function onRequest(context) {
     if (!rep) return jsonResponse(request, 404, { ok: false, error: 'Sales rep not found.' });
 
     if (method === 'GET') {
-      const messages = await listRepPanelMessages(db, tid, repId, 150);
+      const messages = await listRepPanelMessages(db, tid, repId, 150, isAdmin && url.searchParams.get('archive')==='1');
       return jsonResponse(request, 200, { ok: true, rep, messages });
     }
     if (method === 'DELETE') {
       const deleted = await clearRepPanelMessages(db, tid, repId);
       return jsonResponse(request, 200, { ok: true, deleted });
     }
+  }
+
+  if (method === 'POST' && segments[0]==='rep-panels' && segments[2]==='proposals' && segments[3]) {
+    if (!isAdmin && scope !== segments[1]) return jsonResponse(request,403,{ok:false,error:'Restricted desk.'});
+    const rep=await getSalesRepById(db,tid,segments[1]);
+    const parsed=await readJson(request);
+    const result=rep?.active && await decideRepTurn(db,tid,rep,segments[3],session.user_id,session.username,parsed.data?.decision);
+    return result ? jsonResponse(request,200,result) : jsonResponse(request,409,{ok:false,error:'Proposal unavailable. Refresh the desk.'});
   }
 
   if (method === 'POST' && segments[0] === 'rep-panels' && segments[1] && segments[2] === 'chat') {
@@ -521,20 +536,9 @@ export async function onRequest(context) {
     if (question.length > 800) return jsonResponse(request, 400, { ok: false, error: 'Message too long.' });
     const lang = parsed.data.lang === 'en' ? 'en' : 'es';
 
-    const history = await listRepPanelMessages(db, tid, repId, 20);
-    const userMsg = await addRepPanelMessage(db, tid, repId, 'user', question, session.username);
-    const ai = await askRepIndieAgent(db, env, tid, rep, question, history, lang);
-    const executed = await executeRepAiActions(db, tid, rep, ai.actions || []);
-    const assistantMsg = await addRepPanelMessage(db, tid, repId, 'assistant', ai.reply, 'indie');
-    return jsonResponse(request, 200, {
-      ok: true,
-      mode: ai.mode,
-      user_message: userMsg,
-      assistant_message: assistantMsg,
-      executed_actions: executed,
-      learned_memories: ai.learned_memories || [],
-      draft: ai.draft || null,
-    });
+    if (!rep.active) return jsonResponse(request,403,{ok:false,error:'Sales desk inactive.'});
+    const result=await startRepTurn(db,env,tid,rep,question,lang,session.username,session.user_id);
+    return result ? jsonResponse(request,200,result) : jsonResponse(request,409,{ok:false,error:'Conversation changed.'});
   }
 
   // Admin-only: create or update login credentials for a sales rep
@@ -569,7 +573,7 @@ export async function onRequest(context) {
       if (!ownRep?.name) {
         return jsonResponse(request, 200, { ok: true, leads: [], total: 0, page: 1, limit });
       }
-      filters.assigned_to = ownRep.name;
+      filters.repId = ownRep.id;
     }
     const total = await countLeads(db, tid, filters);
     const requested = Math.max(1, parseInt(url.searchParams.get('page'), 10) || 1);
@@ -588,7 +592,7 @@ export async function onRequest(context) {
     if (!isAdmin) {
       const ownRep = await getOwnRep();
       if (!ownRep?.name) return jsonResponse(request, 403, { ok: false, error: 'Sales rep profile required.' });
-      delete payload.owner_id;
+      payload.owner_id = ownRep.id;
       payload.assigned_to = ownRep.name;
     }
     const error = await leadError(db, tid, payload);
@@ -606,11 +610,11 @@ export async function onRequest(context) {
   if (segments[0] === 'leads' && segments[1] && segments.length === 2) {
     const leadId = segments[1];
     if (method === 'GET') {
-      const lead = await getLead(db, tid, leadId);
+      const lead = await getLead(db, tid, leadId, scope);
       if (!lead) return jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
       if (!isAdmin) {
         const ownRep = await getOwnRep();
-        if (!ownRep?.name || lead.assigned_to !== ownRep.name) {
+        if (!ownRep?.name || lead.owner_rep_id !== ownRep.id) {
           return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own leads.' });
         }
       }
@@ -619,12 +623,12 @@ export async function onRequest(context) {
     if (method === 'PATCH') {
       const parsed = await readJson(request);
       if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
-      const prev = await getLead(db, tid, leadId);
+      const prev = await getLead(db, tid, leadId, scope);
       if (!prev) return jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
       const patch = { ...parsed.data };
       if (!isAdmin) {
         const ownRep = await getOwnRep();
-        if (!ownRep?.name || prev.assigned_to !== ownRep.name) {
+        if (!ownRep?.name || prev.owner_rep_id !== ownRep.id) {
           return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own leads.' });
         }
         delete patch.assigned_to;
@@ -632,7 +636,7 @@ export async function onRequest(context) {
       }
       const error = await leadError(db, tid, patch, leadId);
       if (error) return jsonResponse(request, 400, { ok: false, error });
-      const updated = await updateLead(db, tid, leadId, patch);
+      const updated = await updateLead(db, tid, leadId, patch, scope, session.username);
       let assignmentEmailSent = false;
       if (updated && updated.assigned_to && prev && updated.assigned_to !== prev.assigned_to) {
         const emailNotify = await notifyLeadAssigned(db, env, tid, updated);
@@ -656,14 +660,14 @@ export async function onRequest(context) {
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     if (!isAdmin) {
       const ownRep = await getOwnRep();
-      const targetLead = await getLead(db, tid, segments[1]);
+      const targetLead = await getLead(db, tid, segments[1], scope);
       if (!targetLead) return jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
-      if (!ownRep?.name || targetLead.assigned_to !== ownRep.name) {
+      if (!ownRep?.name || targetLead.owner_rep_id !== ownRep.id) {
         return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own leads.' });
       }
     }
     try {
-      const note = await addLeadNote(db, tid, segments[1], session.full_name || session.username, parsed.data.body);
+      const note = await addLeadNote(db, tid, segments[1], session.full_name || session.username, parsed.data.body, scope);
       return note
         ? jsonResponse(request, 201, { ok: true, note })
         : jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
@@ -675,30 +679,30 @@ export async function onRequest(context) {
   if (method === 'POST' && segments[0] === 'leads' && segments[1] && segments[2] === 'draft') {
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
-    const lead = await getLead(db, tid, segments[1]);
+    const lead = await getLead(db, tid, segments[1], scope);
     if (!lead) return jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
     if (!isAdmin) {
       const ownRep = await getOwnRep();
-      if (!ownRep?.name || lead.assigned_to !== ownRep.name) {
+      if (!ownRep?.name || lead.owner_rep_id !== ownRep.id) {
         return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own leads.' });
       }
     }
     const channel = parsed.data.channel === 'sms' ? 'sms' : 'email';
     const lang = parsed.data.lang === 'es' ? 'es' : 'en';
-    const draft = await draftFirstResponse(db, env, tid, lead, channel, lang);
+    const draft = await draftFirstResponse(db, env, tid, lead, channel, lang, isAdmin ? 'admin' : 'sales');
     return jsonResponse(request, 200, { ok: true, ...draft });
   }
 
   if (method === 'POST' && segments[0] === 'leads' && segments[1] && segments[2] === 'call-click') {
     if (!isAdmin) {
       const ownRep = await getOwnRep();
-      const targetLead = await getLead(db, tid, segments[1]);
+      const targetLead = await getLead(db, tid, segments[1], scope);
       if (!targetLead) return jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
-      if (!ownRep?.name || targetLead.assigned_to !== ownRep.name) {
+      if (!ownRep?.name || targetLead.owner_rep_id !== ownRep.id) {
         return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own leads.' });
       }
     }
-    const click = await recordCallClick(db, tid, segments[1], session.full_name || session.username);
+    const click = await recordCallClick(db, tid, segments[1], session.full_name || session.username, scope);
     return click
       ? jsonResponse(request, 201, { ok: true, click })
       : jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
@@ -747,12 +751,7 @@ export async function onRequest(context) {
 
   // Tasks
   if (method === 'GET' && route === 'tasks') {
-    let tasks = await listTasks(db, tid);
-    if (!isAdmin) {
-      const ownRep = await getOwnRep();
-      const allowedAssignees = new Set([ownRep?.name, session.full_name, session.username].filter(Boolean));
-      tasks = tasks.filter((t) => allowedAssignees.has(t.assignee));
-    }
+    const tasks = await listTasks(db, tid, scope);
     return jsonResponse(request, 200, { ok: true, tasks });
   }
   if (method === 'POST' && route === 'tasks') {
@@ -765,13 +764,13 @@ export async function onRequest(context) {
       taskPayload.assignee = ownRep.name;
       if (taskPayload.lead_id) {
         const targetLead = await getLead(db, tid, String(taskPayload.lead_id));
-        if (!targetLead || targetLead.assigned_to !== ownRep.name) {
+        if (!targetLead || targetLead.owner_rep_id !== ownRep.id) {
           return jsonResponse(request, 403, { ok: false, error: 'You can only link tasks to your own leads.' });
         }
       }
     }
     try {
-      const task = await createTask(db, tid, taskPayload);
+      const task = await createTask(db, tid, taskPayload, scope);
       return jsonResponse(request, 201, { ok: true, task });
     } catch (err) {
       return jsonResponse(request, 400, { ok: false, error: err?.message || 'Invalid task.' });
@@ -781,25 +780,13 @@ export async function onRequest(context) {
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     if (!VALID_TASK_STATUSES.includes(parsed.data.status)) return jsonResponse(request, 400, { ok: false, error: 'Invalid task status.' });
-    if (!isAdmin) {
-      const ownRep = await getOwnRep();
-      const row = await db
-        .prepare('SELECT id, assignee FROM tasks WHERE id = ? AND tenant_id = ?')
-        .bind(segments[1], tid)
-        .first();
-      if (!row) return jsonResponse(request, 404, { ok: false, error: 'Task not found.' });
-      const allowedAssignees = new Set([ownRep?.name, session.full_name, session.username].filter(Boolean));
-      if (!allowedAssignees.has(row.assignee)) {
-        return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own tasks.' });
-      }
-    }
-    const ok = await updateTask(db, tid, segments[1], parsed.data.status);
+    const ok = await updateTask(db, tid, segments[1], parsed.data.status, scope);
     return ok ? jsonResponse(request, 200, { ok: true }) : jsonResponse(request, 404, { ok: false, error: 'Task not found.' });
   }
 
   // Support Reports & Screenshots
   if (method === 'GET' && route === 'support') {
-    const tickets = await listSupportTickets(db, tid, 30);
+    const tickets = await listSupportTickets(db, tid, 30, isAdmin ? '' : session.user_id);
     const supportEmail = getEnv(env, 'SUPPORT_EMAIL') || 'info@indconstruction.com';
     const emailEnabled = Boolean(getEnv(env, 'RESEND_API_KEY'));
     return jsonResponse(request, 200, { ok: true, supportEmail, emailEnabled, tickets });
@@ -891,6 +878,7 @@ export async function onRequest(context) {
 
     try {
       const ticket = await createSupportTicket(db, tid, {
+        reporter_id: session.user_id,
         reporter_name: reporterName,
         reporter_username: session.username,
         subject,
@@ -997,6 +985,12 @@ export async function onRequest(context) {
     return jsonResponse(request, 200, { ok: true, memories });
   }
 
+  if (method === 'PATCH' && segments[0] === 'memories' && segments[1] && isAdmin) {
+    const parsed = await readJson(request);
+    const ok = await changeAudience(db,tid,segments[1],parsed.data?.audience);
+    return jsonResponse(request,ok ? 200 : 400,{ok});
+  }
+
   if (method === 'DELETE' && segments[0] === 'memories' && segments[1]) {
     if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     const ok = await deleteMemory(db, tid, segments[1]);
@@ -1012,18 +1006,12 @@ export async function onRequest(context) {
     if (q.length > 800) return jsonResponse(request, 400, { ok: false, error: 'Question too long.' });
     const lang = parsed.data.lang === 'en' ? 'en' : 'es';
 
-    // Check if the owner is asking an open-ended, strategic, or memory/learning question
-    const isMemoryOrStrategy = /\b(recuerda|recorda|aprende|aprendiste|aprendizaje|memoria|memory|remember|learn|learned|estrategia|recomienda|consejo|mejorar|patrones|clientes|insight)\b/i.test(q);
-    if (isMemoryOrStrategy && getEnv(env, 'OPENAI_API_KEY')) {
-      const memAi = await askAdminMemoryCopilot(db, env, tid, q, lang);
-      if (memAi) return jsonResponse(request, 200, { ok: true, ...memAi });
-    }
-
-    const result = await askCrmCopilot(db, tid, q, parsed.data);
-    // If deterministic lookup didn't recognize an open question, upgrade with GPT + full memory bank!
-    if (result?.mode === 'fallback' && getEnv(env, 'OPENAI_API_KEY')) {
-      const memAi = await askAdminMemoryCopilot(db, env, tid, q, lang);
-      if (memAi) return jsonResponse(request, 200, { ok: true, ...memAi });
+    // Resolve verified totals and CRM commands before considering model output.
+    const result = await askCrmCopilot(db,tid,q,parsed.data);
+    const learning = /^(recuerda|recorda|aprende|remember|learn)\b/i.test(q);
+    if ((learning || result?.mode === 'fallback') && getEnv(env, 'OPENAI_API_KEY')) {
+      const ai = await askAdminMemoryCopilot(db,env,tid,q,lang);
+      if (ai) return jsonResponse(request,200,{ok:true,...ai});
     }
     return jsonResponse(request, 200, { ok: true, ...result });
   }
