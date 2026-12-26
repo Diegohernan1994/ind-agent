@@ -263,7 +263,15 @@ export async function onRequestPost({ request, env }) {
     });
     const parsed = JSON.parse(raw);
     const rawReply = String(parsed.reply || '').trim();
-    const finalReply = biz.isOpen ? rawReply : stripCallSmsWhenClosed(rawReply);
+    let finalReply = biz.isOpen ? rawReply : stripCallSmsWhenClosed(rawReply);
+
+    // Ensure first reply for signed-out visitors ALWAYS includes a warm one-line account/save tip
+    if (isFirstTurn && !clientSession?.profile && !/\b(mi cuenta|sign in|crear una cuenta|create an account|iniciar sesi[oó]n)\b/i.test(finalReply)) {
+      const tip = uiLang === 'es'
+        ? '\n\nSi lo deseas, puedes crear una cuenta o iniciar sesión en **Mi cuenta** (arriba en este chat o en el encabezado de la web) para guardar y actualizar nuestra conversación y no tener que repetir tus solicitudes más adelante.'
+        : '\n\nIf you’d like, you can create an account or sign in under **Sign In** (at the top of this chat or in the website header) to save and update our conversation so you won’t have to repeat your requests later.';
+      finalReply += tip;
+    }
 
     if (clientSession?.account?.id && env?.DB && latestUserMsg && finalReply) {
       await appendClientMessages(env.DB, clientSession.account.id, [

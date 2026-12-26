@@ -686,7 +686,7 @@
     const expanded = r > 1;
     composer.toggleAttribute('data-expanded', expanded);
     composer.toggleAttribute('data-listening', listening);
-    area.placeholder = listening ? copy('Listening…', 'Escuchando…') : copy('Ask Indie', 'Preguntá acá');
+    area.placeholder = listening ? copy('Listening…', 'Escuchando…') : copy('Ask Indie', 'Pregunta aquí');
 
     const canSend = area.value.trim().length > 0;
     if (streaming) {
