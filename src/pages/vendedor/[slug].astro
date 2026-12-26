@@ -1299,17 +1299,31 @@ const { repName } = Astro.props;
           $('#chat-input').value = '';
           $('#chat-send').disabled = true;
           appendMsg('user', clean, state.rep?.name || '');
+
+          // Typing indicator so the rep sees Indie working immediately
+          const thread = $('#chat-thread');
+          const typing = document.createElement('div');
+          typing.className = 'msg-row assistant';
+          typing.id = 'indie-typing-row';
+          typing.innerHTML = '<div class="msg-av"><svg width="32" height="32" aria-hidden="true"><use href="#indie-mascot"/></svg></div><div class="msg-bubble" style="opacity:.75">' + (lang === 'es' ? 'Indie está escribiendo...' : 'Indie is typing...') + '</div>';
+          thread.appendChild(typing);
+          thread.scrollTop = thread.scrollHeight;
+
           try {
             const { res, data } = await api('/chat', {
               method: 'POST',
               body: JSON.stringify({ question: clean, lang }),
             });
+            typing.remove();
             if (res.ok && data?.ok) {
               appendMsg('assistant', data.assistant_message?.body || '', 'Indie · IND Construction', data.executed_actions || []);
               if (data.executed_actions?.length) await loadAll();
             } else {
               appendMsg('assistant', data?.error || 'Error', 'Indie');
             }
+          } catch {
+            typing.remove();
+            appendMsg('assistant', lang === 'es' ? 'No pude conectar con Indie. Intenta de nuevo.' : 'Could not reach Indie. Please try again.', 'Indie');
           } finally {
             $('#chat-send').disabled = false;
             $('#chat-input').focus();

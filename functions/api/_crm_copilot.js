@@ -94,6 +94,7 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
     `STRICT RULES:\n` +
     `- Only use the live CRM data below for ${repName}. Never invent leads, prices, or discounts.\n` +
     `- Write clean plain text without markdown asterisks (**). Use simple bullets (•) and line breaks.\n` +
+    `- ALWAYS put the COMPLETE response—including the FULL drafted SMS, email, call script, or lead list—inside the "reply" string. Never end "reply" with a colon (:) without including the full text right after it inside "reply", and never place drafts in extra JSON keys.\n` +
     `- NEVER delete leads and NEVER reassign leads to another salesperson.\n` +
     `- Only include entries in "actions" when ${repName} explicitly asks to update a lead stage, add a note, or create a task.\n` +
     `- Valid lead stages: new, contacted, qualified, proposal, won, lost.\n` +
@@ -131,10 +132,10 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
         model,
         messages,
         temperature: 0.35,
-        max_tokens: 600,
+        max_tokens: 900,
         response_format: { type: 'json_object' },
       }),
-      signal: AbortSignal.timeout(18000),
+      signal: AbortSignal.timeout(20000),
     });
     if (!res.ok) return fallback();
     const data = await res.json();
@@ -148,7 +149,14 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
     } catch {
       parsed = { reply: rawContent, actions: [] };
     }
-    const reply = sanitizeText(String(parsed?.reply || '').replace(/\*\*([^*]+)\*\*/g, '$1'), 3000);
+    let combinedReply = String(parsed?.reply || '').trim();
+    for (const extraKey of ['sms', 'draft', 'email', 'script', 'message', 'text', 'body']) {
+      const val = parsed?.[extraKey];
+      if (typeof val === 'string' && val.trim() && !combinedReply.includes(val.trim())) {
+        combinedReply = combinedReply ? `${combinedReply}\n\n${val.trim()}` : val.trim();
+      }
+    }
+    const reply = sanitizeText(combinedReply.replace(/\*\*([^*]+)\*\*/g, '$1'), 3000);
     const actions = Array.isArray(parsed?.actions) ? parsed.actions.slice(0, 5) : [];
     if (!reply) return fallback();
     return { reply, actions, mode: 'gpt' };
