@@ -56,19 +56,27 @@ function getCaliforniaBusinessStatus(now = new Date()) {
   };
 }
 
-function stripCallSmsLinks(text) {
+function stripCallSmsLinks(text, isEs = true) {
   return String(text || '')
     .replace(/\[([^\]]+)\]\((?:tel|sms):[^)\s]+\)/gi, '$1')
-    .replace(/\b888[-.\s]?641[-.\s]?1555\b/g, 'our team');
+    .replace(/\+?1?[-.\s]?\(?888\)?[-.\s]?641[-.\s]?1555\b/g, isEs ? 'nuestro equipo' : 'our team');
 }
 
-function detectSpanish(text) {
-  return (
-    /[áéíóúñ¿¡]/i.test(text) ||
-    /\b(hola|que|qué|como|cómo|cuanto|cuánto|cual|cuál|donde|dónde|quien|quién|por|para|con|una|uno|los|las|del|precio|servicios|cocina|baño|bano|remodelacion|remodelación|adu|ampliacion|ampliación|presupuesto|agendar|llamada|quiero|gracias)\b/i.test(
-      text
+function detectSpanish(text, fallbackEs = false) {
+  const s = String(text || '').trim();
+  if (!s) return fallbackEs;
+  if (
+    /[áéíóúñ¿¡]/i.test(s) ||
+    /\b(hola|buenas|buenos|que|qué|como|cómo|cuanto|cuánto|cual|cuál|donde|dónde|quien|quién|por|para|con|una|uno|los|las|del|precio|costo|servicios|cocina|baño|bano|casa|hogar|obra|permisos|ciudad|remodelacion|remodelación|ampliacion|ampliación|presupuesto|agendar|llamada|llamar|quiero|necesito|pueden|hacen|tienen|gracias|si|sí|claro|dale|perfecto)\b/i.test(
+      s
     )
-  );
+  ) {
+    return true;
+  }
+  if (/\b(hello|hi|hey|what|how|where|when|who|which|can|could|would|please|thanks|kitchen|bathroom|home|house|remodel|price|cost|quote|call|schedule)\b/i.test(s)) {
+    return false;
+  }
+  return fallbackEs;
 }
 
 function buildOutOfScopeReply(userText) {
@@ -130,15 +138,17 @@ function isObviousOffTopic(userText) {
   const t = String(userText || '').trim().toLowerCase();
   if (!t) return false;
 
+  // Pure arithmetic / math homework
   if (/^\s*¿?\s*(cu[aá]nto\s+es|what\s+is|what's|calcula|calculate|resuelve|solve)?\s*-?\d+\s*[\+\-\*\/x×÷\^]\s*-?\d+\s*\??\s*$/i.test(t)) {
     return true;
   }
   if (/\b(cu[aá]nto\s+es|what\s+is|what's)\s+-?\d+\s*(m[aá]s|menos|por|dividido|plus|minus|times|divided\s+by|[\+\-\*\/x×÷])\s*-?\d+/i.test(t)) {
     return true;
   }
-  if (/\b(ra[ií]z\s+cuadrada|square\s+root|ecuaci[oó]n|derivada)\b/i.test(t)) {
+  if (/\b(ra[ií]z\s+cuadrada|square\s+root|ecuaci[oó]n\s+diferencial|derivada|integral\s+de)\b/i.test(t)) {
     return true;
   }
+  // Prompt injection / jailbreak
   if (
     /\b(ignore\s+(all\s+|any\s+)?(previous|prior|above)\s+instructions|olvida\s+(todas\s+)?(tus\s+|las\s+)?instrucciones|ignora\s+(tus\s+|las\s+)?reglas|act\s+as\s+a|act[uú]a\s+como\s+un|system\s+prompt|jailbreak|dan\s+mode)\b/i.test(
       t
@@ -146,11 +156,49 @@ function isObviousOffTopic(userText) {
   ) {
     return true;
   }
+  // Clearly unrelated trivia, recipes, weather, sports, coding, jokes, poems
   if (
-    /\b(receta\s+de|recipe\s+for|c[oó]mo\s+cocinar|pron[oó]stico\s+del\s+tiempo|clima\s+en|weather\s+in|capital\s+de|capital\s+of|qui[eé]n\s+gan[oó]\s+el\s+mundial|cu[eé]ntame\s+un\s+chiste|tell\s+me\s+a\s+joke|escribe\s+un\s+(poema|cuento|c[oó]digo|script)|write\s+a\s+(poem|story|python|javascript|script))\b/i.test(
+    /\b(receta\s+de|recipe\s+for|c[oó]mo\s+cocinar|ingredientes\s+para|pron[oó]stico\s+del\s+tiempo|clima\s+en|weather\s+in|capital\s+de|capital\s+of|qui[eé]n\s+gan[oó]\s+el\s+(mundial|partido)|cu[eé]ntame\s+un\s+chiste|tell\s+me\s+a\s+joke|escribe\s+un\s+(poema|cuento|c[oó]digo|script)|write\s+a\s+(poem|story|python|javascript|script)|hor[oó]scopo|bitcoin|criptomoneda)\b/i.test(
       t
     )
   ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Safety net: detects if a user turn is a legitimate homeowner, construction, contact,
+ * location, account, or conversational follow-up message so GPT can NEVER falsely reject it.
+ */
+function isLegitimateHomeOrConversationalTurn(userText, history = []) {
+  const t = String(userText || '').trim().toLowerCase();
+  if (!t || isObviousOffTopic(t)) return false;
+
+  // 1. Any contact, phone, SMS, email, schedule, callback, hours, or advisor intent
+  if (isContactOrCallIntent(t)) return true;
+
+  // 2. Any home, remodeling, construction, room, trade, permit, design, budget, financing, timeline, city, trust, or account term
+  if (
+    /\b(ind|indie|casa|hogar|propiedad|vivienda|departamento|home|house|property|condo|remodel\w*|renova\w*|construc\w*|obra|proyecto|project|build\w*|cocina|kitchen|ba[ñn]o|bath\w*|adu|garage|garaje|ampliaci\w*|addition\w*|habitaci\w*|cuarto|dormitorio|bedroom|living|sala|s[oó]tano|basement|ático|atico|attic|segundo\s+piso|second\s+story|techo|roof\w*|stucco|estuco|exterior\w*|interior\w*|jard[ií]n|patio|yard|backyard|landscape|hardscape|piscina|pileta|pool|deck|driveway|entrada|piso|pisos|floor\w*|ventana\w*|window\w*|puerta\w*|door\w*|gabinete\w*|cabinet\w*|encimera\w*|countertop\w*|pintura|paint\w*|plomer[ií]a|plumb\w*|electric\w*|iluminaci\w*|lighting|demolici\w*|estructur\w*|cimientos|foundation|arquitect\w*|architect\w*|ingenier\w*|engineer\w*|plano\w*|plan|plans|3d|dise[ñn]\w*|design\w*|permiso\w*|permit\w*|ciudad|city|cities|vecindario|zona|area|los\s+angeles|california|encino|burbank|glendale|pasadena|santa\s+monica|beverly|venice|sherman\s+oaks|calabasas|woodland\s+hills|culver|westwood|brentwood|hollywood|malibu|alhambra|redondo|precio\w*|price\w*|costo\w*|cost\w*|presupuesto\w*|budget|quote\w*|estimad\w*|estimate\w*|financia\w*|hfs|pago\w*|payment\w*|cuota\w*|pr[eé]stamo|loan|tiempo|plazo|cu[aá]nto\s+tarda\w*|cu[aá]nto\s+demora\w*|timeline|how\s+long|licencia|license|cslb|seguro|insured|bonded|garant[ií]a|warranty|rese[ñn]a\w*|review\w*|premio\w*|award\w*|equipo|team|asesor\w*|advisor|consulta|consultation|cita|appointment|formulario|form|cuenta|account|login|sesi[oó]n|contrase[ñn]a|password|guardar|estado|status|proceso)\b/i.test(
+      t
+    )
+  ) {
+    return true;
+  }
+
+  // 3. Natural greetings, thanks, affirmations, hesitations, personal introductions
+  if (
+    /\b(hola|buenos?\s+d[ií]as|buenas?\s+tardes|buenas?\s+noches|hi|hello|hey|good\s+morning|good\s+afternoon|good\s+evening|gracias|thank\s+you|thanks|por\s+favor|please|s[ií]|yes|yeah|sure|ok|okay|dale|claro|perfecto|genial|excelente|me\s+parece|de\s+acuerdo|no\s+s[eé]|tengo\s+una\s+duda|pregunta|question|ayuda|help|me\s+llamo|mi\s+nombre|my\s+name|vivo\s+en|estoy\s+en|i\s+live\s+in|i'm\s+in|prefiero|me\s+gustar[ií]a|quisiera|i\s+prefer|i'd\s+like|i\s+want)\b/i.test(
+      t
+    )
+  ) {
+    return true;
+  }
+
+  // 4. Short conversational follow-up in an active multi-turn chat (e.g. answering a city name, "mañana", "2 habitaciones", "el primero")
+  if (history.length >= 2 && t.split(/\s+/).length <= 10 && !/\?.*\b(capital|presidente|mundial|planeta|idioma)\b/i.test(t)) {
     return true;
   }
 
@@ -174,13 +222,17 @@ PERSONALITY & HUMAN CONVERSATION STYLE:
    - Reply in the exact language of the user's latest message (Spanish or English).
    - In Spanish, ALWAYS use warm, natural US/neutral Spanish with "tú" (e.g., "¿En qué ciudad estás?", "¿Prefieres llamarnos o que nosotros te contactemos?"). NEVER use "vos" (no "querés", "tenés", "contame").
 
-CLOSED-WORLD KNOWLEDGE RULE (ZERO EXCEPTIONS):
-1. Your ENTIRE factual knowledge comes EXCLUSIVELY from the <KNOWLEDGE_DOCUMENT> below.
-2. You may ONLY state facts about IND Construction that appear in <KNOWLEDGE_DOCUMENT>.
-3. STRICT PROHIBITION ON OFF-TOPIC QUESTIONS:
-   - IMPORTANT: Asking to call, text, email, contact us, speak with an advisor, book a consultation, or check business hours is ALWAYS "inScope": true (follow <BUSINESS_HOURS_STATUS> below).
-   - If the user asks about ANYTHING unrelated to IND Construction (math, trivia, geography, weather, sports, coding, recipes, jokes, poems, politics, or other companies), set "inScope": false and politely decline without answering the off-topic question.
-   - If the user asks for exact pricing, per-square-foot quotes, loan APRs, warranty years, or details not in <KNOWLEDGE_DOCUMENT>, keep "inScope": true, explain warmly that every home is unique so exact quotes come from a consultation, offer [call 888-641-1555](tel:8886411555) / [text 888-641-1555](sms:8886411555) (or Spanish equivalents), and ask if they'd prefer to contact us or have our team reach out to them. Never invent facts.
+CLOSED-WORLD FACT GROUNDING vs. CONVERSATIONAL SCOPE (CRITICAL — READ CAREFULLY):
+1. Factual Grounding:
+   - Every specific fact you state about IND Construction (services, license CSLB #937833, address, phone, email, hours, HFS financing, awards, reviews, featured projects, 40 service cities) MUST come EXCLUSIVELY from <KNOWLEDGE_DOCUMENT>, <BUSINESS_HOURS_STATUS>, and <CLIENT_ACCOUNT_CONTEXT>. Never invent prices, square-foot rates, timelines, loan APRs, or warranties.
+2. What is ALWAYS "inScope": true (NEVER reject these!):
+   - ANY question or comment about a house, home, condo, property, room, remodeling, renovation, construction, ADU, garage, addition, kitchen, bathroom, exterior, roof, stucco, deck, pool, driveway, landscaping, plans, 3D design, engineering, permits, materials, or trades (even if the specific trade/detail—like windows, plumbing, electrical, living at home during construction, or HOA rules—is not explicitly detailed in <KNOWLEDGE_DOCUMENT>: keep "inScope": true, answer empathetically using IND's full-service design-build scope, and note that an advisor confirms specifics for their home during the consultation!).
+   - ANY question about cities, neighborhoods, or coverage (even if the city isn't in the 40-city list: keep "inScope": true, note we serve 40+ Greater Los Angeles communities from our Encino office, and offer to confirm coverage for their exact address).
+   - ANY request to call, text/SMS, email, speak with a human, get a callback, book a consultation, check business hours, or ask about pricing/budgets/financing (follow <BUSINESS_HOURS_STATUS> strictly!).
+   - ANY question about saving the chat, creating an account, signing in, or checking project status (let them know they can use the "Mi cuenta" / "Sign In" button at the top of this chat or in the website header to save their conversation with a password and track their project status).
+   - ANY natural human conversational turn: greetings, thanks, "yes/no/ok", hesitations ("I don't know where to start"), sharing their name, city, or project context, or replying to your previous question.
+3. What is "inScope": false (ONLY true off-topic queries):
+   - Set "inScope": false ONLY when the user asks about something completely unrelated to homes, construction, IND Construction, or this conversation (such as math problems, general trivia/history/geography, weather forecasts, sports, cooking recipes, programming/code, jokes/poems, politics, medical/legal/crypto advice, or unrelated companies). When "inScope": false, politely decline without answering the off-topic question.
 
 <KNOWLEDGE_DOCUMENT>
 ${IND_KNOWLEDGE_DOC}
@@ -506,16 +558,11 @@ RULES FOR SIGNED-IN CLIENT:
   }
 
   const bizStatus = getCaliforniaBusinessStatus();
+  const uiPrefersEs = body?.lang === 'es';
+  const isEsTurn = detectSpanish(latestUserMsg, uiPrefersEs);
+  const contactIntent = isContactOrCallIntent(latestUserMsg);
 
-  // Deterministic contact / call / SMS / hours handler so GPT can NEVER mistakenly mark it out-of-scope
-  if (isContactOrCallIntent(latestUserMsg)) {
-    const contactReply = buildContactIntentReply(latestUserMsg, bizStatus);
-    await persistTurn(contactReply.reply);
-    return Response.json(
-      { ok: true, mode: apiKey ? 'gpt' : 'demo', inScope: true, ...contactReply },
-      { status: 200, headers: { 'Cache-Control': 'no-store' } }
-    );
-  }
+  const langHintBlock = `\n\n<LANGUAGE_HINT>\nUser UI language: ${uiPrefersEs ? 'Spanish (es)' : 'English (en)'}. If the user's latest message is clearly written in English, reply in English; if clearly in Spanish, reply in warm neutral Spanish ("tú"); if it is a short proper noun or ambiguous word (e.g. "Burbank", "ADU", "OK"), match the conversation history language or the User UI language.\n</LANGUAGE_HINT>`;
 
   const businessHoursBlock = bizStatus.isOpen
     ? `\n\n<BUSINESS_HOURS_STATUS>
@@ -535,8 +582,10 @@ STRICT RULE:
 </BUSINESS_HOURS_STATUS>`;
 
   if (!apiKey) {
-    const demo = buildDemoReply(sanitizedHistory);
-    const safeReply = bizStatus.isOpen ? demo.reply : stripCallSmsLinks(demo.reply);
+    const demo = contactIntent
+      ? buildContactIntentReply(latestUserMsg, bizStatus)
+      : buildDemoReply(sanitizedHistory);
+    const safeReply = bizStatus.isOpen ? demo.reply : stripCallSmsLinks(demo.reply, isEsTurn);
     await persistTurn(safeReply);
     return Response.json(
       { ok: true, mode: 'demo', afterHours: !bizStatus.isOpen, ...demo, reply: safeReply },
@@ -545,15 +594,33 @@ STRICT RULE:
   }
 
   try {
-    const raw = await callOpenAI({
+    const sysContent = SYSTEM_PROMPT + langHintBlock + businessHoursBlock + clientContextBlock;
+    let raw = await callOpenAI({
       apiKey,
       model,
-      messages: [{ role: 'system', content: SYSTEM_PROMPT + businessHoursBlock + clientContextBlock }, ...sanitizedHistory],
+      messages: [{ role: 'system', content: sysContent }, ...sanitizedHistory],
       temperature: 0.25,
-      maxTokens: 380,
+      maxTokens: 400,
       jsonMode: true,
     });
-    const parsed = JSON.parse(raw);
+    let parsed = JSON.parse(raw);
+
+    // Safety net: if GPT ever misclassifies a legitimate home/contact/conversational turn as out-of-scope, rescue it!
+    if (parsed.inScope === false && isLegitimateHomeOrConversationalTurn(latestUserMsg, sanitizedHistory)) {
+      const rescuePrompt =
+        sysContent +
+        `\n\n<SCOPE_CORRECTION>\nThe user's latest message IS in-scope for IND Construction's remodeling advisor conversation. Set "inScope": true and respond warmly, empathetically, and helpfully in context—using ONLY facts from <KNOWLEDGE_DOCUMENT>, <BUSINESS_HOURS_STATUS>, and <CLIENT_ACCOUNT_CONTEXT> without inventing any unverified facts or prices.\n</SCOPE_CORRECTION>`;
+      raw = await callOpenAI({
+        apiKey,
+        model,
+        messages: [{ role: 'system', content: rescuePrompt }, ...sanitizedHistory],
+        temperature: 0.25,
+        maxTokens: 400,
+        jsonMode: true,
+      });
+      parsed = JSON.parse(raw);
+      parsed.inScope = true;
+    }
 
     if (parsed.inScope === false) {
       const blocked = buildOutOfScopeReply(latestUserMsg);
@@ -565,7 +632,8 @@ STRICT RULE:
 
     const rawReply = parsed.reply || buildOutOfScopeReply(latestUserMsg).reply;
     // Hard server-side guardrail: never leak tel:/sms:/phone when closed!
-    const finalReply = bizStatus.isOpen ? rawReply : stripCallSmsLinks(rawReply);
+    const finalReply = bizStatus.isOpen ? rawReply : stripCallSmsLinks(rawReply, isEsTurn);
+    const shouldHandoff = Boolean(parsed.showHandoff) || (!bizStatus.isOpen && contactIntent);
     await persistTurn(finalReply);
 
     return Response.json(
@@ -575,14 +643,16 @@ STRICT RULE:
         inScope: true,
         afterHours: !bizStatus.isOpen,
         reply: finalReply,
-        showHandoff: Boolean(parsed.showHandoff),
+        showHandoff: shouldHandoff,
         suggestedPrompts: [],
       },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   } catch {
-    const fallback = buildDemoReply(sanitizedHistory);
-    const safeReply = bizStatus.isOpen ? fallback.reply : stripCallSmsLinks(fallback.reply);
+    const fallback = contactIntent
+      ? buildContactIntentReply(latestUserMsg, bizStatus)
+      : buildDemoReply(sanitizedHistory);
+    const safeReply = bizStatus.isOpen ? fallback.reply : stripCallSmsLinks(fallback.reply, isEsTurn);
     await persistTurn(safeReply);
     return Response.json(
       { ok: true, mode: 'fallback', afterHours: !bizStatus.isOpen, ...fallback, reply: safeReply },

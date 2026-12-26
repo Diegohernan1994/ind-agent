@@ -613,11 +613,12 @@
   // escaped characters and campaign metadata before either POST.
   function chatBody(fields: Record<string, unknown>) {
     const messages = history.slice(-10).map(turn => ({ role: turn.role, content: turn.content.slice(0, 800) }));
+    const lang = spanish ? 'es' : 'en';
     const encoder = new TextEncoder();
-    let body = JSON.stringify({ ...fields, messages });
+    let body = JSON.stringify({ lang, ...fields, messages });
     while (messages.length > 1 && encoder.encode(body).length > 24000) {
       messages.shift();
-      body = JSON.stringify({ ...fields, messages });
+      body = JSON.stringify({ lang, ...fields, messages });
     }
     return body;
   }
