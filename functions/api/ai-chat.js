@@ -1,5 +1,6 @@
 import { callOpenAI, checkRateLimit, deliverLead, getClientIp, getEnv } from './_shared.js';
 import { IND_KNOWLEDGE_DOC } from './_swift_knowledge.js';
+import { appendClientMessages, getAuthenticatedClient } from './_client_db.js';
 
 const MAX_BYTES = 24576;
 
@@ -352,6 +353,34 @@ export async function onRequestPost({ request, env }) {
   const latestUserMsg =
     [...sanitizedHistory].reverse().find((m) => m.role === 'user')?.content || '';
 
+  // Check if visitor is signed into a client account (persistent chat + live D1 lead status)
+  const clientSession = await getAuthenticatedClient(request, env).catch(() => null);
+  const clientContextBlock = clientSession?.profile
+    ? `\n\n<CLIENT_ACCOUNT_CONTEXT>
+Signed-in Client Name: ${clientSession.profile.full_name}
+Email: ${clientSession.profile.email}
+City on file: ${clientSession.profile.city || 'Not specified yet'}
+Project interest on file: ${clientSession.profile.interest || 'General remodeling'}
+Current Project Status (ES): ${clientSession.profile.lead_status_es}
+Current Project Status (EN): ${clientSession.profile.lead_status_en}
+Assigned Advisor: ${clientSession.profile.assigned_to || 'IND Construction team'}
+RULES FOR SIGNED-IN CLIENT:
+- Greet or address them warmly by their first name (${clientSession.profile.first_name}) naturally when appropriate.
+- You already know their conversation history above—never ask them to repeat details they already shared.
+- If they ask about the status of their inquiry/project, share their real Current Project Status and Assigned Advisor clearly and reassuringly.
+- Never invent updates beyond the status shown above.
+</CLIENT_ACCOUNT_CONTEXT>`
+    : '';
+
+  const persistTurn = async (replyText) => {
+    if (clientSession?.account?.id && env?.DB && latestUserMsg && replyText) {
+      await appendClientMessages(env.DB, clientSession.account.id, [
+        { role: 'user', content: latestUserMsg },
+        { role: 'assistant', content: replyText },
+      ]).catch(() => {});
+    }
+  };
+
   if (isObviousOffTopic(latestUserMsg)) {
     const blocked = buildOutOfScopeReply(latestUserMsg);
     return Response.json(
@@ -362,6 +391,7 @@ export async function onRequestPost({ request, env }) {
 
   if (!apiKey) {
     const demo = buildDemoReply(sanitizedHistory);
+    await persistTurn(demo.reply);
     return Response.json(
       { ok: true, mode: 'demo', ...demo },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
@@ -372,7 +402,7 @@ export async function onRequestPost({ request, env }) {
     const raw = await callOpenAI({
       apiKey,
       model,
-      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...sanitizedHistory],
+      messages: [{ role: 'system', content: SYSTEM_PROMPT + clientContextBlock }, ...sanitizedHistory],
       temperature: 0.25,
       maxTokens: 380,
       jsonMode: true,
@@ -387,12 +417,15 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
+    const finalReply = parsed.reply || buildOutOfScopeReply(latestUserMsg).reply;
+    await persistTurn(finalReply);
+
     return Response.json(
       {
         ok: true,
         mode: 'gpt',
         inScope: true,
-        reply: parsed.reply || buildOutOfScopeReply(latestUserMsg).reply,
+        reply: finalReply,
         showHandoff: Boolean(parsed.showHandoff),
         suggestedPrompts: [],
       },
@@ -400,6 +433,7 @@ export async function onRequestPost({ request, env }) {
     );
   } catch {
     const fallback = buildDemoReply(sanitizedHistory);
+    await persistTurn(fallback.reply);
     return Response.json(
       { ok: true, mode: 'fallback', ...fallback },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }

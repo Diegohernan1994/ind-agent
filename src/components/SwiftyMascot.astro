@@ -154,6 +154,28 @@
       </div>
 
       <div class="askb__win-controls">
+        <button
+          type="button"
+          class="askb__acct-btn"
+          id="ind-client-acct-btn"
+          aria-expanded="false"
+          aria-controls="ind-client-panel"
+        >
+          <span class="acct-dot" aria-hidden="true" hidden></span>
+          <span id="ind-client-acct-label">Mi cuenta</span>
+        </button>
+        <button
+          type="button"
+          class="askb__win-btn"
+          id="ind-chat-reset-btn"
+          aria-label="Reiniciar conversación"
+          title="Nuevo chat"
+          hidden
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+          </svg>
+        </button>
         <div class="askb__lang-switch" role="group" aria-label="Language">
           <button type="button" class="askb__lang-btn active" data-mascot-lang="en">EN</button>
           <button type="button" class="askb__lang-btn" data-mascot-lang="es">ES</button>
@@ -286,6 +308,49 @@
       </div>
       <output class="handoff-status" aria-live="polite"></output>
     </form>
+
+    <!-- Client Account Panel (Login / Register / Live Project Status / Reset Chat) -->
+    <section class="askb__client-panel" id="ind-client-panel" aria-label="Client Account" hidden>
+      <div class="handoff-head">
+        <span id="ind-acct-title">Guarda tu chat y revisa tu proyecto</span>
+        <button type="button" class="handoff-hide" id="ind-acct-hide-btn" aria-label="Cerrar panel">×</button>
+      </div>
+
+      <!-- Logged-out Auth Form -->
+      <div id="ind-acct-auth-box">
+        <div class="acct-mode-tabs" role="tablist">
+          <button type="button" class="acct-mode-btn active" data-acct-mode="login" id="acct-tab-login">Iniciar sesión</button>
+          <button type="button" class="acct-mode-btn" data-acct-mode="register" id="acct-tab-register">Crear cuenta</button>
+        </div>
+        <form id="ind-client-auth-form" class="handoff-grid">
+          <input name="full_name" id="ind-acct-name" maxlength="120" placeholder="Tu nombre *" aria-label="Nombre" hidden />
+          <input name="email" id="ind-acct-email" type="email" required maxlength="180" placeholder="Tu correo electrónico *" aria-label="Correo" autocomplete="email" />
+          <input name="password" id="ind-acct-password" type="password" required minlength="8" maxlength="128" placeholder="Contraseña (mín. 8 caracteres) *" aria-label="Contraseña" autocomplete="current-password" />
+          <button type="submit" class="handoff-submit" id="ind-acct-submit">Entrar</button>
+        </form>
+        <output class="handoff-status" id="ind-acct-status" aria-live="polite"></output>
+      </div>
+
+      <!-- Logged-in Profile & Live Status -->
+      <div id="ind-acct-profile-box" hidden>
+        <div class="acct-profile-card">
+          <strong id="ind-profile-name"></strong>
+          <small id="ind-profile-email"></small>
+          <div class="acct-status-row">
+            <span id="ind-profile-status-label">Estado del proyecto:</span>
+            <span class="acct-status-pill" id="ind-profile-status-val"></span>
+          </div>
+          <div class="acct-advisor-row" id="ind-profile-advisor-row" hidden>
+            <span id="ind-profile-advisor-label">Asesor asignado:</span>
+            <strong id="ind-profile-advisor-val"></strong>
+          </div>
+        </div>
+        <div class="acct-profile-actions">
+          <button type="button" class="acct-secondary-btn" id="ind-acct-reset-btn">Nuevo chat</button>
+          <button type="button" class="acct-secondary-btn is-danger" id="ind-acct-logout-btn">Cerrar sesión</button>
+        </div>
+      </div>
+    </section>
 
     <!-- AskBar Rounded Growing Dock -->
     <div class="askb__dock">
@@ -1267,6 +1332,336 @@
       if (handoffStatus) handoffStatus.scrollIntoView({ block: 'nearest' });
     }
   });
+
+  // =========================================================================
+  // Client Account, Persistent Chat & Live D1 Project Status
+  // =========================================================================
+  interface ClientProfile {
+    id: string;
+    full_name: string;
+    first_name: string;
+    email: string;
+    city?: string;
+    interest?: string;
+    lead_status?: string;
+    lead_status_es?: string;
+    lead_status_en?: string;
+    assigned_to?: string;
+  }
+
+  const acctBtn = document.querySelector<HTMLButtonElement>('#ind-client-acct-btn');
+  const acctLabel = document.querySelector<HTMLElement>('#ind-client-acct-label');
+  const acctDot = acctBtn?.querySelector<HTMLElement>('.acct-dot');
+  const acctPanel = document.querySelector<HTMLElement>('#ind-client-panel');
+  const acctHideBtn = document.querySelector<HTMLButtonElement>('#ind-acct-hide-btn');
+  const acctTitle = document.querySelector<HTMLElement>('#ind-acct-title');
+  const acctAuthBox = document.querySelector<HTMLElement>('#ind-acct-auth-box');
+  const acctProfileBox = document.querySelector<HTMLElement>('#ind-acct-profile-box');
+  const acctForm = document.querySelector<HTMLFormElement>('#ind-client-auth-form');
+  const acctNameIn = document.querySelector<HTMLInputElement>('#ind-acct-name');
+  const acctEmailIn = document.querySelector<HTMLInputElement>('#ind-acct-email');
+  const acctPassIn = document.querySelector<HTMLInputElement>('#ind-acct-password');
+  const acctSubmitBtn = document.querySelector<HTMLButtonElement>('#ind-acct-submit');
+  const acctStatusEl = document.querySelector<HTMLOutputElement>('#ind-acct-status');
+  const acctTabLogin = document.querySelector<HTMLButtonElement>('#acct-tab-login');
+  const acctTabRegister = document.querySelector<HTMLButtonElement>('#acct-tab-register');
+  const profNameEl = document.querySelector<HTMLElement>('#ind-profile-name');
+  const profEmailEl = document.querySelector<HTMLElement>('#ind-profile-email');
+  const profStatusLabel = document.querySelector<HTMLElement>('#ind-profile-status-label');
+  const profStatusVal = document.querySelector<HTMLElement>('#ind-profile-status-val');
+  const profAdvisorRow = document.querySelector<HTMLElement>('#ind-profile-advisor-row');
+  const profAdvisorLabel = document.querySelector<HTMLElement>('#ind-profile-advisor-label');
+  const profAdvisorVal = document.querySelector<HTMLElement>('#ind-profile-advisor-val');
+  const acctResetBtn = document.querySelector<HTMLButtonElement>('#ind-acct-reset-btn');
+  const acctLogoutBtn = document.querySelector<HTMLButtonElement>('#ind-acct-logout-btn');
+  const topResetBtn = document.querySelector<HTMLButtonElement>('#ind-chat-reset-btn');
+
+  let currentClient: ClientProfile | null = null;
+  let acctMode: 'login' | 'register' = 'login';
+
+  function renderRichInto(target: HTMLElement, text: string) {
+    while (target.firstChild) target.removeChild(target.firstChild);
+    const rx = /\[([^\]]+)\]\(((?:tel|sms|mailto):[^)\s]+)\)|(\b888[-.\s]?641[-.\s]?1555\b)|(\binfo@indconstruction\.com\b)/gi;
+    let last = 0;
+    let m: RegExpExecArray | null;
+    while ((m = rx.exec(text)) !== null) {
+      if (m.index > last) target.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const a = document.createElement('a');
+      a.className = 'askb__link';
+      if (m[1] && m[2]) {
+        a.textContent = m[1];
+        a.href = m[2];
+      } else if (m[3]) {
+        a.textContent = m[3];
+        a.href = 'tel:8886411555';
+      } else if (m[4]) {
+        a.textContent = m[4];
+        a.href = 'mailto:info@indconstruction.com';
+      }
+      target.appendChild(a);
+      last = rx.lastIndex;
+    }
+    if (last < text.length) target.appendChild(document.createTextNode(text.slice(last)));
+  }
+
+  function syncAccountCopy() {
+    if (acctTabLogin) acctTabLogin.textContent = copy('Sign In', 'Iniciar sesión');
+    if (acctTabRegister) acctTabRegister.textContent = copy('Create Account', 'Crear cuenta');
+    if (acctNameIn) acctNameIn.placeholder = copy('Your Name *', 'Tu nombre *');
+    if (acctEmailIn) acctEmailIn.placeholder = copy('Email Address *', 'Tu correo electrónico *');
+    if (acctPassIn) acctPassIn.placeholder = copy('Password (min. 8 chars) *', 'Contraseña (mín. 8 caracteres) *');
+    if (acctSubmitBtn && !acctSubmitBtn.disabled) {
+      acctSubmitBtn.textContent = acctMode === 'register'
+        ? copy('Create Account & Save Chat', 'Crear cuenta y guardar chat')
+        : copy('Sign In', 'Entrar');
+    }
+    if (acctResetBtn) acctResetBtn.textContent = copy('New Chat', 'Nuevo chat');
+    if (acctLogoutBtn) acctLogoutBtn.textContent = copy('Sign Out', 'Cerrar sesión');
+    if (profStatusLabel) profStatusLabel.textContent = copy('Project status:', 'Estado del proyecto:');
+    if (profAdvisorLabel) profAdvisorLabel.textContent = copy('Assigned advisor:', 'Asesor asignado:');
+
+    if (currentClient) {
+      if (acctLabel) acctLabel.textContent = currentClient.first_name;
+      if (acctDot) acctDot.hidden = false;
+      if (acctTitle) acctTitle.textContent = copy(`Welcome back, ${currentClient.first_name}!`, `¡Hola de nuevo, ${currentClient.first_name}!`);
+      if (profNameEl) profNameEl.textContent = currentClient.full_name;
+      if (profEmailEl) profEmailEl.textContent = currentClient.email;
+      if (profStatusVal) {
+        profStatusVal.textContent = spanish
+          ? (currentClient.lead_status_es || 'Consulta recibida')
+          : (currentClient.lead_status_en || 'Inquiry received');
+      }
+      if (profAdvisorRow && profAdvisorVal) {
+        if (currentClient.assigned_to) {
+          profAdvisorVal.textContent = currentClient.assigned_to;
+          profAdvisorRow.hidden = false;
+        } else {
+          profAdvisorRow.hidden = true;
+        }
+      }
+      const teaserText = document.querySelector<HTMLElement>('.teaser-text');
+      if (teaserText) {
+        teaserText.textContent = copy(
+          `Welcome back, ${currentClient.first_name}! Ready to continue your project?`,
+          `¡Hola de nuevo, ${currentClient.first_name}! ¿Seguimos con tu proyecto?`
+        );
+      }
+      const helloEl = document.querySelector<HTMLElement>('#askb-hello');
+      if (helloEl) {
+        helloEl.textContent = copy(
+          `Welcome back, ${currentClient.first_name}!`,
+          `¡Hola de nuevo, ${currentClient.first_name}!`
+        );
+      }
+      if (acctAuthBox) acctAuthBox.hidden = true;
+      if (acctProfileBox) acctProfileBox.hidden = false;
+      if (topResetBtn) topResetBtn.hidden = false;
+    } else {
+      if (acctLabel) acctLabel.textContent = copy('Sign In', 'Mi cuenta');
+      if (acctDot) acctDot.hidden = true;
+      if (acctTitle) acctTitle.textContent = copy('Save your chat & track your project', 'Guarda tu chat y revisa tu proyecto');
+      if (acctAuthBox) acctAuthBox.hidden = false;
+      if (acctProfileBox) acctProfileBox.hidden = true;
+      if (topResetBtn) topResetBtn.hidden = history.length === 0;
+    }
+
+    window.dispatchEvent(new CustomEvent('ind:client-auth', { detail: { client: currentClient, spanish } }));
+  }
+
+  function setAcctMode(mode: 'login' | 'register') {
+    acctMode = mode;
+    acctTabLogin?.classList.toggle('active', mode === 'login');
+    acctTabRegister?.classList.toggle('active', mode === 'register');
+    if (acctNameIn) {
+      acctNameIn.hidden = mode !== 'register';
+      acctNameIn.required = mode === 'register';
+    }
+    if (acctPassIn) {
+      acctPassIn.autocomplete = mode === 'register' ? 'new-password' : 'current-password';
+    }
+    if (acctStatusEl) acctStatusEl.textContent = '';
+    syncAccountCopy();
+  }
+
+  function hydrateSavedMessages(saved: Array<{ role: string; content: string }>) {
+    if (!logEl || !Array.isArray(saved) || saved.length === 0) return;
+    history.length = 0;
+    while (logEl.firstChild) logEl.removeChild(logEl.firstChild);
+    const intro = document.querySelector<HTMLElement>('#askb-intro');
+    if (intro) intro.hidden = true;
+    logEl.hidden = false;
+    if (chipsBox) chipsBox.hidden = true;
+
+    for (const m of saved) {
+      const role = m.role === 'assistant' ? 'assistant' : 'user';
+      const content = String(m.content || '').trim();
+      if (!content) continue;
+      history.push({ role, content });
+
+      if (role === 'user') {
+        const me = document.createElement('div');
+        me.className = 'askb__me';
+        const meText = document.createElement('div');
+        meText.className = 'askb__text';
+        meText.textContent = content;
+        me.appendChild(meText);
+        logEl.appendChild(me);
+      } else {
+        const aiDiv = document.createElement('div');
+        aiDiv.className = 'askb__ai';
+        const avatar = document.createElement('span');
+        avatar.className = 'askb__avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        avatar.textContent = 'I';
+        const bodyWrap = document.createElement('div');
+        bodyWrap.className = 'askb__body';
+        const aiText = document.createElement('div');
+        aiText.className = 'askb__text';
+        renderRichInto(aiText, content);
+        const meta = document.createElement('span');
+        meta.className = 'askb__meta';
+        meta.textContent = 'Indie · IND Construction';
+        bodyWrap.append(aiText, meta);
+        aiDiv.append(avatar, bodyWrap);
+        logEl.appendChild(aiDiv);
+      }
+    }
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  async function resetConversation() {
+    if (currentClient) {
+      await fetch('/api/client-auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reset_chat' }),
+      }).catch(() => {});
+    }
+    history.length = 0;
+    if (logEl) {
+      while (logEl.firstChild) logEl.removeChild(logEl.firstChild);
+      logEl.hidden = true;
+    }
+    const intro = document.querySelector<HTMLElement>('#askb-intro');
+    if (intro) intro.hidden = false;
+    if (chipsBox) chipsBox.hidden = false;
+    if (acctPanel) acctPanel.hidden = true;
+    acctBtn?.setAttribute('aria-expanded', 'false');
+    syncAccountCopy();
+  }
+
+  acctTabLogin?.addEventListener('click', () => setAcctMode('login'));
+  acctTabRegister?.addEventListener('click', () => setAcctMode('register'));
+
+  acctBtn?.addEventListener('click', () => {
+    if (!acctPanel) return;
+    const willOpen = acctPanel.hidden;
+    acctPanel.hidden = !willOpen;
+    acctBtn.setAttribute('aria-expanded', String(willOpen));
+    if (willOpen) {
+      if (whyAiPanel) whyAiPanel.hidden = true;
+      if (handoffForm) handoffForm.hidden = true;
+      syncAccountCopy();
+    }
+  });
+
+  acctHideBtn?.addEventListener('click', () => {
+    if (acctPanel) acctPanel.hidden = true;
+    acctBtn?.setAttribute('aria-expanded', 'false');
+  });
+
+  acctResetBtn?.addEventListener('click', () => void resetConversation());
+  topResetBtn?.addEventListener('click', () => void resetConversation());
+
+  acctLogoutBtn?.addEventListener('click', async () => {
+    await fetch('/api/client-auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    }).catch(() => {});
+    currentClient = null;
+    await resetConversation();
+    applyMascotLanguage(spanish ? 'es' : 'en');
+    syncAccountCopy();
+  });
+
+  acctForm?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (!acctSubmitBtn || acctSubmitBtn.disabled) return;
+    const email = (acctEmailIn?.value || '').trim();
+    const password = acctPassIn?.value || '';
+    const full_name = (acctNameIn?.value || '').trim();
+
+    acctSubmitBtn.disabled = true;
+    if (acctStatusEl) acctStatusEl.textContent = copy('Please wait…', 'Un momento…');
+
+    try {
+      const res = await fetch('/api/client-auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          action: acctMode,
+          full_name,
+          email,
+          password,
+          messages: acctMode === 'register' ? history : [],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok && data.client) {
+        currentClient = data.client;
+        acctForm.reset();
+        if (acctStatusEl) acctStatusEl.textContent = '';
+        if (Array.isArray(data.messages) && data.messages.length > 0) {
+          hydrateSavedMessages(data.messages);
+        }
+        syncAccountCopy();
+        if (acctPanel) acctPanel.hidden = true;
+        acctBtn?.setAttribute('aria-expanded', 'false');
+      } else {
+        if (acctStatusEl) acctStatusEl.textContent = data.error || copy('Could not sign in. Check your details.', 'No pudimos iniciar sesión. Revisa tus datos.');
+      }
+    } catch {
+      if (acctStatusEl) acctStatusEl.textContent = copy('Connection error. Please try again.', 'Error de conexión. Intenta de nuevo.');
+    } finally {
+      acctSubmitBtn.disabled = false;
+      syncAccountCopy();
+    }
+  });
+
+  // External trigger from the page header "Mi Cuenta / Client Login" button
+  window.addEventListener('ind:open-account', () => {
+    if (panel?.hidden) {
+      document.getElementById('swift-ai-toggle')?.click();
+    }
+    if (acctPanel) {
+      acctPanel.hidden = false;
+      acctBtn?.setAttribute('aria-expanded', 'true');
+      if (whyAiPanel) whyAiPanel.hidden = true;
+      if (handoffForm) handoffForm.hidden = true;
+      syncAccountCopy();
+    }
+  });
+
+  // Keep account labels synced when user flips EN/ES
+  langBtns.forEach((b) => b.addEventListener('click', () => queueMicrotask(() => syncAccountCopy())));
+
+  // Auto-check existing client session on page load
+  (async () => {
+    try {
+      const res = await fetch('/api/client-auth', { headers: { Accept: 'application/json' } });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.authenticated && data.client) {
+        currentClient = data.client;
+        if (Array.isArray(data.messages) && data.messages.length > 0) {
+          hydrateSavedMessages(data.messages);
+        }
+      }
+    } catch {
+      // ignore offline/dev without D1
+    }
+    syncAccountCopy();
+  })();
 </script>
 
 <style>
@@ -1499,6 +1894,110 @@
     background: #f04a23;
     color: #ffffff;
   }
+
+  /* Client Account Button & Panel */
+  .askb__acct-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    border: 1px solid var(--ask-line);
+    border-radius: 999px;
+    background: #ffffff;
+    color: #1a1d20;
+    font: inherit;
+    font-size: .7rem;
+    font-weight: 800;
+    padding: .26rem .6rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .askb__acct-btn:hover { border-color: #f04a23; color: #f04a23; }
+  .acct-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #10b981;
+    flex: none;
+  }
+  .askb__client-panel {
+    margin: .35rem .85rem .25rem;
+    padding: .75rem .85rem;
+    border-radius: .9rem;
+    background: #f8f7f5;
+    border: 1px solid var(--ask-line);
+    display: grid;
+    gap: .55rem;
+  }
+  .askb__client-panel[hidden] { display: none; }
+  .acct-mode-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .35rem;
+    margin-bottom: .35rem;
+  }
+  .acct-mode-btn {
+    border: 1px solid var(--ask-line);
+    background: #ffffff;
+    color: #1a1d20;
+    border-radius: .5rem;
+    padding: .36rem .5rem;
+    font: inherit;
+    font-size: .74rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .acct-mode-btn.active {
+    background: #1a1d20;
+    border-color: #1a1d20;
+    color: #ffffff;
+  }
+  .acct-profile-card {
+    background: #ffffff;
+    border: 1px solid var(--ask-line);
+    border-radius: .65rem;
+    padding: .65rem .75rem;
+    display: grid;
+    gap: .25rem;
+  }
+  .acct-profile-card strong { font-size: .9rem; color: #1a1d20; }
+  .acct-profile-card small { font-size: .76rem; color: #5c646c; }
+  .acct-status-row, .acct-advisor-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-top: .35rem;
+    font-size: .76rem;
+    color: #3a4046;
+  }
+  .acct-status-pill {
+    background: rgba(240, 74, 35, 0.12);
+    color: #d23b18;
+    font-weight: 800;
+    padding: .18rem .5rem;
+    border-radius: 999px;
+    font-size: .72rem;
+  }
+  .acct-profile-actions {
+    display: flex;
+    gap: .45rem;
+    margin-top: .5rem;
+  }
+  .acct-secondary-btn {
+    flex: 1;
+    border: 1px solid var(--ask-line);
+    background: #ffffff;
+    color: #1a1d20;
+    border-radius: .5rem;
+    padding: .42rem .6rem;
+    font: inherit;
+    font-size: .74rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .acct-secondary-btn:hover { border-color: #1a1d20; }
+  .acct-secondary-btn.is-danger { color: #b91c1c; }
+  .acct-secondary-btn.is-danger:hover { border-color: #b91c1c; }
   .askb__win-btn {
     width: 2rem;
     height: 2rem;

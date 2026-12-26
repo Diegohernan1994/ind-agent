@@ -21,6 +21,39 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
         box-shadow: 0 6px 24px rgba(0, 0, 0, 0.32) !important;
         z-index: 9999 !important;
       }
+      .ind-header-account-btn {
+        display: inline-flex !important;
+        align-items: center;
+        gap: 6px;
+        margin-left: 10px;
+        padding: 9px 15px;
+        border-radius: 999px;
+        border: 1.5px solid rgba(255, 205, 5, 0.85);
+        background: rgba(26, 29, 32, 0.82);
+        color: #ffffff !important;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+      }
+      .ind-header-account-btn:hover {
+        background: #f04a23;
+        border-color: #f04a23;
+        transform: translateY(-1px);
+      }
+      .ind-header-account-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #10b981;
+        display: none;
+      }
+      .ind-header-account-btn.is-logged .ind-header-account-dot {
+        display: inline-block;
+      }
     </style>
   </head>
   <body class={BODY_CLASS}>
@@ -40,6 +73,46 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
         }
         window.addEventListener('scroll', onScroll, { passive: true });
         onScroll();
+
+        // Inject "Mi Cuenta / Client Login" pill next to "BOOK US NOW!" in desktop & mobile headers
+        var headerBtns = [];
+        headers.forEach(function (hdr) {
+          var bookBtn = Array.from(hdr.querySelectorAll('a')).find(function (a) {
+            return /book\s+us\s+now/i.test(a.textContent || '');
+          });
+          var host = bookBtn && bookBtn.parentElement ? bookBtn.parentElement : hdr;
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ind-header-account-btn';
+          btn.innerHTML = '<span class="ind-header-account-dot" aria-hidden="true"></span><span class="ind-header-account-text">Mi Cuenta</span>';
+          btn.addEventListener('click', function () {
+            window.dispatchEvent(new Event('ind:open-account'));
+          });
+          if (bookBtn && bookBtn.parentElement) {
+            bookBtn.parentElement.style.display = 'inline-flex';
+            bookBtn.parentElement.style.alignItems = 'center';
+            bookBtn.parentElement.style.gap = '8px';
+            bookBtn.parentElement.appendChild(btn);
+          } else {
+            host.appendChild(btn);
+          }
+          headerBtns.push(btn);
+        });
+
+        window.addEventListener('ind:client-auth', function (ev) {
+          var detail = (ev && ev.detail) || {};
+          var client = detail.client || null;
+          var isEs = detail.spanish !== false;
+          headerBtns.forEach(function (btn) {
+            btn.classList.toggle('is-logged', Boolean(client));
+            var txt = btn.querySelector('.ind-header-account-text');
+            if (txt) {
+              txt.textContent = client
+                ? (isEs ? 'Hola, ' + client.first_name : 'Hi, ' + client.first_name)
+                : (isEs ? 'Mi Cuenta' : 'Client Login');
+            }
+          });
+        });
       })();
 
       // Intercept live WordPress/Elementor contact form and route to /api/contact (IND AI Desk)

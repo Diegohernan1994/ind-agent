@@ -1,0 +1,333 @@
+/**
+ * Client-facing account, session, and persistent chat storage (Cloudflare D1).
+ * Strictly isolated from internal staff `users` / `sessions` tables.
+ */
+import { generateToken, hashPassword, parseCookie, sanitizeText, verifyPassword } from './_crm_security.js';
+import { createLead, ensureDefaultTenant } from './_crm_db.js';
+
+export const CLIENT_COOKIE_NAME = 'ind_client_session';
+export const CLIENT_TENANT_ID = 'ind-main';
+const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
+
+let schemaReady = false;
+
+export async function ensureClientTables(db) {
+  if (!db) return;
+  if (schemaReady) return;
+  await db.batch([
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS client_accounts (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL,
+        email TEXT NOT NULL,
+        full_name TEXT NOT NULL,
+        phone TEXT DEFAULT '',
+        city TEXT DEFAULT '',
+        password_hash TEXT NOT NULL,
+        lead_id TEXT DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(tenant_id, email)
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS client_sessions (
+        token TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        tenant_id TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS client_chat_messages (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL,
+        account_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        archived INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )
+    `),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_client_chat_acct ON client_chat_messages(account_id, archived, created_at)`),
+  ]);
+  schemaReady = true;
+}
+
+export function makeClientCookie(request, token, maxAge = SESSION_MAX_AGE) {
+  const isHttps = new URL(request.url).protocol === 'https:';
+  const parts = [
+    `${CLIENT_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${Math.max(0, Math.floor(maxAge))}`,
+  ];
+  if (isHttps) parts.push('Secure');
+  return parts.join('; ');
+}
+
+export function formatLeadStatusLabel(status, isEs = true) {
+  const s = String(status || 'new').toLowerCase();
+  const map = {
+    new: isEs ? 'Consulta recibida (en revisión)' : 'Inquiry received (under review)',
+    contacted: isEs ? 'Contactado por nuestro equipo' : 'Contacted by our team',
+    qualified: isEs ? 'Proyecto calificado' : 'Project qualified',
+    proposal: isEs ? 'Propuesta / presupuesto en preparación' : 'Proposal / estimate in progress',
+    scheduled: isEs ? 'Consulta agendada' : 'Consultation scheduled',
+    won: isEs ? 'Proyecto aprobado / en marcha' : 'Project approved / active',
+    lost: isEs ? 'Cerrado / pausado' : 'Closed / paused',
+  };
+  return map[s] || (isEs ? 'En seguimiento' : 'In progress');
+}
+
+async function fetchSafeLeadForClient(db, tenantId, account) {
+  if (!db || !account) return null;
+  let lead = null;
+  if (account.lead_id) {
+    lead = await db
+      .prepare(`SELECT id, status, interest, city, assigned_to, updated_at, created_at FROM leads WHERE id = ? AND tenant_id = ? LIMIT 1`)
+      .bind(account.lead_id, tenantId)
+      .first()
+      .catch(() => null);
+  }
+  if (!lead && account.email) {
+    lead = await db
+      .prepare(`SELECT id, status, interest, city, assigned_to, updated_at, created_at FROM leads WHERE lower(email) = lower(?) AND tenant_id = ? ORDER BY created_at DESC LIMIT 1`)
+      .bind(account.email, tenantId)
+      .first()
+      .catch(() => null);
+    if (lead && lead.id !== account.lead_id) {
+      await db
+        .prepare(`UPDATE client_accounts SET lead_id = ?, updated_at = ? WHERE id = ?`)
+        .bind(lead.id, new Date().toISOString(), account.id)
+        .run()
+        .catch(() => {});
+    }
+  }
+  return lead;
+}
+
+export function buildPublicClientProfile(account, lead) {
+  return {
+    id: account.id,
+    full_name: account.full_name,
+    first_name: String(account.full_name || '').trim().split(/\s+/)[0] || account.full_name,
+    email: account.email,
+    phone: account.phone || '',
+    city: lead?.city || account.city || '',
+    interest: lead?.interest || '',
+    lead_status: lead?.status || 'new',
+    lead_status_es: formatLeadStatusLabel(lead?.status || 'new', true),
+    lead_status_en: formatLeadStatusLabel(lead?.status || 'new', false),
+    assigned_to: lead?.assigned_to || '',
+    lead_updated_at: lead?.updated_at || lead?.created_at || account.updated_at,
+  };
+}
+
+export async function getAuthenticatedClient(request, env, tenantId = CLIENT_TENANT_ID) {
+  if (!env?.DB) return null;
+  const token = parseCookie(request, CLIENT_COOKIE_NAME);
+  if (!token) return null;
+  await ensureClientTables(env.DB);
+  const now = new Date().toISOString();
+  const row = await env.DB
+    .prepare(`
+      SELECT a.*
+      FROM client_sessions s
+      JOIN client_accounts a ON a.id = s.account_id
+      WHERE s.token = ? AND s.tenant_id = ? AND s.expires_at > ?
+      LIMIT 1
+    `)
+    .bind(token, tenantId, now)
+    .first()
+    .catch(() => null);
+  if (!row) return null;
+  const lead = await fetchSafeLeadForClient(env.DB, tenantId, row);
+  return {
+    token,
+    account: row,
+    lead,
+    profile: buildPublicClientProfile(row, lead),
+  };
+}
+
+export async function listClientMessages(db, accountId, limit = 40) {
+  if (!db || !accountId) return [];
+  await ensureClientTables(db);
+  const res = await db
+    .prepare(`
+      SELECT role, content, created_at
+      FROM client_chat_messages
+      WHERE account_id = ? AND archived = 0
+      ORDER BY created_at ASC
+      LIMIT ?
+    `)
+    .bind(accountId, limit)
+    .all()
+    .catch(() => ({ results: [] }));
+  return Array.isArray(res?.results) ? res.results : [];
+}
+
+export async function appendClientMessages(db, accountId, entries, tenantId = CLIENT_TENANT_ID) {
+  if (!db || !accountId || !Array.isArray(entries) || entries.length === 0) return;
+  await ensureClientTables(db);
+  const baseMs = Date.now();
+  const stmts = [];
+  entries.forEach((m, idx) => {
+    const role = m?.role === 'assistant' ? 'assistant' : 'user';
+    const content = sanitizeText(m?.content || '', 2500);
+    if (!content) return;
+    const id = `cmsg_${generateToken(10)}`;
+    const ts = new Date(baseMs + idx).toISOString();
+    stmts.push(
+      db
+        .prepare(`INSERT INTO client_chat_messages (id, tenant_id, account_id, role, content, archived, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)`)
+        .bind(id, tenantId, accountId, role, content, ts)
+    );
+  });
+  if (stmts.length) await db.batch(stmts).catch(() => {});
+}
+
+export async function archiveClientMessages(db, accountId) {
+  if (!db || !accountId) return;
+  await ensureClientTables(db);
+  await db
+    .prepare(`UPDATE client_chat_messages SET archived = 1 WHERE account_id = ? AND archived = 0`)
+    .bind(accountId)
+    .run();
+}
+
+export async function registerClientAccount(db, { full_name, email, password, phone = '', city = '', initialMessages = [] }, tenantId = CLIENT_TENANT_ID) {
+  await ensureClientTables(db);
+  await ensureDefaultTenant(db, tenantId).catch(() => {});
+
+  const cleanEmail = sanitizeText(email, 180).toLowerCase();
+  const cleanName = sanitizeText(full_name, 120);
+  const cleanPhone = sanitizeText(phone, 40);
+  const cleanCity = sanitizeText(city, 80);
+
+  if (!cleanName || cleanName.length < 2) {
+    return { ok: false, status: 400, error: 'Please enter your name.' };
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { ok: false, status: 400, error: 'Please enter a valid email address.' };
+  }
+  if (!password || String(password).length < 8) {
+    return { ok: false, status: 400, error: 'Password must be at least 8 characters.' };
+  }
+
+  const existing = await db
+    .prepare(`SELECT id FROM client_accounts WHERE tenant_id = ? AND lower(email) = lower(?) LIMIT 1`)
+    .bind(tenantId, cleanEmail)
+    .first()
+    .catch(() => null);
+  if (existing) {
+    return { ok: false, status: 409, error: 'An account with this email already exists. Please sign in.' };
+  }
+
+  // Link to existing lead or create one so IND AI Desk tracks the homeowner
+  let lead = await db
+    .prepare(`SELECT id, status, interest, city, assigned_to, updated_at, created_at FROM leads WHERE tenant_id = ? AND lower(email) = lower(?) ORDER BY created_at DESC LIMIT 1`)
+    .bind(tenantId, cleanEmail)
+    .first()
+    .catch(() => null);
+
+  if (!lead) {
+    try {
+      const created = await createLead(db, tenantId, {
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        city: cleanCity,
+        interest: 'Home Remodeling',
+        source: 'ai_chat',
+        message: 'Created client account in Indie AI Advisor.',
+      });
+      if (created?.id) lead = created;
+    } catch {
+      // keep non-fatal if leads table isn't initialized yet
+    }
+  }
+
+  const now = new Date().toISOString();
+  const accountId = `cli_${generateToken(10)}`;
+  const passwordHash = await hashPassword(String(password));
+
+  await db
+    .prepare(`
+      INSERT INTO client_accounts (id, tenant_id, email, full_name, phone, city, password_hash, lead_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+    .bind(accountId, tenantId, cleanEmail, cleanName, cleanPhone, cleanCity, passwordHash, lead?.id || '', now, now)
+    .run();
+
+  if (Array.isArray(initialMessages) && initialMessages.length > 0) {
+    await appendClientMessages(db, accountId, initialMessages.slice(-20), tenantId);
+  }
+
+  const token = generateToken(32);
+  const expiresAt = new Date(Date.now() + SESSION_MAX_AGE * 1000).toISOString();
+  await db
+    .prepare(`INSERT INTO client_sessions (token, account_id, tenant_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)`)
+    .bind(token, accountId, tenantId, expiresAt, now)
+    .run();
+
+  const account = { id: accountId, tenant_id: tenantId, email: cleanEmail, full_name: cleanName, phone: cleanPhone, city: cleanCity, lead_id: lead?.id || '', updated_at: now };
+  const messages = await listClientMessages(db, accountId);
+
+  return {
+    ok: true,
+    token,
+    profile: buildPublicClientProfile(account, lead),
+    messages,
+  };
+}
+
+export async function loginClientAccount(db, { email, password }, tenantId = CLIENT_TENANT_ID) {
+  await ensureClientTables(db);
+  const cleanEmail = sanitizeText(email, 180).toLowerCase();
+  if (!cleanEmail || !password) {
+    return { ok: false, status: 400, error: 'Email and password are required.' };
+  }
+
+  const account = await db
+    .prepare(`SELECT * FROM client_accounts WHERE tenant_id = ? AND lower(email) = lower(?) LIMIT 1`)
+    .bind(tenantId, cleanEmail)
+    .first()
+    .catch(() => null);
+
+  if (!account) {
+    return { ok: false, status: 401, error: 'Invalid email or password.' };
+  }
+
+  const valid = await verifyPassword(String(password), account.password_hash);
+  if (!valid) {
+    return { ok: false, status: 401, error: 'Invalid email or password.' };
+  }
+
+  const now = new Date().toISOString();
+  const token = generateToken(32);
+  const expiresAt = new Date(Date.now() + SESSION_MAX_AGE * 1000).toISOString();
+  await db
+    .prepare(`INSERT INTO client_sessions (token, account_id, tenant_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)`)
+    .bind(token, account.id, tenantId, expiresAt, now)
+    .run();
+
+  const lead = await fetchSafeLeadForClient(db, tenantId, account);
+  const messages = await listClientMessages(db, account.id);
+
+  return {
+    ok: true,
+    token,
+    profile: buildPublicClientProfile(account, lead),
+    messages,
+  };
+}
+
+export async function logoutClientSession(db, token) {
+  if (!db || !token) return;
+  await ensureClientTables(db);
+  await db.prepare(`DELETE FROM client_sessions WHERE token = ?`).bind(token).run().catch(() => {});
+}
