@@ -157,7 +157,23 @@ async function readJson(request, maxBytes = 128000) {
   }
 }
 
+const TEMP_CRM_NO_AUTH = true; // Temporary dev/demo access for /crm/ only — set to false before final launch.
+
+const TEMP_ADMIN_SESSION = {
+  token: 'temp-no-auth',
+  user_id: 'temp_admin',
+  tenant_id: 'ind-main',
+  csrf_token: 'temp-csrf-token',
+  username: 'admin',
+  full_name: 'Administrador General',
+  role: 'superadmin',
+  rep_id: '',
+};
+
 async function requireAuth(request, db, requireCsrf = false) {
+  if (TEMP_CRM_NO_AUTH) {
+    return { session: TEMP_ADMIN_SESSION };
+  }
   const token = parseCookie(request, SESSION_COOKIE_NAME);
   const session = await getSession(db, token);
   if (!session) {
@@ -204,6 +220,29 @@ export async function onRequest(context) {
 
   // ---------- AUTH ----------
   if (method === 'GET' && route === 'auth/me') {
+    if (TEMP_CRM_NO_AUTH) {
+      const tenant = await getTenant(db, 'ind-main').catch(() => null);
+      return jsonResponse(request, 200, {
+        ok: true,
+        authenticated: true,
+        setupAllowed: false,
+        tempNoAuth: true,
+        csrfToken: TEMP_ADMIN_SESSION.csrf_token,
+        user: {
+          id: TEMP_ADMIN_SESSION.user_id,
+          username: TEMP_ADMIN_SESSION.username,
+          full_name: TEMP_ADMIN_SESSION.full_name,
+          role: TEMP_ADMIN_SESSION.role,
+          rep_id: '',
+        },
+        tenant: {
+          id: tenant?.id || 'ind-main',
+          name: tenant?.name || 'IND Construction',
+          domain: tenant?.domain || 'indconstruction.com',
+        },
+        voiceMode,
+      });
+    }
     const allowSetup = getEnv(env, 'ALLOW_SETUP') === '1';
     const userCount = await countUsers(db);
     const setupAllowed = allowSetup && userCount === 0;
