@@ -385,23 +385,26 @@ export async function countUsers(db) {
   return Number(row?.c || 0);
 }
 
-export async function createUser(db, tenantId, username, password, role = 'superadmin', fullName = '') {
+export async function createUser(db, tenantId, username, password, role = 'superadmin', fullName = '', repId = '') {
   const tid = requireTenant(tenantId);
+  await ensureRepPanelTables(db);
   const uname = sanitizeText(username, 80).toLowerCase();
   if (!uname) throw new Error('Username is required.');
   const pwHash = await hashPassword(password);
   const id = generateToken(12);
   const now = utcNowIso();
+  const cleanRepId = sanitizeText(repId || '', 120);
   await db
     .prepare(
-      'INSERT INTO users (id, tenant_id, username, full_name, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO users (id, tenant_id, username, full_name, role, rep_id, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     )
-    .bind(id, tid, uname, sanitizeText(fullName || uname, 120), role, pwHash, now)
+    .bind(id, tid, uname, sanitizeText(fullName || uname, 120), role, cleanRepId, pwHash, now)
     .run();
-  return { id, tenant_id: tid, username: uname, full_name: fullName || uname, role };
+  return { id, tenant_id: tid, username: uname, full_name: fullName || uname, role, rep_id: cleanRepId };
 }
 
 export async function getUserByUsername(db, username) {
+  await ensureRepPanelTables(db);
   const uname = String(username || '').trim().toLowerCase();
   if (!uname) return null;
   return db.prepare('SELECT * FROM users WHERE username = ?').bind(uname).first();
@@ -423,11 +426,12 @@ export async function createSession(db, userId, tenantId, ttlSeconds = 86400) {
 
 export async function getSession(db, token) {
   if (!token) return null;
+  await ensureRepPanelTables(db);
   const now = Math.floor(Date.now() / 1000);
   return db
     .prepare(
       `SELECT s.token, s.user_id, s.tenant_id, s.csrf_token, s.expires_at,
-              u.username, u.full_name, u.role
+              u.username, u.full_name, u.role, COALESCE(u.rep_id, '') AS rep_id
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token = ? AND s.expires_at > ?`
@@ -666,6 +670,10 @@ function leadQuery(tenantId, filters) {
   if (filters.priority && VALID_PRIORITIES.includes(filters.priority)) {
     where.push('priority = ?');
     params.push(filters.priority);
+  }
+  if (filters.assigned_to && String(filters.assigned_to).trim()) {
+    where.push('assigned_to = ?');
+    params.push(String(filters.assigned_to).trim());
   }
   if (filters.identity) {
     const identity = filters.identity.trim();
@@ -1314,4 +1322,193 @@ export async function updateSupportTicketStatus(db, tenantId, ticketId, status) 
     .bind(clean, ticketId, tid)
     .run();
   return Number(res?.meta?.changes || 0) > 0;
+}
+
+// ---------- Sales Rep Individual AI Panels & Accounts ----------
+let repPanelSchemaReady = false;
+
+export async function ensureRepPanelTables(db) {
+  if (repPanelSchemaReady) return;
+  try {
+    const info = await db.prepare('PRAGMA table_info(users)').all();
+    const cols = new Set((info?.results || []).map((r) => r.name));
+    if (!cols.has('rep_id')) {
+      await db.prepare("ALTER TABLE users ADD COLUMN rep_id TEXT NOT NULL DEFAULT ''").run();
+    }
+  } catch {
+    // users table may already have column or be initializing
+  }
+  await db.batch([
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS rep_agent_messages (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        rep_id TEXT NOT NULL,
+        role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+        body TEXT NOT NULL,
+        author_username TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )`
+    ),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_rep_msg_tenant_rep ON rep_agent_messages(tenant_id, rep_id, created_at ASC)'),
+  ]);
+  repPanelSchemaReady = true;
+}
+
+export async function getSalesRepById(db, tenantId, repId) {
+  const tid = requireTenant(tenantId);
+  await ensureSalesTables(db, tid);
+  const reps = await listSalesReps(db, tid);
+  return reps.find((r) => r.id === repId) || null;
+}
+
+export async function upsertRepUserAccount(db, tenantId, repId, username, password, fullName = '') {
+  const tid = requireTenant(tenantId);
+  await ensureRepPanelTables(db);
+  await ensureSalesTables(db, tid);
+  const rep = await db.prepare('SELECT * FROM sales_reps WHERE id = ? AND tenant_id = ?').bind(repId, tid).first();
+  if (!rep) throw new Error('Sales rep not found.');
+
+  const uname = sanitizeText(username || '', 80).toLowerCase();
+  if (!uname || !/^[a-z0-9._@+-]{3,80}$/.test(uname)) {
+    throw new Error('Username must be 3-80 characters (letters, numbers, . _ @ + -).');
+  }
+  const cleanPass = String(password || '');
+  const existingForRep = await db
+    .prepare("SELECT * FROM users WHERE tenant_id = ? AND rep_id = ? AND role = 'agent' LIMIT 1")
+    .bind(tid, repId)
+    .first();
+  const conflict = await db.prepare('SELECT id, rep_id, role FROM users WHERE username = ?').bind(uname).first();
+  if (conflict && (!existingForRep || conflict.id !== existingForRep.id)) {
+    throw new Error('That username is already in use.');
+  }
+
+  const label = sanitizeText(fullName || rep.name, 120);
+  if (existingForRep) {
+    if (cleanPass) {
+      const pwHash = await hashPassword(cleanPass);
+      await db
+        .prepare('UPDATE users SET username = ?, full_name = ?, password_hash = ? WHERE id = ? AND tenant_id = ?')
+        .bind(uname, label, pwHash, existingForRep.id, tid)
+        .run();
+    } else {
+      await db
+        .prepare('UPDATE users SET username = ?, full_name = ? WHERE id = ? AND tenant_id = ?')
+        .bind(uname, label, existingForRep.id, tid)
+        .run();
+    }
+    return { id: existingForRep.id, username: uname, full_name: label, role: 'agent', rep_id: repId, updated: true };
+  }
+
+  if (cleanPass.length < 8) {
+    throw new Error('Password must be at least 8 characters.');
+  }
+  const created = await createUser(db, tid, uname, cleanPass, 'agent', label, repId);
+  return { ...created, updated: false };
+}
+
+export async function listRepPanels(db, tenantId, onlyRepId = '') {
+  const tid = requireTenant(tenantId);
+  await ensureRepPanelTables(db);
+  await ensureSalesTables(db, tid);
+
+  const [reps, { results: repUsers }, { results: msgStats }, { results: newLeadStats }] = await Promise.all([
+    listSalesReps(db, tid),
+    db
+      .prepare("SELECT id, username, full_name, rep_id, created_at FROM users WHERE tenant_id = ? AND rep_id != ''")
+      .bind(tid)
+      .all(),
+    db
+      .prepare(
+        `SELECT rep_id, COUNT(*) AS total, MAX(created_at) AS last_at
+         FROM rep_agent_messages WHERE tenant_id = ? GROUP BY rep_id`
+      )
+      .bind(tid)
+      .all(),
+    db
+      .prepare(
+        `SELECT assigned_to, COUNT(*) AS open_count
+         FROM leads WHERE tenant_id = ? AND assigned_to != '' AND status IN ('new', 'contacted', 'qualified', 'proposal')
+         GROUP BY assigned_to`
+      )
+      .bind(tid)
+      .all(),
+  ]);
+
+  const userByRep = Object.fromEntries((repUsers || []).map((u) => [u.rep_id, u]));
+  const statByRep = Object.fromEntries((msgStats || []).map((m) => [m.rep_id, m]));
+  const openByName = Object.fromEntries((newLeadStats || []).map((r) => [r.assigned_to, Number(r.open_count || 0)]));
+
+  const filtered = onlyRepId ? reps.filter((r) => r.id === onlyRepId) : reps;
+  const lastPreviews = await Promise.all(
+    filtered.map(async (r) => {
+      const row = await db
+        .prepare('SELECT body, role, created_at FROM rep_agent_messages WHERE tenant_id = ? AND rep_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1')
+        .bind(tid, r.id)
+        .first();
+      return [r.id, row || null];
+    })
+  );
+  const previewMap = Object.fromEntries(lastPreviews);
+
+  return filtered.map((rep) => {
+    const linked = userByRep[rep.id] || null;
+    const ms = statByRep[rep.id] || {};
+    const last = previewMap[rep.id];
+    return {
+      ...rep,
+      open_leads: openByName[rep.name] || 0,
+      linked_account: linked ? { id: linked.id, username: linked.username, full_name: linked.full_name } : null,
+      message_count: Number(ms.total || 0),
+      last_message_at: ms.last_at || '',
+      last_message_preview: last ? sanitizeText(last.body, 140) : '',
+      last_message_role: last ? last.role : '',
+    };
+  });
+}
+
+export async function listRepPanelMessages(db, tenantId, repId, limit = 120) {
+  const tid = requireTenant(tenantId);
+  await ensureRepPanelTables(db);
+  const safeLimit = Math.min(300, Math.max(1, Math.trunc(Number(limit) || 120)));
+  const { results } = await db
+    .prepare(
+      `SELECT id, rep_id, role, body, author_username, created_at
+       FROM rep_agent_messages
+       WHERE tenant_id = ? AND rep_id = ?
+       ORDER BY created_at ASC, rowid ASC
+       LIMIT ?`
+    )
+    .bind(tid, repId, safeLimit)
+    .all();
+  return results || [];
+}
+
+export async function addRepPanelMessage(db, tenantId, repId, role, body, authorUsername = '') {
+  const tid = requireTenant(tenantId);
+  await ensureRepPanelTables(db);
+  const cleanRole = role === 'assistant' ? 'assistant' : 'user';
+  const cleanBody = sanitizeText(String(body || ''), 4000);
+  if (!cleanBody) throw new Error('Message body is required.');
+  const id = generateToken(12);
+  const now = utcNowIso();
+  const author = sanitizeText(authorUsername || '', 80);
+  await db
+    .prepare(
+      `INSERT INTO rep_agent_messages (id, tenant_id, rep_id, role, body, author_username, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(id, tid, repId, cleanRole, cleanBody, author, now)
+    .run();
+  return { id, rep_id: repId, role: cleanRole, body: cleanBody, author_username: author, created_at: now };
+}
+
+export async function clearRepPanelMessages(db, tenantId, repId) {
+  const tid = requireTenant(tenantId);
+  await ensureRepPanelTables(db);
+  const res = await db
+    .prepare('DELETE FROM rep_agent_messages WHERE tenant_id = ? AND rep_id = ?')
+    .bind(tid, repId)
+    .run();
+  return Number(res?.meta?.changes || 0);
 }

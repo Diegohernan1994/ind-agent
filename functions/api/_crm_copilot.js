@@ -6,6 +6,130 @@ import { recordAiTokens, reserveAiQuota } from './_crm_db.js';
 import { sanitizeText } from './_crm_security.js';
 import { getEnv } from './_shared.js';
 
+export async function askRepIndieAgent(db, env, tenantId, rep, question, history = [], lang = 'es') {
+  const isEs = lang !== 'en';
+  const q = sanitizeText(String(question || ''), 800);
+  const repName = sanitizeText(rep?.name || 'Rep', 120);
+
+  // Pull live leads & tasks assigned to this rep
+  const [{ results: repLeads }, { results: repTasks }] = await Promise.all([
+    db
+      .prepare(
+        `SELECT name, phone, email, city, interest, status, priority, deal_value, message, ai_summary, updated_at
+         FROM leads
+         WHERE tenant_id = ? AND assigned_to = ?
+         ORDER BY updated_at DESC
+         LIMIT 25`
+      )
+      .bind(tenantId, repName)
+      .all(),
+    db
+      .prepare(
+        `SELECT title, due_date, status
+         FROM tasks
+         WHERE tenant_id = ? AND assignee = ?
+         ORDER BY status ASC, due_date ASC
+         LIMIT 15`
+      )
+      .bind(tenantId, repName)
+      .all(),
+  ]);
+
+  const leadsList = repLeads || [];
+  const tasksList = repTasks || [];
+  const openLeads = leadsList.filter((l) => !['won', 'lost'].includes(l.status));
+  const hotLeads = openLeads.filter((l) => l.priority === 'hot');
+  const pipelineVal = openLeads.reduce((sum, l) => sum + Number(l.deal_value || 0), 0);
+
+  const fallback = () => {
+    if (isEs) {
+      return {
+        reply:
+          `Resumen rápido para **${repName}** (${rep?.on_shift_now ? 'en turno ahora' : 'fuera de turno'} · ${rep?.shift_start}:00–${rep?.shift_end}:00 PT):\n` +
+          `• Leads asignados: **${leadsList.length}** (${openLeads.length} abiertos, ${hotLeads.length} calientes)\n` +
+          `• Valor en pipeline: **$${pipelineVal.toLocaleString('en-US')}**\n` +
+          `• Tareas pendientes: **${tasksList.filter((t) => t.status === 'open').length}**\n` +
+          (openLeads.length
+            ? `\nPróximos leads a contactar:\n${openLeads.slice(0, 5).map((l) => `– ${l.name} (${l.interest || 'Consulta'}, ${l.status}${l.phone ? `, ${l.phone}` : ''})`).join('\n')}`
+            : `\nAún no hay leads asignados a ${repName}. Puedes asignarlos desde Leads & Contacts.`),
+        mode: 'local',
+      };
+    }
+    return {
+      reply:
+        `Quick snapshot for **${repName}** (${rep?.on_shift_now ? 'on shift now' : 'off shift'} · ${rep?.shift_start}:00–${rep?.shift_end}:00 PT):\n` +
+        `• Assigned leads: **${leadsList.length}** (${openLeads.length} open, ${hotLeads.length} hot)\n` +
+        `• Pipeline value: **$${pipelineVal.toLocaleString('en-US')}**\n` +
+        `• Open tasks: **${tasksList.filter((t) => t.status === 'open').length}**\n` +
+        (openLeads.length
+          ? `\nTop leads to follow up:\n${openLeads.slice(0, 5).map((l) => `– ${l.name} (${l.interest || 'Inquiry'}, ${l.status}${l.phone ? `, ${l.phone}` : ''})`).join('\n')}`
+          : `\nNo leads are assigned to ${repName} yet. You can assign them from Leads & Contacts.`),
+      mode: 'local',
+    };
+  };
+
+  const apiKey = getEnv(env, 'OPENAI_API_KEY');
+  if (!apiKey) return fallback();
+
+  const quota = await reserveAiQuota(db, tenantId, env);
+  if (!quota.allowed) return { ...fallback(), mode: 'quota_fallback' };
+
+  const leadsSummary = leadsList.length
+    ? leadsList
+        .map(
+          (l, i) =>
+            `${i + 1}. ${l.name} | status=${l.status} | priority=${l.priority} | interest=${l.interest || 'N/A'} | value=$${Number(l.deal_value || 0)} | city=${l.city || 'N/A'} | phone=${l.phone || 'N/A'} | email=${l.email || 'N/A'} | summary=${sanitizeText(l.ai_summary || l.message || '', 160)}`
+        )
+        .join('\n')
+    : 'No assigned leads yet.';
+
+  const tasksSummary = tasksList.length
+    ? tasksList.map((t, i) => `${i + 1}. [${t.status}] ${t.title} (due ${t.due_date || 'unscheduled'})`).join('\n')
+    : 'No tasks assigned yet.';
+
+  const systemPrompt =
+    `You are **Indie**, the friendly, sharp internal AI sales assistant for **${repName}** at **IND Construction** (Los Angeles, CA — Kitchen/Bath Remodeling, ADUs, Home Additions, Outdoor Living, Plans/Permits & Financing).\n` +
+    `Language: Reply in ${isEs ? 'natural, warm neutral Spanish using "tú" (never "vos")' : 'concise US English'}.\n` +
+    `Your job is to help ${repName} prioritize their own assigned leads, draft quick call/SMS/email scripts, summarize their pipeline, and suggest smart next steps.\n` +
+    `STRICT RULES:\n` +
+    `- Only use the live CRM data below for ${repName}. Never invent leads, prices, or discounts.\n` +
+    `- If the general admin is viewing this panel, still speak clearly about ${repName}'s data and performance.\n` +
+    `- Keep responses concise, structured, practical, and human.\n\n` +
+    `REP PROFILE:\n` +
+    `Name: ${repName}\nEmail: ${rep?.email || ''}\nPhone: ${rep?.phone || ''}\nShift: ${rep?.shift} (${rep?.shift_start}:00–${rep?.shift_end}:00 PT) | Currently on shift: ${rep?.on_shift_now ? 'YES' : 'NO'}\nCall clicks logged: ${rep?.call_clicks || 0} | Leads called: ${rep?.leads_called || 0}\nOpen pipeline value: $${pipelineVal}\n\n` +
+    `ASSIGNED LEADS (${leadsList.length}):\n${leadsSummary}\n\n` +
+    `ASSIGNED TASKS (${tasksList.length}):\n${tasksSummary}`;
+
+  const messages = [{ role: 'system', content: systemPrompt }];
+  const safeHist = Array.isArray(history) ? history.slice(-10) : [];
+  for (const h of safeHist) {
+    if (h && (h.role === 'user' || h.role === 'assistant') && typeof h.body === 'string' && h.body.trim()) {
+      messages.push({ role: h.role, content: sanitizeText(h.body, 1200) });
+    }
+  }
+  messages.push({ role: 'user', content: q });
+
+  const model = getEnv(env, 'OPENAI_MODEL') || 'gpt-4o-mini';
+  try {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ model, messages, temperature: 0.45, max_tokens: 550 }),
+      signal: AbortSignal.timeout(18000),
+    });
+    if (!res.ok) return fallback();
+    const data = await res.json();
+    if (data?.usage?.total_tokens) {
+      await recordAiTokens(db, tenantId, data.usage.total_tokens);
+    }
+    const reply = sanitizeText(data?.choices?.[0]?.message?.content || '', 3000);
+    if (!reply) return fallback();
+    return { reply, mode: 'gpt' };
+  } catch {
+    return fallback();
+  }
+}
+
 export async function draftFirstResponse(db, env, tenantId, lead, channel = 'email', lang = 'en') {
   const ch = channel === 'sms' ? 'sms' : 'email';
   const isEs = lang === 'es';

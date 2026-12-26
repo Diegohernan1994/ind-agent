@@ -117,6 +117,7 @@
 
         <nav class="side-nav" aria-label="CRM sections">
           <button type="button" class="nav-item active" data-tab="agent"><svg class="crm-icon" aria-hidden="true"><use href="#ci-spark"/></svg><span data-i18n="nav_agent">IND Agent</span></button>
+          <button type="button" class="nav-item" data-tab="rep-panels"><svg class="crm-icon" aria-hidden="true"><use href="#ci-team"/></svg><span data-i18n="nav_rep_panels">Rep AI Panels</span></button>
           <button type="button" class="nav-item" data-tab="overview"><svg class="crm-icon" aria-hidden="true"><use href="#ci-overview"/></svg><span data-i18n="nav_overview">Overview</span></button>
           <button type="button" class="nav-item" data-tab="leads"><svg class="crm-icon" aria-hidden="true"><use href="#ci-leads"/></svg><span data-i18n="nav_leads">Leads &amp; Contacts</span></button>
           <button type="button" class="nav-item" data-tab="pipeline"><svg class="crm-icon" aria-hidden="true"><use href="#ci-pipeline"/></svg><span data-i18n="nav_pipeline">Pipeline Kanban</span></button>
@@ -170,55 +171,56 @@
               <div class="agent-intro">
                 <div class="agent-emblem" aria-hidden="true">
                   <i></i><i></i><i></i><i></i>
-                  <span class="agent-avatar" id="crm-swifty-avatar" role="img" aria-label="IND Agent">
+                  <span class="agent-avatar" id="crm-swifty-avatar" role="img" aria-label="Indie · IND Construction">
                     <svg class="swifty-crm-svg" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
                       <defs>
                         <linearGradient id="crm-hero-plum" x1="22" y1="10" x2="98" y2="108" gradientUnits="userSpaceOnUse">
-                          <stop offset="0" stop-color="#F25C36" />
-                          <stop offset="0.55" stop-color="#F04A23" />
-                          <stop offset="1" stop-color="#FFCD05" />
+                          <stop offset="0" stop-color="#2A2F35" />
+                          <stop offset="0.55" stop-color="#1A1D20" />
+                          <stop offset="1" stop-color="#F04A23" />
                         </linearGradient>
                         <linearGradient id="crm-hero-beak" x1="52" y1="60" x2="68" y2="76" gradientUnits="userSpaceOnUse">
-                          <stop offset="0" stop-color="#FFC43D" />
-                          <stop offset="1" stop-color="#F28500" />
+                          <stop offset="0" stop-color="#FFCD05" />
+                          <stop offset="1" stop-color="#F0A500" />
                         </linearGradient>
                       </defs>
-                      <ellipse class="sm-shadow" cx="60" cy="111" rx="26" ry="3.8" fill="#9358fc" opacity=".28" />
+                      <ellipse class="sm-shadow" cx="60" cy="111" rx="26" ry="3.8" fill="#1A1D20" opacity=".28" />
                       <g class="sm-float">
                         <g class="sm-body">
-                          <path class="sm-wing-l" d="M32 61C16 65 10 86 18 92C25 98 33 87 37 78Z" fill="url(#crm-hero-plum)" />
-                          <path class="sm-wing-r" d="M86 62C101 62 107 49 111 56C115 65 106 82 86 82Z" fill="url(#crm-hero-plum)" />
+                          <path class="sm-wing-l" d="M27 64C17 68 13 80 18 91C22 97 30 96 34 89L36 72Z" fill="#F04A23" />
+                          <path class="sm-wing-r" d="M92 63C104 56 112 63 109 76C106 86 96 91 88 86L84 70Z" fill="#F04A23" />
                           <path d="M31 62C31 40 43 26 60 26C77 26 89 40 89 62V88C89 99 77 106 60 106C43 106 31 99 31 88V62Z" fill="url(#crm-hero-plum)" />
-                          <g class="sm-crest">
-                            <path d="M60 10C53 15 50 22 51 28L63 27C65 20 64 14 60 10Z" fill="#FFCD05" />
-                            <path d="M71 13C65 17 61 22 60 28L71 29C74 23 74 17 71 13Z" fill="#F04A23" />
-                          </g>
-                          <path d="M42 78C42 70 50 66 60 66C70 66 78 70 78 78V92C78 100 70 105 60 105C50 105 42 100 42 92V78Z" fill="#FFFFFF" />
-                          <path class="sm-bolt" d="M62 79L55 88H60L58 96L66 86H61L62 79Z" fill="#F04A23" />
-                          <path d="M30 52C30 35 43 24 60 24C77 24 90 35 90 52" stroke="#C497FF" stroke-width="3.2" stroke-linecap="round" />
-                          <rect x="25" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
-                          <rect x="88" y="47" width="7" height="14" rx="3.5" fill="#0D0D11" />
-                          <circle class="sm-led" cx="91.5" cy="54" r="2.1" fill="#34D399" />
+                          <path d="M40 77C40 69 49 66 60 66C71 66 80 69 80 77V92C80 100 71 105 60 105C49 105 40 100 40 92V77Z" fill="#FFFFFF" />
+                          <path d="M51 80L60 73L69 80" stroke="#F04A23" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+                          <text x="60" y="93" text-anchor="middle" fill="#1A1D20" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="11.5" letter-spacing="0.6">IND</text>
+                          <rect x="49" y="95.5" width="22" height="2.4" rx="1.2" fill="#FFCD05" />
+                          <rect x="25" y="47" width="7" height="14" rx="3.5" fill="#1A1D20" stroke="#F04A23" stroke-width="1" />
+                          <rect x="88" y="47" width="7" height="14" rx="3.5" fill="#1A1D20" stroke="#F04A23" stroke-width="1" />
+                          <circle class="sm-led" cx="91.5" cy="54" r="2.1" fill="#FFCD05" />
                           <g class="sm-face">
-                            <rect x="35" y="40" width="50" height="24" rx="12" fill="#0D0D11" stroke="#E5D4FF" stroke-width="1.6" />
+                            <rect x="35" y="40" width="50" height="24" rx="12" fill="#1A1D20" stroke="#FFCD05" stroke-width="1.8" />
                             <g class="sm-eyes">
                               <g class="sm-eye-l">
                                 <ellipse cx="48.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
                                 <g class="sm-pupil">
-                                  <circle cx="49.4" cy="51.2" r="2.1" fill="#FFCD05" />
-                                  <circle cx="50.4" cy="49.9" r="0.85" fill="#FFFFFF" />
+                                  <circle cx="49.8" cy="50.6" r="1.7" fill="#F04A23" />
+                                  <circle cx="50.6" cy="49.6" r="0.8" fill="#FFFFFF" />
                                 </g>
                               </g>
                               <g class="sm-eye-r">
                                 <ellipse cx="71.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
                                 <g class="sm-pupil">
-                                  <circle cx="72.4" cy="51.2" r="2.1" fill="#FFCD05" />
-                                  <circle cx="73.4" cy="49.9" r="0.85" fill="#FFFFFF" />
+                                  <circle cx="72.8" cy="50.6" r="1.7" fill="#F04A23" />
+                                  <circle cx="73.6" cy="49.6" r="0.8" fill="#FFFFFF" />
                                 </g>
                               </g>
                             </g>
                             <path class="sm-beak" d="M54 60C56 58.2 64 58.2 66 60L60 69.5L54 60Z" fill="url(#crm-hero-beak)" />
                           </g>
+                          <path d="M29 34C29 16 42 7 60 7C78 7 91 16 91 34Z" fill="#FFCD05" stroke="#1A1D20" stroke-width="1.6" />
+                          <rect x="23" y="31" width="74" height="6.5" rx="3.25" fill="#F04A23" stroke="#1A1D20" stroke-width="1.4" />
+                          <rect x="51" y="18" width="18" height="10" rx="2.5" fill="#1A1D20" />
+                          <text x="60" y="25.8" text-anchor="middle" fill="#FFCD05" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="6.8">IND</text>
                         </g>
                       </g>
                     </svg>
@@ -282,6 +284,88 @@
                 </form>
               </dialog>
             </div>
+          </section>
+
+          <!-- TAB: SALES REP INDIVIDUAL AI PANELS -->
+          <section class="tab-panel" id="tab-rep-panels">
+            <!-- Admin overview of all 4 sales rep panels -->
+            <div id="rep-panels-overview">
+              <div class="card">
+                <div class="card-head rep-overview-head">
+                  <div>
+                    <span class="rp-role-badge" id="rp-role-badge" data-i18n="rp_badge_admin">Admin Overview · All 4 Panels</span>
+                    <h2 data-i18n="rp_title">Sales Rep AI Panels</h2>
+                    <p class="muted" id="rp-subtitle" data-i18n="rp_sub_admin">Monitor, manage logins, and open each sales rep's individual Indie AI panel.</p>
+                  </div>
+                </div>
+                <div id="rep-panels-grid" class="rp-grid"></div>
+              </div>
+            </div>
+
+            <!-- Individual rep Indie AI Panel (mirrors Indie mascot presentation) -->
+            <div id="rep-panel-chat-view" class="rp-chat-wrap" hidden>
+              <div class="rp-panel-card">
+                <div class="rp-panel-head">
+                  <div class="rp-panel-head-left">
+                    <button type="button" class="btn ghost small" id="rp-back-btn" data-i18n="rp_back">← All 4 Panels</button>
+                    <div class="rp-indie-avatar">
+                      <svg width="34" height="34" aria-hidden="true"><use href="#ci-mascot"/></svg>
+                    </div>
+                    <div>
+                      <strong id="rp-active-name">Rep</strong>
+                      <span class="rp-active-sub" id="rp-active-sub">Indie · IND Construction</span>
+                    </div>
+                  </div>
+                  <div class="rp-panel-head-right">
+                    <span class="badge off-shift" id="rp-active-shift">--</span>
+                    <button type="button" class="btn ghost small" id="rp-manage-login-btn" data-i18n="rp_btn_login">Login</button>
+                    <button type="button" class="btn ghost small" id="rp-reset-chat-btn" data-i18n="rp_btn_reset">Reset chat</button>
+                  </div>
+                </div>
+
+                <div class="rp-panel-kpis" id="rp-active-kpis"></div>
+
+                <div class="rp-messages" id="rp-messages" role="log" aria-live="polite"></div>
+
+                <div class="rp-chips" id="rp-chips">
+                  <button type="button" class="c-chip" data-rp-chip="summary" data-i18n="rp_chip_summary">My pipeline summary</button>
+                  <button type="button" class="c-chip" data-rp-chip="followup" data-i18n="rp_chip_followup">Who should I call first?</button>
+                  <button type="button" class="c-chip" data-rp-chip="script" data-i18n="rp_chip_script">Draft SMS follow-up</button>
+                  <button type="button" class="c-chip" data-rp-chip="tasks" data-i18n="rp_chip_tasks">My pending tasks</button>
+                </div>
+
+                <form id="rp-chat-form" class="rp-composer">
+                  <input id="rp-chat-input" type="text" maxlength="800" autocomplete="off" data-i18n-ph="rp_ph_input" placeholder="Ask Indie about this rep's leads, calls or follow-ups..." />
+                  <button type="submit" class="btn primary small" id="rp-chat-send" data-i18n="rp_btn_send">Send</button>
+                </form>
+              </div>
+            </div>
+
+            <!-- Admin modal to create or reset login account for a sales rep -->
+            <dialog id="rep-account-modal" class="rp-dialog" aria-labelledby="rp-account-title">
+              <form id="rep-account-form" class="rp-dialog-form">
+                <div class="rp-dialog-head">
+                  <h3 id="rp-account-title" data-i18n="rp_modal_title">Sales Rep Login Access</h3>
+                  <button type="button" class="btn ghost small" id="rp-account-close">✕</button>
+                </div>
+                <p class="muted" id="rp-account-desc"></p>
+                <input type="hidden" id="rp-account-rep-id" name="rep_id" />
+                <div class="field">
+                  <label for="rp-account-username" data-i18n="label_username">Username</label>
+                  <input id="rp-account-username" name="username" required minlength="3" maxlength="80" autocomplete="off" placeholder="ethan" />
+                </div>
+                <div class="field">
+                  <label for="rp-account-password" data-i18n="rp_modal_pass">Password (min. 8 chars)</label>
+                  <input id="rp-account-password" name="password" type="password" minlength="8" autocomplete="new-password" placeholder="••••••••" />
+                  <small class="muted" id="rp-account-pass-hint"></small>
+                </div>
+                <output id="rp-account-error" class="form-error" aria-live="polite"></output>
+                <div class="rp-dialog-actions">
+                  <button type="button" class="btn ghost small" id="rp-account-cancel" data-i18n="agent_back">Cancel</button>
+                  <button type="submit" class="btn primary small" data-i18n="btn_save_rep">Save</button>
+                </div>
+              </form>
+            </dialog>
           </section>
 
           <!-- TAB: OVERVIEW -->

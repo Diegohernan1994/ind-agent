@@ -33,6 +33,7 @@
   const kanbanPrefs = loadKanbanPrefs();
   const TAB_TITLE_KEYS = {
     agent: 'nav_agent',
+    'rep-panels': 'nav_rep_panels',
     overview: 'nav_overview',
     leads: 'nav_leads',
     pipeline: 'nav_pipeline',
@@ -55,6 +56,9 @@
     csrfToken: '',
     voiceMode: 'browser',
     activeTab: 'agent',
+    user: null,
+    repPanels: [],
+    activeRepPanelId: '',
     leads: [],
     board: [],
     reps: [],
@@ -230,13 +234,26 @@
     window.SwiftI18n?.applyStaticTranslations();
 
     if (state.authenticated) {
+      state.user = data.user || null;
+      const isAdminUser = !state.user || state.user.role === 'superadmin' || state.user.role === 'tenant_admin';
       $('#auth-view').hidden = true;
       $('#app-view').hidden = false;
-      $('#user-name').textContent = data.user?.full_name || data.user?.username || 'Admin';
+      $('#user-name').textContent = state.user?.full_name || state.user?.username || 'Admin';
       $('#tenant-label').textContent = data.tenant?.name || 'IND Construction';
+      $$('.nav-item').forEach((btn) => {
+        const restricted = ['agent', 'crm-analytics', 'web-analytics', 'webhooks', 'team'].includes(btn.dataset.tab);
+        btn.hidden = !isAdminUser && restricted;
+      });
+      if (!isAdminUser) {
+        state.activeRepPanelId = state.user?.rep_id || '';
+        switchTab('rep-panels');
+      }
       updateDynamicLabels();
       await refreshAll();
     } else {
+      state.user = null;
+      state.repPanels = [];
+      state.activeRepPanelId = '';
       $('#app-view').hidden = true;
       $('#auth-view').hidden = false;
       updateDynamicLabels();
@@ -1946,7 +1963,12 @@
       };
       saveBtn.addEventListener('click', () => saveRep({ phone: phoneInput.value.trim(), shift: shiftSelect.value, active: toggleCb.checked }));
       toggleCb.addEventListener('change', () => saveRep({ active: toggleCb.checked }));
-      actionsRow.append(toggleLabel, saveBtn, message);
+      const openPanelBtn = el('button', { type: 'button', class: 'btn ghost small' }, t('rp_btn_open'));
+      openPanelBtn.addEventListener('click', () => {
+        switchTab('rep-panels');
+        openRepPanel(rep.id);
+      });
+      actionsRow.append(toggleLabel, saveBtn, openPanelBtn, message);
 
       const lastCall = rep.last_click_at ? el('small', { class: 'muted' }, `${t('th_timestamp')}: ${fmtCaTime(rep.last_click_at)}`) : el('small', { class: 'muted' }, t('call_clicks_zero'));
       card.append(head, stats, editRow, actionsRow, lastCall);
@@ -1974,8 +1996,301 @@
     }
   }
 
+  // ---------- Sales Rep Individual AI Panels ----------
+  function isAdminRole() {
+    const role = state.user?.role || '';
+    return role === 'superadmin' || role === 'tenant_admin';
+  }
+
+  function makeMascotSvgNode() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '34');
+    svg.setAttribute('height', '34');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#ci-mascot');
+    svg.appendChild(use);
+    return svg;
+  }
+
+  function renderRepPanelsGrid() {
+    const grid = $('#rep-panels-grid');
+    const overview = $('#rep-panels-overview');
+    const chatView = $('#rep-panel-chat-view');
+    const badge = $('#rp-role-badge');
+    const sub = $('#rp-subtitle');
+    if (!grid || !overview || !chatView) return;
+
+    const admin = isAdminRole();
+    if (badge) badge.textContent = t(admin ? 'rp_badge_admin' : 'rp_badge_rep');
+    if (sub) sub.textContent = admin ? t('rp_sub_admin') : '';
+
+    clear(grid);
+    if (!state.repPanels.length) {
+      grid.appendChild(el('p', { class: 'muted' }, t('rp_no_rep_linked')));
+      return;
+    }
+
+    for (const p of state.repPanels) {
+      const card = el('div', { class: 'rp-card' });
+      const head = el('div', { class: 'rp-card-head' });
+      const av = el('div', { class: 'rp-indie-avatar' });
+      av.appendChild(makeMascotSvgNode());
+      const titleBox = el('div', { class: 'rp-card-title' });
+      titleBox.append(
+        el('strong', {}, p.name),
+        el('small', {}, `${p.shift_start}:00–${p.shift_end}:00 PT`)
+      );
+      const shiftBadge = el(
+        'span',
+        { class: `badge ${p.on_shift_now ? 'on-shift' : 'off-shift'}` },
+        p.on_shift_now ? t('badge_on_shift') : t('badge_off_shift')
+      );
+      head.append(av, titleBox, shiftBadge);
+
+      const stats = el('div', { class: 'rp-stats' });
+      for (const [val, lbl] of [
+        [p.assigned_leads || 0, t('rp_stat_leads')],
+        [p.open_leads || 0, t('rp_stat_open')],
+        [p.call_clicks || 0, t('rp_stat_calls')],
+        [p.message_count || 0, t('rp_stat_msgs')],
+      ]) {
+        const s = el('div', { class: 'rp-stat' });
+        s.append(el('strong', {}, String(val)), el('span', {}, lbl));
+        stats.appendChild(s);
+      }
+
+      const preview = el(
+        'div',
+        { class: 'rp-preview' },
+        p.last_message_preview || t('rp_empty_chat', { name: p.name.split(' ')[0] })
+      );
+
+      const meta = el('div', { class: 'rp-card-meta' });
+      const loginPill = el(
+        'span',
+        { class: `rp-login-pill${p.linked_account ? '' : ' missing'}` },
+        p.linked_account
+          ? t('rp_linked_as', { user: p.linked_account.username })
+          : t('rp_no_login')
+      );
+      meta.append(loginPill, el('span', { class: 'muted' }, p.phone || ''));
+
+      const actions = el('div', { class: 'rp-card-actions' });
+      const openBtn = el('button', { type: 'button', class: 'btn primary small' }, t('rp_btn_open'));
+      openBtn.addEventListener('click', () => openRepPanel(p.id));
+      actions.appendChild(openBtn);
+      if (admin) {
+        const loginBtn = el(
+          'button',
+          { type: 'button', class: 'btn ghost small' },
+          p.linked_account ? t('rp_btn_edit_login') : t('rp_btn_login')
+        );
+        loginBtn.addEventListener('click', () => openRepAccountModal(p));
+        actions.appendChild(loginBtn);
+      }
+
+      card.append(head, stats, preview, meta, actions);
+      grid.appendChild(card);
+    }
+
+    if (!admin && state.repPanels.length === 1 && !state.activeRepPanelId) {
+      openRepPanel(state.repPanels[0].id);
+    }
+  }
+
+  function appendRepMessage(role, body, metaText = '') {
+    const box = $('#rp-messages');
+    if (!box) return;
+    const row = el('div', { class: `rp-msg ${role === 'user' ? 'user' : 'assistant'}` });
+    if (role !== 'user') {
+      const av = el('div', { class: 'rp-msg-avatar' });
+      av.appendChild(makeMascotSvgNode());
+      row.appendChild(av);
+    }
+    const bubble = el('div', { class: 'rp-msg-bubble' }, body);
+    if (metaText) bubble.appendChild(el('span', { class: 'rp-msg-meta' }, metaText));
+    row.appendChild(bubble);
+    box.appendChild(row);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function openRepPanel(repId) {
+    const panel = state.repPanels.find((r) => r.id === repId);
+    if (!panel) return;
+    state.activeRepPanelId = repId;
+    const overview = $('#rep-panels-overview');
+    const chatView = $('#rep-panel-chat-view');
+    const backBtn = $('#rp-back-btn');
+    const loginBtn = $('#rp-manage-login-btn');
+    if (overview) overview.hidden = true;
+    if (chatView) chatView.hidden = false;
+    if (backBtn) backBtn.hidden = !isAdminRole();
+    if (loginBtn) {
+      loginBtn.hidden = !isAdminRole();
+      loginBtn.textContent = panel.linked_account ? t('rp_btn_edit_login') : t('rp_btn_login');
+    }
+
+    $('#rp-active-name').textContent = panel.name;
+    $('#rp-active-sub').textContent = `Indie · IND Construction${panel.linked_account ? ` (@${panel.linked_account.username})` : ''}`;
+    const shiftEl = $('#rp-active-shift');
+    if (shiftEl) {
+      shiftEl.className = `badge ${panel.on_shift_now ? 'on-shift' : 'off-shift'}`;
+      shiftEl.textContent = `${panel.on_shift_now ? t('badge_on_shift') : t('badge_off_shift')} · ${panel.shift_start}:00–${panel.shift_end}:00 PT`;
+    }
+    const kpis = $('#rp-active-kpis');
+    if (kpis) {
+      clear(kpis);
+      for (const [lbl, val] of [
+        [t('rp_stat_leads'), panel.assigned_leads || 0],
+        [t('rp_stat_open'), panel.open_leads || 0],
+        [t('rp_stat_calls'), panel.call_clicks || 0],
+        [t('rp_stat_msgs'), panel.message_count || 0],
+      ]) {
+        const chip = el('span', { class: 'rp-kpi-chip' });
+        chip.append(document.createTextNode(`${lbl}: `), el('b', {}, String(val)));
+        kpis.appendChild(chip);
+      }
+    }
+
+    const box = $('#rp-messages');
+    clear(box);
+    const { data } = await api(`/api/crm/rep-panels/${encodeURIComponent(repId)}/messages`);
+    const msgs = data?.messages || [];
+    if (!msgs.length) {
+      appendRepMessage('assistant', t('rp_empty_chat', { name: panel.name.split(' ')[0] }), 'Indie · IND Construction');
+    } else {
+      for (const m of msgs) {
+        appendRepMessage(
+          m.role,
+          m.body,
+          m.role === 'assistant' ? 'Indie · IND Construction' : m.author_username || panel.name
+        );
+      }
+    }
+  }
+
+  async function loadRepPanels() {
+    const { data } = await api('/api/crm/rep-panels');
+    if (!data?.ok) return;
+    state.repPanels = data.panels || [];
+    renderRepPanelsGrid();
+    if (state.activeRepPanelId && !$('#rep-panel-chat-view')?.hidden) {
+      const stillExists = state.repPanels.find((r) => r.id === state.activeRepPanelId);
+      if (stillExists) {
+        const loginBtn = $('#rp-manage-login-btn');
+        if (loginBtn) loginBtn.textContent = stillExists.linked_account ? t('rp_btn_edit_login') : t('rp_btn_login');
+      }
+    }
+  }
+
+  async function sendRepPanelChat(text) {
+    const repId = state.activeRepPanelId;
+    const clean = String(text || '').trim();
+    if (!repId || !clean) return;
+    const input = $('#rp-chat-input');
+    const sendBtn = $('#rp-chat-send');
+    if (input) input.value = '';
+    if (sendBtn) sendBtn.disabled = true;
+    appendRepMessage('user', clean, state.user?.username || '');
+    try {
+      const lang = window.SwiftI18n?.getLang?.() || 'es';
+      const { res, data } = await api(`/api/crm/rep-panels/${encodeURIComponent(repId)}/chat`, {
+        method: 'POST',
+        body: JSON.stringify({ question: clean, lang }),
+      });
+      if (!res.ok || !data?.ok) {
+        appendRepMessage('assistant', data?.error || t('save_failed'), 'Indie');
+      } else {
+        appendRepMessage('assistant', data.assistant_message?.body || '', 'Indie · IND Construction');
+        await loadRepPanels();
+      }
+    } finally {
+      if (sendBtn) sendBtn.disabled = false;
+      input?.focus();
+    }
+  }
+
+  function openRepAccountModal(panel) {
+    const dlg = $('#rep-account-modal');
+    if (!dlg || !panel) return;
+    $('#rp-account-rep-id').value = panel.id;
+    $('#rp-account-username').value = panel.linked_account?.username || (panel.email ? panel.email.split('@')[0] : '');
+    $('#rp-account-password').value = '';
+    $('#rp-account-password').required = !panel.linked_account;
+    $('#rp-account-desc').textContent = `${panel.name} (${panel.email || ''})`;
+    $('#rp-account-pass-hint').textContent = t(panel.linked_account ? 'rp_modal_pass_keep' : 'rp_modal_pass_new');
+    $('#rp-account-error').textContent = '';
+    dlg.showModal();
+  }
+
+  $('#rp-back-btn')?.addEventListener('click', () => {
+    state.activeRepPanelId = '';
+    $('#rep-panel-chat-view').hidden = true;
+    $('#rep-panels-overview').hidden = false;
+    loadRepPanels();
+  });
+
+  $('#rp-manage-login-btn')?.addEventListener('click', () => {
+    const panel = state.repPanels.find((r) => r.id === state.activeRepPanelId);
+    if (panel) openRepAccountModal(panel);
+  });
+
+  $('#rp-reset-chat-btn')?.addEventListener('click', async () => {
+    const panel = state.repPanels.find((r) => r.id === state.activeRepPanelId);
+    if (!panel) return;
+    if (!window.confirm(t('rp_confirm_reset', { name: panel.name }))) return;
+    const { res } = await api(`/api/crm/rep-panels/${encodeURIComponent(panel.id)}/messages`, { method: 'DELETE' });
+    if (res.ok) {
+      await loadRepPanels();
+      await openRepPanel(panel.id);
+    }
+  });
+
+  $('#rp-chat-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendRepPanelChat($('#rp-chat-input')?.value || '');
+  });
+
+  $$('[data-rp-chip]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sendRepPanelChat(btn.textContent || '');
+    });
+  });
+
+  const closeRepDialog = () => $('#rep-account-modal')?.close();
+  $('#rp-account-close')?.addEventListener('click', closeRepDialog);
+  $('#rp-account-cancel')?.addEventListener('click', closeRepDialog);
+  $('#rep-account-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = $('#rp-account-error');
+    errEl.textContent = '';
+    const fd = new FormData(e.currentTarget);
+    const payload = {
+      rep_id: String(fd.get('rep_id') || ''),
+      username: String(fd.get('username') || '').trim(),
+      password: String(fd.get('password') || ''),
+    };
+    const { res, data } = await api('/api/crm/team/accounts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok || !data?.ok) {
+      errEl.textContent = data?.error || t('save_failed');
+      return;
+    }
+    closeRepDialog();
+    await loadRepPanels();
+    if (state.activeRepPanelId === payload.rep_id) {
+      const updated = state.repPanels.find((r) => r.id === payload.rep_id);
+      if (updated) {
+        $('#rp-active-sub').textContent = `Indie · IND Construction${updated.linked_account ? ` (@${updated.linked_account.username})` : ''}`;
+      }
+    }
+  });
+
   async function refreshAll() {
-    await Promise.all([loadLeads(), loadBoard(), loadAnalytics(), loadWebhooks(), loadTasks(), loadTeam(), loadSupport()]);
+    await Promise.all([loadLeads(), loadBoard(), loadAnalytics(), loadWebhooks(), loadTasks(), loadTeam(), loadRepPanels(), loadSupport()]);
   }
 
   // ---------- Support Reports & Screenshot Uploads ----------

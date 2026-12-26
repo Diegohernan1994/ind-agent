@@ -520,3 +520,369 @@ tbody tr.clickable:hover { background: #faf8fe; }
 @media (min-width: 1921px) {
   html, body { font-size: clamp(15px, .78125vw, 24px); }
 }
+
+/* ---------- Sales Rep Individual AI Panels (IND Branded) ---------- */
+.rp-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #1a1d20;
+  background: #ffcd05;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+
+.rp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.rp-card {
+  background: #ffffff;
+  border: 1.5px solid #e2e2dc;
+  border-radius: 16px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.rp-card:hover {
+  border-color: #f04a23;
+  box-shadow: 0 12px 28px rgba(26, 29, 32, 0.08);
+  transform: translateY(-2px);
+}
+
+.rp-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rp-indie-avatar {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  border-radius: 50%;
+  background: #1a1d20;
+  border: 2px solid #ffcd05;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 4px 10px rgba(26, 29, 32, 0.18);
+}
+
+.rp-card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.rp-card-title strong {
+  display: block;
+  font-size: 16px;
+  color: #1a1d20;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rp-card-title small {
+  display: block;
+  font-size: 12px;
+  color: #5b6066;
+}
+
+.rp-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rp-stat {
+  background: #f6f6f4;
+  border: 1px solid #e2e2dc;
+  border-radius: 10px;
+  padding: 8px 6px;
+  text-align: center;
+}
+
+.rp-stat strong {
+  display: block;
+  font-size: 16px;
+  color: #1a1d20;
+  line-height: 1.1;
+}
+
+.rp-stat span {
+  display: block;
+  font-size: 10px;
+  color: #6b7280;
+  margin-top: 3px;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.rp-preview {
+  font-size: 12.5px;
+  color: #4b5563;
+  background: #fafaf8;
+  border-left: 3px solid #f04a23;
+  padding: 8px 10px;
+  border-radius: 6px;
+  min-height: 40px;
+  line-height: 1.4;
+}
+
+.rp-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.rp-login-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.rp-login-pill.missing {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.rp-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.rp-card-actions .btn.primary {
+  flex: 1;
+}
+
+/* Individual Rep Indie AI Panel */
+.rp-panel-card {
+  background: #ffffff;
+  border: 1.5px solid #e2e2dc;
+  border-radius: 20px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 130px);
+  min-height: 540px;
+  box-shadow: 0 18px 40px rgba(26, 29, 32, 0.08);
+}
+
+.rp-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  background: #ffffff;
+  border-bottom: 1.5px solid #e2e2dc;
+}
+
+.rp-panel-head-left,
+.rp-panel-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rp-active-sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f04a23;
+}
+
+.rp-panel-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 18px;
+  background: #f6f6f4;
+  border-bottom: 1px solid #e2e2dc;
+}
+
+.rp-kpi-chip {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1a1d20;
+  background: #ffffff;
+  border: 1px solid #e2e2dc;
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+
+.rp-kpi-chip b {
+  color: #f04a23;
+}
+
+.rp-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: #fafaf8;
+}
+
+.rp-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 82%;
+}
+
+.rp-msg.user {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+
+.rp-msg-avatar {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  border-radius: 50%;
+  background: #1a1d20;
+  border: 1.5px solid #ffcd05;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.rp-msg-bubble {
+  padding: 12px 15px;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.rp-msg.assistant .rp-msg-bubble {
+  background: #ffffff;
+  color: #1a1d20;
+  border: 1px solid #e2e2dc;
+  border-top-left-radius: 4px;
+  box-shadow: 0 2px 8px rgba(26, 29, 32, 0.04);
+}
+
+.rp-msg.user .rp-msg-bubble {
+  background: #f04a23;
+  color: #ffffff;
+  border-top-right-radius: 4px;
+}
+
+.rp-msg-meta {
+  display: block;
+  margin-top: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  opacity: 0.65;
+  text-transform: uppercase;
+}
+
+.rp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 18px;
+  background: #ffffff;
+  border-top: 1px solid #ecece6;
+}
+
+.rp-composer {
+  display: flex;
+  gap: 10px;
+  padding: 12px 18px 14px;
+  background: #ffffff;
+  border-top: 1px solid #e2e2dc;
+}
+
+.rp-composer input {
+  flex: 1;
+  min-width: 0;
+  border: 1.5px solid #d4d4cc;
+  border-radius: 999px;
+  padding: 10px 16px;
+  font-size: 14px;
+  outline: none;
+}
+
+.rp-composer input:focus {
+  border-color: #f04a23;
+}
+
+.rp-dialog {
+  border: none;
+  border-radius: 18px;
+  padding: 0;
+  width: min(420px, 92vw);
+  box-shadow: 0 24px 60px rgba(26, 29, 32, 0.25);
+}
+
+.rp-dialog::backdrop {
+  background: rgba(26, 29, 32, 0.55);
+}
+
+.rp-dialog-form {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rp-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rp-dialog-head h3 {
+  margin: 0;
+  font-size: 18px;
+  color: #1a1d20;
+}
+
+.rp-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+@media (max-width: 640px) {
+  .rp-msg {
+    max-width: 94%;
+  }
+  .rp-panel-card {
+    height: calc(100vh - 108px);
+  }
+  .rp-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

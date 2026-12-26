@@ -11,9 +11,11 @@
 
 import { askCrmCopilot, resolveContact } from '../_crm_answers.js';
 import { validateFields } from '../_crm_identity.js';
-import { draftFirstResponse, synthesizeSpeechCloudflare, transcribeAudioCloudflare } from '../_crm_copilot.js';
+import { askRepIndieAgent, draftFirstResponse, synthesizeSpeechCloudflare, transcribeAudioCloudflare } from '../_crm_copilot.js';
 import {
   addLeadNote,
+  addRepPanelMessage,
+  clearRepPanelMessages,
   countLeads,
   countUsers,
   createLead,
@@ -29,12 +31,15 @@ import {
   getCaliforniaHour,
   getCrmAnalytics,
   getLead,
+  getSalesRepById,
   getSession,
   getTenant,
   getUserByUsername,
   getWebAnalytics,
   listLeads,
   listRecentCallClicks,
+  listRepPanelMessages,
+  listRepPanels,
   listSalesReps,
   listSupportTickets,
   listTasks,
@@ -43,6 +48,7 @@ import {
   recordCallClick,
   recordVisit,
   resolveOwner,
+  upsertRepUserAccount,
   VALID_LEAD_STATUSES,
   VALID_PRIORITIES,
   VALID_TASK_STATUSES,
@@ -216,11 +222,12 @@ export async function onRequest(context) {
         username: session.username,
         full_name: session.full_name,
         role: session.role,
+        rep_id: session.rep_id || '',
       },
       tenant: {
         id: tenant?.id || session.tenant_id,
-        name: tenant?.name || 'Swift Ad Solutions',
-        domain: tenant?.domain || 'swiftadsolutions.com',
+        name: tenant?.name || 'IND Construction',
+        domain: tenant?.domain || 'indconstruction.com',
       },
       voiceMode,
     });
@@ -284,7 +291,7 @@ export async function onRequest(context) {
       {
         ok: true,
         csrfToken: sess.csrf_token,
-        user: { id: user.id, username: user.username, full_name: user.full_name, role: user.role },
+        user: { id: user.id, username: user.username, full_name: user.full_name, role: user.role, rep_id: user.rep_id || '' },
       },
       { 'Set-Cookie': makeSessionCookie(request, sess.token) }
     );
@@ -382,10 +389,97 @@ export async function onRequest(context) {
   if (auth.errorRes) return auth.errorRes;
   const { session } = auth;
   const tid = session.tenant_id;
+  const isAdmin = session.role === 'superadmin' || session.role === 'tenant_admin';
+  const sessionRepId = session.rep_id || '';
+
+  // ---------- SALES REP INDIVIDUAL AI PANELS ----------
+  if (method === 'GET' && route === 'rep-panels') {
+    if (!isAdmin && !sessionRepId) {
+      return jsonResponse(request, 200, { ok: true, is_admin: false, panels: [] });
+    }
+    const panels = await listRepPanels(db, tid, isAdmin ? '' : sessionRepId);
+    return jsonResponse(request, 200, {
+      ok: true,
+      is_admin: isAdmin,
+      california_hour: getCaliforniaHour(),
+      panels,
+    });
+  }
+
+  if (segments[0] === 'rep-panels' && segments[1] && segments[2] === 'messages') {
+    const repId = segments[1];
+    if (!isAdmin && repId !== sessionRepId) {
+      return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own AI panel.' });
+    }
+    const rep = await getSalesRepById(db, tid, repId);
+    if (!rep) return jsonResponse(request, 404, { ok: false, error: 'Sales rep not found.' });
+
+    if (method === 'GET') {
+      const messages = await listRepPanelMessages(db, tid, repId, 150);
+      return jsonResponse(request, 200, { ok: true, rep, messages });
+    }
+    if (method === 'DELETE') {
+      const deleted = await clearRepPanelMessages(db, tid, repId);
+      return jsonResponse(request, 200, { ok: true, deleted });
+    }
+  }
+
+  if (method === 'POST' && segments[0] === 'rep-panels' && segments[1] && segments[2] === 'chat') {
+    const repId = segments[1];
+    if (!isAdmin && repId !== sessionRepId) {
+      return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own AI panel.' });
+    }
+    const rep = await getSalesRepById(db, tid, repId);
+    if (!rep) return jsonResponse(request, 404, { ok: false, error: 'Sales rep not found.' });
+
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const question = String(parsed.data.question || '').trim();
+    if (!question) return jsonResponse(request, 400, { ok: false, error: 'Message is required.' });
+    if (question.length > 800) return jsonResponse(request, 400, { ok: false, error: 'Message too long.' });
+    const lang = parsed.data.lang === 'en' ? 'en' : 'es';
+
+    const history = await listRepPanelMessages(db, tid, repId, 20);
+    const userMsg = await addRepPanelMessage(db, tid, repId, 'user', question, session.username);
+    const ai = await askRepIndieAgent(db, env, tid, rep, question, history, lang);
+    const assistantMsg = await addRepPanelMessage(db, tid, repId, 'assistant', ai.reply, 'indie');
+    return jsonResponse(request, 200, {
+      ok: true,
+      mode: ai.mode,
+      user_message: userMsg,
+      assistant_message: assistantMsg,
+    });
+  }
+
+  // Admin-only: create or update login credentials for a sales rep
+  if (method === 'POST' && route === 'team/accounts') {
+    if (!isAdmin) {
+      return jsonResponse(request, 403, { ok: false, error: 'Only the general administrator can manage rep accounts.' });
+    }
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    try {
+      const account = await upsertRepUserAccount(
+        db,
+        tid,
+        String(parsed.data.rep_id || '').trim(),
+        String(parsed.data.username || '').trim(),
+        String(parsed.data.password || ''),
+        String(parsed.data.full_name || '').trim()
+      );
+      return jsonResponse(request, account.updated ? 200 : 201, { ok: true, account });
+    } catch (err) {
+      return jsonResponse(request, 400, { ok: false, error: err?.message || 'Could not save rep account.' });
+    }
+  }
 
   // Leads
   if (method === 'GET' && route === 'leads') {
     const filters = leadFilters(url);
+    if (!isAdmin && sessionRepId) {
+      const ownRep = await getSalesRepById(db, tid, sessionRepId);
+      if (ownRep?.name) filters.assigned_to = ownRep.name;
+    }
     const compact = url.searchParams.get('view') === 'board';
     const limit = compact ? 500 : 50;
     const total = await countLeads(db, tid, filters);
