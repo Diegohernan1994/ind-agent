@@ -67,7 +67,7 @@
   padding: .42rem .62rem .34rem; border-radius: .5rem; letter-spacing: .035em;
   font-size: .78rem; font-weight: 600; color: var(--agent-muted);
 }
-.workspace:has(#tab-agent.active) .lang-btn.active { background: #48355e; color: #e2cdff; }
+.workspace:has(#tab-agent.active) .lang-btn.active { background: #f04a23; color: #ffffff; }
 .workspace:has(#tab-agent.active) .lang-btn:hover { color: white; }
 .workspace:has(#tab-agent.active) .topbar .btn, .workspace:has(#tab-agent.active) .agent-sound {
   flex: none; width: 2.55rem; height: 2.55rem; padding: 0;

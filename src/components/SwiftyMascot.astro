@@ -154,6 +154,10 @@
       </div>
 
       <div class="askb__win-controls">
+        <div class="askb__lang-switch" role="group" aria-label="Language">
+          <button type="button" class="askb__lang-btn active" data-mascot-lang="en">EN</button>
+          <button type="button" class="askb__lang-btn" data-mascot-lang="es">ES</button>
+        </div>
         <button
           type="button"
           class="askb__win-btn"
@@ -216,14 +220,14 @@
         </svg>
       </div>
 
-      <h2 class="askb__hello">
+      <h2 class="askb__hello" id="askb-hello">
         <span style="animation-delay:120ms">What </span>
         <span style="animation-delay:190ms">shall </span>
         <span style="animation-delay:260ms">we </span>
         <span style="animation-delay:330ms">build </span>
         <span style="animation-delay:400ms">today?</span>
       </h2>
-      <div class="askb__sub">
+      <div class="askb__sub" id="askb-sub">
         I’m <strong>Indie</strong>—ask about kitchen remodeling, ADUs, home additions, exteriors, design &amp; permits, or HFS financing.
       </div>
     </div>
@@ -438,9 +442,48 @@
   const trackingSvgs = Array.from(document.querySelectorAll<SVGSVGElement>('.mascot-stage .swifty-svg, .askb__hero-mascot .swifty-svg'));
 
   const history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
-  let spanish = false;
+  const MASCOT_LANG_KEY = 'ind_mascot_lang';
+  let spanish = (() => {
+    try { return localStorage.getItem(MASCOT_LANG_KEY) === 'es'; } catch { return false; }
+  })();
   let statusLabel = 'IND Construction';
   const copy = (en: string, es: string) => spanish ? es : en;
+  const langBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mascot-lang]'));
+
+  function applyMascotLanguage(lang: 'en' | 'es') {
+    spanish = lang === 'es';
+    try { localStorage.setItem(MASCOT_LANG_KEY, lang); } catch {}
+    langBtns.forEach((b) => {
+      const active = b.dataset.mascotLang === lang;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    const helloEl = document.querySelector<HTMLElement>('#askb-hello');
+    if (helloEl) {
+      helloEl.textContent = copy('What shall we build today?', '¿Qué vamos a construir hoy?');
+    }
+    const subEl = document.querySelector<HTMLElement>('#askb-sub');
+    if (subEl) {
+      subEl.innerHTML = spanish
+        ? 'Soy <strong>Indie</strong>—consultame sobre cocinas, ADUs, ampliaciones, exteriores, diseño y permisos, o financiamiento HFS.'
+        : 'I’m <strong>Indie</strong>—ask about kitchen remodeling, ADUs, home additions, exteriors, design &amp; permits, or HFS financing.';
+    }
+    const teaserText = document.querySelector<HTMLElement>('.teaser-text');
+    if (teaserText) {
+      teaserText.textContent = copy('Hi! What shall we build today?', '¡Hola! ¿Qué proyecto querés construir hoy?');
+    }
+    const chipEls = Array.from(document.querySelectorAll<HTMLButtonElement>('#swift-ai-chips .askb__chip'));
+    if (chipEls[0]) chipEls[0].textContent = copy('Kitchen & bathroom remodeling', 'Remodelación de cocina y baño');
+    if (chipEls[1]) chipEls[1].textContent = copy('ADU plans, permits & financing', 'Planos, permisos y financiamiento ADU');
+    if (handoffOpenBtn) handoffOpenBtn.textContent = copy('Schedule a Consultation', 'Solicitar consulta');
+    if (area) area.placeholder = copy('Ask Indie', 'Preguntale a Indie');
+    setHandoffLanguage();
+  }
+
+  langBtns.forEach((b) => {
+    b.addEventListener('click', () => applyMascotLanguage(b.dataset.mascotLang === 'es' ? 'es' : 'en'));
+  });
+  queueMicrotask(() => applyMascotLanguage(spanish ? 'es' : 'en'));
 
   function setHandoffLanguage() {
     if (!handoffForm) return;
@@ -895,7 +938,7 @@
     const r = new SR();
     r.interimResults = true;
     r.continuous = false;
-    r.lang = navigator.language || document.documentElement.lang || 'en-US';
+    r.lang = spanish ? 'es-MX' : 'en-US';
     const before = area?.value ? `${area.value.trimEnd()} ` : '';
     r.onresult = (ev) => {
       if (!area) return;
@@ -1384,7 +1427,7 @@
     width: 2.25rem;
     height: 2.25rem;
     border-radius: 50%;
-    background: radial-gradient(circle at 50% 35%, #2d184b 0%, #140d22 100%);
+    background: radial-gradient(circle at 50% 35%, #2a2f35 0%, #1a1d20 100%);
     display: grid;
     place-items: center;
     flex: none;
@@ -1392,7 +1435,32 @@
   .askb__brand strong { display: block; font-size: .95rem; font-weight: 800; line-height: 1.05; }
   .askb__brand span { display: block; font-size: .71rem; font-weight: 600; color: var(--purple); margin-top: .1rem; }
 
-  .askb__win-controls { display: flex; align-items: center; gap: .25rem; }
+  .askb__win-controls { display: flex; align-items: center; gap: .3rem; }
+  .askb__lang-switch {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--ask-line);
+    border-radius: 999px;
+    overflow: hidden;
+    background: #f6f6f4;
+    margin-right: .2rem;
+  }
+  .askb__lang-btn {
+    border: 0;
+    background: transparent;
+    color: #1a1d20;
+    font: inherit;
+    font-size: .68rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+    padding: .24rem .5rem;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .askb__lang-btn.active {
+    background: #f04a23;
+    color: #ffffff;
+  }
   .askb__win-btn {
     width: 2rem;
     height: 2rem;
