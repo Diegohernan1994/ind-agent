@@ -4,6 +4,64 @@ import { appendClientMessages, getAuthenticatedClient } from './_client_db.js';
 
 const MAX_BYTES = 24576;
 
+/**
+ * Standard California Business Hours check (America/Los_Angeles).
+ * Open: Monday–Friday, 08:00–17:59 PT (PST/PDT). Closed weekends & after 6:00 PM PT.
+ */
+function getCaliforniaBusinessStatus(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    weekday: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: false,
+    timeZoneName: 'short',
+  }).formatToParts(now);
+
+  const get = (type) => parts.find((p) => p.type === type)?.value || '';
+  const weekday = get('weekday'); // Mon, Tue, Wed, Thu, Fri, Sat, Sun
+  const hourRaw = Number(get('hour'));
+  const hour = hourRaw === 24 ? 0 : hourRaw;
+  const minute = get('minute');
+  const tz = get('timeZoneName') || 'PT';
+  const isWeekday = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(weekday);
+  const isOpen = isWeekday && hour >= 8 && hour < 18;
+
+  const ampm = hour >= 12 ? 'PM' : 'AM';
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  const currentTimePt = `${h12}:${minute} ${ampm} ${tz}`;
+
+  let nextOpenEn = 'the next business day at 8:00 AM PT';
+  let nextOpenEs = 'el próximo día hábil a las 8:00 AM PT';
+  if (isWeekday && hour < 8) {
+    nextOpenEn = `today at 8:00 AM ${tz}`;
+    nextOpenEs = `hoy a las 8:00 AM ${tz}`;
+  } else if ((weekday === 'Fri' && hour >= 18) || weekday === 'Sat' || weekday === 'Sun') {
+    nextOpenEn = `Monday at 8:00 AM ${tz}`;
+    nextOpenEs = `el lunes a las 8:00 AM ${tz}`;
+  } else if (isWeekday && hour >= 18) {
+    nextOpenEn = `tomorrow at 8:00 AM ${tz}`;
+    nextOpenEs = `mañana a las 8:00 AM ${tz}`;
+  }
+
+  return {
+    isOpen,
+    weekday,
+    currentTimePt,
+    tz,
+    hoursEn: 'Monday–Friday, 8:00 AM – 6:00 PM PT',
+    hoursEs: 'lunes a viernes, de 8:00 AM a 6:00 PM PT',
+    nextOpenEn,
+    nextOpenEs,
+  };
+}
+
+function stripCallSmsLinks(text) {
+  return String(text || '')
+    .replace(/\[([^\]]+)\]\((?:tel|sms):[^)\s]+\)/gi, '$1')
+    .replace(/\b888[-.\s]?641[-.\s]?1555\b/g, 'our team');
+}
+
 function detectSpanish(text) {
   return (
     /[áéíóúñ¿¡]/i.test(text) ||
@@ -124,18 +182,38 @@ function buildDemoReply(history) {
   }
 
   // Contact / address / phone / email / license
-  if (/\b(tel[eé]fono|phone|numero|número|llamar|call|email|correo|direcci[oó]n|address|oficina|office|licencia|license|cslb|contacto|contact)\b/i.test(t)) {
+  if (/\b(tel[eé]fono|phone|numero|número|llamar|call|email|correo|direcci[oó]n|address|oficina|office|licencia|license|cslb|contacto|contact|horario|hours|open|abierto|cerrado)\b/i.test(t)) {
+    const biz = getCaliforniaBusinessStatus();
+    if (!biz.isOpen) {
+      return isSpanish
+        ? {
+            reply:
+              `En este momento estamos fuera de horario de atención (nuestro horario en California es de **${biz.hoursEs}**, y ahora son las ${biz.currentTimePt}). Por ahora no tenemos habilitadas llamadas ni SMS, pero si completas el formulario aquí mismo con tus datos, un asesor humano de IND Construction se comunicará contigo a primera hora (**${biz.nextOpenEs}**). ¿Te gustaría contarme en qué ciudad está tu proyecto?`,
+            showHandoff: true,
+            afterHours: true,
+            suggestedPrompts: [],
+          }
+        : {
+            reply:
+              `We’re currently outside business hours (our California hours are **${biz.hoursEn}**, and it’s currently ${biz.currentTimePt}). Phone calls and SMS aren’t active right now, but if you complete the quick form here, a human advisor from IND Construction will reach out first thing (**${biz.nextOpenEn}**). What city is your project in?`,
+            showHandoff: true,
+            afterHours: true,
+            suggestedPrompts: [],
+          };
+    }
     return isSpanish
       ? {
           reply:
-            '¡Con mucho gusto! Puedes [llamar al 888-641-1555](tel:8886411555), [enviar un SMS al 888-641-1555](sms:8886411555) o escribirnos a [info@indconstruction.com](mailto:info@indconstruction.com). También estamos en 16430 Ventura Blvd #208, Encino, CA 91436 (CSLB Lic# 937833). ¿Prefieres comunicarte tú directamente o te gustaría que uno de nuestros asesores te contacte? Si me cuentas en qué ciudad estás, con gusto te orientamos mejor.',
+            `¡Con mucho gusto! Estamos en horario de atención (**${biz.hoursEs}**). Puedes [llamar al 888-641-1555](tel:8886411555), [enviar un SMS al 888-641-1555](sms:8886411555) o escribirnos a [info@indconstruction.com](mailto:info@indconstruction.com). ¿Prefieres comunicarte tú directamente o te gustaría que uno de nuestros asesores te contacte? Si me cuentas en qué ciudad estás, con gusto te orientamos mejor.`,
           showHandoff: false,
+          afterHours: false,
           suggestedPrompts: [],
         }
       : {
           reply:
-            'I’d be happy to connect you! You can [call 888-641-1555](tel:8886411555), [text 888-641-1555](sms:8886411555), or email [info@indconstruction.com](mailto:info@indconstruction.com). Our office is at 16430 Ventura Blvd #208, Encino, CA 91436 (CSLB Lic# 937833). Would you prefer to reach out directly, or would you like one of our advisors to contact you? Also, what city is your home in?',
+            `I’d be happy to connect you! We’re open right now (**${biz.hoursEn}**). You can [call 888-641-1555](tel:8886411555), [text 888-641-1555](sms:8886411555), or email [info@indconstruction.com](mailto:info@indconstruction.com). Would you prefer to reach out directly, or would you like one of our advisors to contact you? Also, what city is your home in?`,
           showHandoff: false,
+          afterHours: false,
           suggestedPrompts: [],
         };
   }
@@ -389,11 +467,30 @@ RULES FOR SIGNED-IN CLIENT:
     );
   }
 
+  const bizStatus = getCaliforniaBusinessStatus();
+  const businessHoursBlock = bizStatus.isOpen
+    ? `\n\n<BUSINESS_HOURS_STATUS>
+STATUS: OPEN NOW (California time: ${bizStatus.currentTimePt})
+Regular hours: ${bizStatus.hoursEn} (ES: ${bizStatus.hoursEs})
+RULE: You MAY offer clickable call and SMS links ([call 888-641-1555](tel:8886411555) / [text 888-641-1555](sms:8886411555) or Spanish equivalents) AND ask whether the client prefers to contact us directly or have an advisor reach out.
+</BUSINESS_HOURS_STATUS>`
+    : `\n\n<BUSINESS_HOURS_STATUS>
+STATUS: CLOSED / AFTER-HOURS RIGHT NOW (California time: ${bizStatus.currentTimePt})
+Regular hours: ${bizStatus.hoursEn} (ES: ${bizStatus.hoursEs})
+Next opening: ${bizStatus.nextOpenEn} (ES: ${bizStatus.nextOpenEs})
+STRICT RULE:
+- Do NOT offer, mention, or include ANY phone call link (tel:), SMS link (sms:), or phone number (888-641-1555).
+- Warmly inform the client we are currently outside business hours (${bizStatus.hoursEs} / ${bizStatus.hoursEn}).
+- Tell them they can leave their details in the form right here and a human advisor will contact them first thing (${bizStatus.nextOpenEs} / ${bizStatus.nextOpenEn}).
+- Set "showHandoff": true whenever the client asks to speak with someone, call, text, get a quote, or book a consultation.
+</BUSINESS_HOURS_STATUS>`;
+
   if (!apiKey) {
     const demo = buildDemoReply(sanitizedHistory);
-    await persistTurn(demo.reply);
+    const safeReply = bizStatus.isOpen ? demo.reply : stripCallSmsLinks(demo.reply);
+    await persistTurn(safeReply);
     return Response.json(
-      { ok: true, mode: 'demo', ...demo },
+      { ok: true, mode: 'demo', afterHours: !bizStatus.isOpen, ...demo, reply: safeReply },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   }
@@ -402,7 +499,7 @@ RULES FOR SIGNED-IN CLIENT:
     const raw = await callOpenAI({
       apiKey,
       model,
-      messages: [{ role: 'system', content: SYSTEM_PROMPT + clientContextBlock }, ...sanitizedHistory],
+      messages: [{ role: 'system', content: SYSTEM_PROMPT + businessHoursBlock + clientContextBlock }, ...sanitizedHistory],
       temperature: 0.25,
       maxTokens: 380,
       jsonMode: true,
@@ -412,12 +509,14 @@ RULES FOR SIGNED-IN CLIENT:
     if (parsed.inScope === false) {
       const blocked = buildOutOfScopeReply(latestUserMsg);
       return Response.json(
-        { ok: true, mode: 'gpt_guardrail', inScope: false, ...blocked },
+        { ok: true, mode: 'gpt_guardrail', inScope: false, afterHours: !bizStatus.isOpen, ...blocked },
         { status: 200, headers: { 'Cache-Control': 'no-store' } }
       );
     }
 
-    const finalReply = parsed.reply || buildOutOfScopeReply(latestUserMsg).reply;
+    const rawReply = parsed.reply || buildOutOfScopeReply(latestUserMsg).reply;
+    // Hard server-side guardrail: never leak tel:/sms:/phone when closed!
+    const finalReply = bizStatus.isOpen ? rawReply : stripCallSmsLinks(rawReply);
     await persistTurn(finalReply);
 
     return Response.json(
@@ -425,6 +524,7 @@ RULES FOR SIGNED-IN CLIENT:
         ok: true,
         mode: 'gpt',
         inScope: true,
+        afterHours: !bizStatus.isOpen,
         reply: finalReply,
         showHandoff: Boolean(parsed.showHandoff),
         suggestedPrompts: [],
@@ -433,9 +533,10 @@ RULES FOR SIGNED-IN CLIENT:
     );
   } catch {
     const fallback = buildDemoReply(sanitizedHistory);
-    await persistTurn(fallback.reply);
+    const safeReply = bizStatus.isOpen ? fallback.reply : stripCallSmsLinks(fallback.reply);
+    await persistTurn(safeReply);
     return Response.json(
-      { ok: true, mode: 'fallback', ...fallback },
+      { ok: true, mode: 'fallback', afterHours: !bizStatus.isOpen, ...fallback, reply: safeReply },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   }

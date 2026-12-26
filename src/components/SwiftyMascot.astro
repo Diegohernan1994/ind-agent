@@ -1155,6 +1155,7 @@
     let fullReply = '';
     let suggested: string[] = [];
     let shouldShowHandoff = false;
+    let isAfterHours = false;
     let responseMode = '';
 
     try {
@@ -1169,6 +1170,7 @@
         fullReply = String(data.reply).replace(/\*\*([^*]+)\*\*/g, '$1');
         suggested = Array.isArray(data.suggestedPrompts) ? data.suggestedPrompts : [];
         shouldShowHandoff = Boolean(data.showHandoff);
+        isAfterHours = Boolean(data.afterHours);
       } else {
         fullReply = data.error || 'Sorry, I hit a snag. Please try again in a moment.';
       }
@@ -1197,9 +1199,12 @@
     }
 
     // Safe rich renderer: turns [label](tel:|sms:|mailto:) and bare phone/email into clickable links without innerHTML
-    function renderRichReply(target: HTMLElement, text: string) {
+    // Outside business hours (isAfterHours === true), tel: and sms: links are suppressed.
+    function renderRichReply(target: HTMLElement, text: string, allowCallSms: boolean) {
       while (target.firstChild) target.removeChild(target.firstChild);
-      const rx = /\[([^\]]+)\]\(((?:tel|sms|mailto):[^)\s]+)\)|(\b888[-.\s]?641[-.\s]?1555\b)|(\binfo@indconstruction\.com\b)/gi;
+      const rx = allowCallSms
+        ? /\[([^\]]+)\]\(((?:tel|sms|mailto):[^)\s]+)\)|(\b888[-.\s]?641[-.\s]?1555\b)|(\binfo@indconstruction\.com\b)/gi
+        : /\[([^\]]+)\]\((mailto:[^)\s]+)\)|(\binfo@indconstruction\.com\b)/gi;
       let last = 0;
       let m: RegExpExecArray | null;
       while ((m = rx.exec(text)) !== null) {
@@ -1209,11 +1214,12 @@
         if (m[1] && m[2]) {
           a.textContent = m[1];
           a.href = m[2];
-        } else if (m[3]) {
+        } else if (allowCallSms && m[3]) {
           a.textContent = m[3];
           a.href = 'tel:8886411555';
-        } else if (m[4]) {
-          a.textContent = m[4];
+        } else if ((allowCallSms && m[4]) || (!allowCallSms && m[3])) {
+          const mail = allowCallSms ? m[4] : m[3];
+          a.textContent = mail;
           a.href = 'mailto:info@indconstruction.com';
         }
         target.appendChild(a);
@@ -1236,7 +1242,7 @@
     }
 
     if (runToken === token) {
-      renderRichReply(aiText, fullReply || '…');
+      renderRichReply(aiText, fullReply || '…', !isAfterHours);
       aiDiv.removeAttribute('data-live');
       streaming = false;
       syncBarState();

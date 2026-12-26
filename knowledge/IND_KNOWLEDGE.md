@@ -10,6 +10,7 @@
 - **California Contractor License:** CSLB Lic# 937833 — Insured & Bonded
 - **Phone:** 888-641-1555
 - **Email:** info@indconstruction.com
+- **Business Hours (California):** Monday – Friday, 8:00 AM – 6:00 PM PT (PST/PDT); closed Saturday & Sunday
 - **Tagline:** Los Angeles’ Award-Winning Boutique Construction Company
 - **Financing Partner:** HFS Financial (home improvement financing for kitchens, additions, ADUs, and full home renovations)
 - **Ratings:** Top-Rated Builders — 4.9 / 5.0 / 5.0 / 4.9 across Google, Yelp, Houzz, and Facebook
