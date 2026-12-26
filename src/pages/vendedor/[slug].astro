@@ -855,6 +855,7 @@ const { repName } = Astro.props;
               <button type="button" data-lang="en">EN</button>
               <button type="button" class="active" data-lang="es">ES</button>
             </div>
+            <button type="button" class="btn ghost" id="btn-rep-tour" aria-label="Guía interactiva">? Guía</button>
             <button type="button" class="btn ghost" id="btn-refresh" data-t="btn_refresh">Actualizar</button>
             <button type="button" class="btn ghost" id="btn-reset-chat" data-t="btn_new_chat">Nuevo chat</button>
           </div>
@@ -1069,6 +1070,7 @@ const { repName } = Astro.props;
     </dialog>
 
     <script is:inline src="/crm/rep-turn.js"></script>
+    <script is:inline src="/js/ind-tour.js"></script>
     <script is:inline>
       (() => {
         const pathKey = document.body.dataset.repSlug;
@@ -2095,9 +2097,72 @@ const { repName } = Astro.props;
           }
         });
 
+        const REP_TOUR_STEPS = [
+          {
+            selector: '[data-tab="agent"]',
+            titleEs: 'Tu Asistente Personal: Indie IA',
+            titleEn: 'Your Personal Assistant: Indie AI',
+            bodyEs: 'Pregúntale a quién llamar primero, pídele redactar correos o SMS en 1 clic, o dile que actualice etapas, notas y tareas por ti.',
+            bodyEn: 'Ask who to call first, draft 1-click emails or SMS, or ask Indie to update stages, notes, and tasks for you.',
+          },
+          {
+            selector: '#chat-chips',
+            titleEs: 'Atajos rápidos',
+            titleEn: 'Quick shortcuts',
+            bodyEs: 'Pulsa cualquier chip para pedir el resumen de tu pipeline, redactar un correo o SMS listo para enviar, o ver tus tareas.',
+            bodyEn: 'Tap any chip for an instant pipeline summary, ready-to-send email/SMS draft, or your open tasks.',
+          },
+          {
+            selector: '[data-tab="leads"]',
+            titleEs: 'Mis Leads y Contactos',
+            titleEn: 'My Leads & Contacts',
+            bodyEs: 'Aquí ves únicamente los clientes asignados a ti. Puedes llamar, enviar SMS/correo, cambiar etapa, sumar notas o cargar leads propios.',
+            bodyEn: 'See only your assigned homeowners. Call, text/email, update stages, log notes, or add your own leads.',
+          },
+          {
+            selector: '[data-tab="pipeline"]',
+            titleEs: 'Mi Pipeline Kanban',
+            titleEn: 'My Pipeline Kanban',
+            bodyEs: 'Revisa de un vistazo en qué etapa está cada proyecto para no dejar enfriar ninguna oportunidad.',
+            bodyEn: 'Scan every project by stage so no opportunity goes cold.',
+          },
+          {
+            selector: '[data-tab="tasks"]',
+            titleEs: 'Mis Tareas y Seguimiento',
+            titleEn: 'My Tasks & Follow-Ups',
+            bodyEs: 'Organiza tus llamadas y recordatorios pendientes con fecha límite.',
+            bodyEn: 'Keep track of upcoming calls and follow-up reminders with due dates.',
+          },
+          {
+            selector: '[data-tab="summary"]',
+            titleEs: 'Mi Resumen y Memoria IA',
+            titleEn: 'My Summary & AI Memory',
+            bodyEs: 'Consulta tus números, tu actividad reciente y lo que Indie aprendió automáticamente de cada cliente.',
+            bodyEn: 'Review your KPIs, recent activity, and everything Indie learned about each client.',
+          },
+          {
+            selector: '#btn-rep-tour',
+            titleEs: 'Repite esta guía cuando quieras',
+            titleEn: 'Replay this tour anytime',
+            bodyEs: 'Pulsa «? Guía» en el encabezado para volver a ver este recorrido.',
+            bodyEn: 'Click "? Tour" in the top bar anytime to review this walkthrough.',
+          },
+        ];
+
+        function syncRepTourBtn() {
+          const b = $('#btn-rep-tour');
+          if (b) b.textContent = lang === 'en' ? '? Tour' : '? Guía';
+        }
+        syncRepTourBtn();
+        $$('.lang-pill button').forEach((b) => b.addEventListener('click', () => setTimeout(syncRepTourBtn, 20)));
+        $('#btn-rep-tour')?.addEventListener('click', () => {
+          window.INDTour?.start(`ind_rep_${SLUG}_v1`, { steps: REP_TOUR_STEPS, lang, force: true });
+        });
+
         applyLang();
         loadAll();
         if (repResetToken) openPwdReset('confirm');
+        else setTimeout(() => window.INDTour?.start(`ind_rep_${SLUG}_v1`, { steps: REP_TOUR_STEPS, lang, force: false }), 750);
       })();
     </script>
   </body>

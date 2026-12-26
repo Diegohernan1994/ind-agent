@@ -37,6 +37,7 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
             <button type="button" class="lang-btn" data-lang="en">EN</button>
             <button type="button" class="lang-btn active" data-lang="es">ES</button>
           </div>
+          <button type="button" class="nav-link" id="btn-portal-tour" style="background:none;border:0;cursor:pointer;font-family:inherit;font-weight:700">? Guía</button>
           <button type="button" class="btn-outline-gold" id="hdr-logout-btn" hidden data-i18n="btn_logout">
             Cerrar sesión
           </button>
@@ -1274,8 +1275,70 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
         }));
       });
 
+      const TOUR_ID = 'ind_client_portal_v1';
+      const PORTAL_TOUR_STEPS = [
+        {
+          selector: '.kpi-grid',
+          titleEs: 'Estado real de tu proyecto',
+          titleEn: 'Live project status',
+          bodyEs: 'Aquí ves el avance de tu remodelación, tu asesor asignado, la ciudad del proyecto y cuántos mensajes tienes guardados.',
+          bodyEn: 'Check your remodeling progress, assigned advisor, project city, and total saved messages.',
+        },
+        {
+          selector: '.hist-tabs',
+          titleEs: 'Conversación actual e historial',
+          titleEn: 'Current chat & history',
+          bodyEs: 'Alterna entre tu conversación activa y las conversaciones anteriores que hayas archivado.',
+          bodyEn: 'Switch between your active chat and any archived conversations from earlier visits.',
+        },
+        {
+          selector: '#hist-search',
+          titleEs: 'Busca cualquier detalle',
+          titleEn: 'Search any detail',
+          bodyEs: 'Encuentra rápido respuestas sobre permisos, ADU, financiamiento o fechas.',
+          bodyEn: 'Quickly find past answers about permits, ADUs, financing, or dates.',
+        },
+        {
+          selector: '#btn-open-indie',
+          titleEs: 'Chatea con Indie cuando quieras',
+          titleEn: 'Chat with Indie anytime',
+          bodyEs: 'Pulsa aquí para continuar tu conversación donde la dejaste sin repetir información.',
+          bodyEn: 'Click here to pick up right where you left off without repeating details.',
+        },
+        {
+          selector: '#btn-portal-tour',
+          titleEs: 'Ayuda guiada',
+          titleEn: 'Guided help',
+          bodyEs: 'Vuelve a abrir este recorrido en cualquier momento desde «? Guía».',
+          bodyEn: 'Reopen this walkthrough anytime from "? Tour".',
+        },
+      ];
+
+      function syncPortalTourBtn() {
+        const b = document.getElementById('btn-portal-tour');
+        if (b) b.textContent = lang === 'en' ? '? Tour' : '? Guía';
+      }
+      syncPortalTourBtn();
+      document.querySelectorAll('.lang-btn').forEach((b) => b.addEventListener('click', () => setTimeout(syncPortalTourBtn, 20)));
+      document.getElementById('btn-portal-tour')?.addEventListener('click', () => {
+        (window as any).INDTour?.start(TOUR_ID, { steps: PORTAL_TOUR_STEPS, lang, force: true });
+      });
+
+      const dashSecForTour = document.getElementById('portal-dashboard');
+      if (dashSecForTour) {
+        let tourTried = false;
+        const maybeTour = () => {
+          if (tourTried || dashSecForTour.hidden) return;
+          tourTried = true;
+          setTimeout(() => (window as any).INDTour?.start(TOUR_ID, { steps: PORTAL_TOUR_STEPS, lang, force: false }), 700);
+        };
+        const obs = new MutationObserver(maybeTour);
+        obs.observe(dashSecForTour, { attributes: true, attributeFilter: ['hidden'] });
+      }
+
       applyLang();
       void loadPortal();
     </script>
+    <script is:inline src="/js/ind-tour.js"></script>
   </body>
 </html>
