@@ -1,6 +1,7 @@
 import { callOpenAI, checkRateLimit, deliverLead, getClientIp, getEnv } from './_shared.js';
 import { IND_KNOWLEDGE_DOC } from './_swift_knowledge.js';
 import { appendClientMessages, appendGuestMessages, getAuthenticatedClient } from './_client_db.js';
+import { listMemoriesForClient, saveMemoriesBatch } from './_ai_memory.js';
 
 const MAX_BYTES = 24576;
 
@@ -58,7 +59,7 @@ function stripCallSmsWhenClosed(text) {
   return String(text || '').replace(/\[([^\]]+)\]\((?:tel|sms):[^)\s]+\)/gi, '$1');
 }
 
-function buildSystemPrompt({ biz, uiLang, clientProfile, isFirstTurn }) {
+function buildSystemPrompt({ biz, uiLang, clientProfile, clientMemories = [], isFirstTurn }) {
   const hoursSection = biz.isOpen
     ? `CURRENT CALIFORNIA TIME & HOURS:
 - Right now in California it is ${biz.currentTimePt} — WE ARE OPEN (${biz.hoursEn} / ${biz.hoursEs}).
@@ -78,7 +79,7 @@ function buildSystemPrompt({ biz, uiLang, clientProfile, isFirstTurn }) {
 - City on file: ${clientProfile.city || 'Not specified yet'}
 - Project interest: ${clientProfile.interest || 'General remodeling'}
 - Live Project Status: ${uiLang === 'es' ? clientProfile.lead_status_es : clientProfile.lead_status_en}
-- Assigned Advisor: ${clientProfile.assigned_to || 'IND Construction team'}
+- Assigned Advisor: ${clientProfile.assigned_to || 'IND Construction team'}${clientMemories.length ? `\n- Remembered facts from earlier chats with this client:\n${clientMemories.map((m) => `  • (${m.category}) ${m.fact}`).join('\n')}` : ''}
 Address them naturally by first name when appropriate, don't ask them to repeat what you already know, and share their live project status clearly if they ask how their inquiry/project is going.`
     : `\nCLIENT ACCOUNT OPTION:
 - ${isFirstTurn
@@ -109,7 +110,8 @@ Respond ONLY with valid JSON matching this schema:
 {
   "reply": "Your natural, warm, human response",
   "showHandoff": true or false (true when the visitor wants our team to contact them, wants a quote/consultation, or asks to call/talk while we are outside business hours),
-  "openAuth": "none" | "login" | "register" ("login" if a signed-out visitor says they already have an account / "sí, ya tengo" / wants to sign in; "register" if they say they don't have an account / "no tengo" / want to create one or save the chat; "none" if they decline or are asking about something else. NEVER ask the visitor to type their password in chat.)
+  "openAuth": "none" | "login" | "register" ("login" if a signed-out visitor says they already have an account / "sí, ya tengo" / wants to sign in; "register" if they say they don't have an account / "no tengo" / want to create one or save the chat; "none" if they decline or are asking about something else. NEVER ask the visitor to type their password in chat.),
+  "learnedFacts": ["optional 0-2 concise durable facts learned about this homeowner's project, city, timeline, budget, or contact preference"]
 }`;
 }
 
@@ -245,11 +247,16 @@ export async function onRequestPost({ request, env }) {
   const latestUserMsg = [...sanitizedHistory].reverse().find((m) => m.role === 'user')?.content || '';
   const isFirstTurn = sanitizedHistory.filter((m) => m.role === 'user').length <= 1;
   const clientSession = await getAuthenticatedClient(request, env).catch(() => null);
+  const clientLeadId = clientSession?.lead?.id || clientSession?.account?.lead_id || '';
+  const clientMemories = clientLeadId && env?.DB
+    ? await listMemoriesForClient(env.DB, 'ind-main', clientLeadId, 15).catch(() => [])
+    : [];
   const biz = getCaliforniaBusinessStatus();
   const systemPrompt = buildSystemPrompt({
     biz,
     uiLang,
     clientProfile: clientSession?.profile || null,
+    clientMemories,
     isFirstTurn,
   });
 
@@ -279,6 +286,19 @@ export async function onRequestPost({ request, env }) {
         { role: 'user', content: latestUserMsg },
         { role: 'assistant', content: finalReply },
       ]).catch(() => {});
+      if (clientLeadId && Array.isArray(parsed.learnedFacts) && parsed.learnedFacts.length) {
+        await saveMemoriesBatch(
+          env.DB,
+          'ind-main',
+          parsed.learnedFacts.slice(0, 3).map((fact) => ({
+            scope_type: 'client',
+            scope_id: clientLeadId,
+            category: 'project',
+            fact: String(fact || ''),
+            source: 'web_chat',
+          }))
+        ).catch(() => {});
+      }
     } else if (env?.DB && latestUserMsg && finalReply) {
       const rawSid = String(body?.sessionId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
       const guestSid = rawSid || `guest_${ip.replace(/[^a-zA-Z0-9]/g, '').slice(0, 24)}_${new Date().toISOString().slice(0, 10)}`;

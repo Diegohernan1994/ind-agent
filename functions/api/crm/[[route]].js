@@ -11,7 +11,8 @@
 
 import { askCrmCopilot, resolveContact } from '../_crm_answers.js';
 import { validateFields } from '../_crm_identity.js';
-import { askRepIndieAgent, draftFirstResponse, synthesizeSpeechCloudflare, transcribeAudioCloudflare } from '../_crm_copilot.js';
+import { askAdminMemoryCopilot, askRepIndieAgent, draftFirstResponse, synthesizeSpeechCloudflare, transcribeAudioCloudflare } from '../_crm_copilot.js';
+import { deleteMemory, listAllMemoriesForAdmin } from '../_ai_memory.js';
 import { getAgentConversationDetail, listAgentConversations } from '../_client_db.js';
 import {
   addLeadNote,
@@ -875,14 +876,40 @@ export async function onRequest(context) {
     return jsonResponse(request, 201, { ok: true, event_id: eventId, lead });
   }
 
-  // Copilot & Hybrid Voice
+  // Copilot & Hybrid Voice (Admin AI Agent with Persistent Learning & Memory)
+  if (method === 'GET' && route === 'memories') {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
+    const memories = await listAllMemoriesForAdmin(db, tid, 100);
+    return jsonResponse(request, 200, { ok: true, memories });
+  }
+
+  if (method === 'DELETE' && segments[0] === 'memories' && segments[1]) {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
+    const ok = await deleteMemory(db, tid, segments[1]);
+    return ok ? jsonResponse(request, 200, { ok: true }) : jsonResponse(request, 404, { ok: false, error: 'Memory not found.' });
+  }
+
   if (method === 'POST' && route === 'copilot/chat') {
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     const q = String(parsed.data.question || '').trim();
     if (!q) return jsonResponse(request, 400, { ok: false, error: 'Question is required.' });
     if (q.length > 800) return jsonResponse(request, 400, { ok: false, error: 'Question too long.' });
+    const lang = parsed.data.lang === 'en' ? 'en' : 'es';
+
+    // Check if the owner is asking an open-ended, strategic, or memory/learning question
+    const isMemoryOrStrategy = /\b(recuerda|recorda|aprende|aprendiste|aprendizaje|memoria|memory|remember|learn|learned|estrategia|recomienda|consejo|mejorar|patrones|clientes|insight)\b/i.test(q);
+    if (isMemoryOrStrategy && getEnv(env, 'OPENAI_API_KEY')) {
+      const memAi = await askAdminMemoryCopilot(db, env, tid, q, lang);
+      if (memAi) return jsonResponse(request, 200, { ok: true, ...memAi });
+    }
+
     const result = await askCrmCopilot(db, tid, q, parsed.data);
+    // If deterministic lookup didn't recognize an open question, upgrade with GPT + full memory bank!
+    if (result?.mode === 'fallback' && getEnv(env, 'OPENAI_API_KEY')) {
+      const memAi = await askAdminMemoryCopilot(db, env, tid, q, lang);
+      if (memAi) return jsonResponse(request, 200, { ok: true, ...memAi });
+    }
     return jsonResponse(request, 200, { ok: true, ...result });
   }
 

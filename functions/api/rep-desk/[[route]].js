@@ -10,6 +10,7 @@
  */
 
 import { askRepIndieAgent } from '../_crm_copilot.js';
+import { deleteMemory, listMemoriesForRep, saveMemory } from '../_ai_memory.js';
 import {
   addLeadNote,
   addRepPanelMessage,
@@ -173,11 +174,22 @@ export async function onRequest(context) {
   if (method === 'GET' && action === 'bootstrap') {
     const snapshot = await getRepActivitySnapshot(db, TENANT_ID, rep.id);
     if (!snapshot) return jsonResponse(request, 404, { ok: false, error: 'Workspace unavailable.' });
+    const leadIds = (snapshot.leads || []).map((l) => l.id).filter(Boolean);
+    const memories = await listMemoriesForRep(db, TENANT_ID, rep.id, leadIds, 60).catch(() => ({ client: [], rep: [], admin: [] }));
     return jsonResponse(request, 200, {
       ok: true,
       california_hour: getCaliforniaHour(),
+      memories,
       ...snapshot,
     });
+  }
+
+  // DELETE /api/rep-desk/:slug/memories/:memId
+  if (method === 'DELETE' && action === 'memories' && subId) {
+    const snapshot = await getRepActivitySnapshot(db, TENANT_ID, rep.id);
+    const allowedScopes = [rep.id, ...(snapshot?.leads || []).map((l) => l.id)];
+    const ok = await deleteMemory(db, TENANT_ID, subId, allowedScopes);
+    return ok ? jsonResponse(request, 200, { ok: true }) : jsonResponse(request, 404, { ok: false, error: 'Memory not found.' });
   }
 
   // POST /api/rep-desk/:slug/chat
@@ -200,6 +212,7 @@ export async function onRequest(context) {
       user_message: userMsg,
       assistant_message: assistantMsg,
       executed_actions: executed,
+      learned_memories: ai.learned_memories || [],
       draft: ai.draft || null,
     });
   }
@@ -265,6 +278,13 @@ export async function onRequest(context) {
       const body = sanitizeText(parsed.data.body || '', 2000);
       if (!body) return jsonResponse(request, 400, { ok: false, error: 'Note body is required.' });
       const note = await addLeadNote(db, TENANT_ID, subId, actorName, body);
+      await saveMemory(db, TENANT_ID, {
+        scope_type: 'client',
+        scope_id: subId,
+        category: 'note',
+        fact: body,
+        source: 'rep_note',
+      }).catch(() => {});
       return jsonResponse(request, 201, { ok: true, note });
     }
 

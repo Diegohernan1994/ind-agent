@@ -2,7 +2,8 @@
  * Internal CRM-only Support & Hybrid Voice Copilot for Cloudflare Pages + D1.
  */
 
-import { recordAiTokens, reserveAiQuota } from './_crm_db.js';
+import { listAllMemoriesForAdmin, listMemoriesForRep, saveMemoriesBatch } from './_ai_memory.js';
+import { listLeads, listSalesReps, recordAiTokens, reserveAiQuota } from './_crm_db.js';
 import { sanitizeText } from './_crm_security.js';
 import { getEnv } from './_shared.js';
 
@@ -40,6 +41,28 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
   const openLeads = leadsList.filter((l) => !['won', 'lost'].includes(l.status));
   const hotLeads = openLeads.filter((l) => l.priority === 'hot');
   const pipelineVal = openLeads.reduce((sum, l) => sum + Number(l.deal_value || 0), 0);
+  const leadIds = leadsList.map((l) => l.id).filter(Boolean);
+  const leadNameById = Object.fromEntries(leadsList.map((l) => [l.id, l.name]));
+  const memories = await listMemoriesForRep(db, tenantId, rep?.id || '', leadIds, 50).catch(() => ({ client: [], rep: [], admin: [] }));
+
+  const memoryBlock = [
+    memories.client.length
+      ? 'LEARNED CLIENT MEMORIES:\n' +
+        memories.client
+          .map((m) => `• [${leadNameById[m.scope_id] || m.scope_id}] (${m.category}) ${m.fact}`)
+          .join('\n')
+      : '',
+    memories.rep.length
+      ? `LEARNED PREFERENCES / PLAYBOOK FOR ${repName}:\n` +
+        memories.rep.map((m) => `• (${m.category}) ${m.fact}`).join('\n')
+      : '',
+    memories.admin.length
+      ? 'COMPANY RULES LEARNED FROM BUSINESS OWNER:\n' +
+        memories.admin.map((m) => `• (${m.category}) ${m.fact}`).join('\n')
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 
   const fallback = () => {
     if (isEs) {
@@ -107,9 +130,13 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
     `    {"type": "add_lead_note", "lead_id": "exact id from list", "body": "note text"},\n` +
     `    {"type": "create_task", "lead_id": "optional id", "title": "task title", "due_date": "optional YYYY-MM-DD"}\n` +
     `  ],\n` +
-    `  "draft": null or {"channel": "email" | "sms", "lead_id": "exact id from list", "to_email": "lead email", "to_phone": "lead phone", "subject": "email subject", "body": "exact ready-to-send message text"}\n` +
+    `  "draft": null or {"channel": "email" | "sms", "lead_id": "exact id from list", "to_email": "lead email", "to_phone": "lead phone", "subject": "email subject", "body": "exact ready-to-send message text"},\n` +
+    `  "learned_memories": [\n` +
+    `    {"scope_type": "client" | "rep", "lead_id": "exact lead id if scope_type is client", "category": "preference|project|objection|timing|playbook", "fact": "concise durable fact learned from this conversation"}\n` +
+    `  ]\n` +
     `}\n` +
-    `(If you drafted an email or SMS for a lead, ALWAYS populate "draft" with the exact ready-to-send text AND include it in "reply". If no CRM change was requested, return "actions": [].)\n\n` +
+    `(If you drafted an email or SMS for a lead, ALWAYS populate "draft" with the exact ready-to-send text AND include it in "reply". Extract 0-2 genuinely useful, durable facts into "learned_memories" whenever ${repName} mentions new client details, preferences, objections, or personal sales rules. Use all existing memories below naturally so you remember every client.)\n\n` +
+    (memoryBlock ? `${memoryBlock}\n\n` : '') +
     `REP PROFILE:\n` +
     `Name: ${repName}\nEmail: ${rep?.email || ''}\nPhone: ${rep?.phone || ''}\nShift: ${rep?.shift} (${rep?.shift_start}:00–${rep?.shift_end}:00 PT) | Currently on shift: ${rep?.on_shift_now ? 'YES' : 'NO'}\nCall clicks logged: ${rep?.call_clicks || 0} | Leads called: ${rep?.leads_called || 0}\nOpen pipeline value: $${pipelineVal}\n\n` +
     `ASSIGNED LEADS (${leadsList.length}):\n${leadsSummary}\n\n` +
@@ -171,10 +198,114 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
         body: sanitizeText(parsed.draft.body.replace(/\*\*([^*]+)\*\*/g, '$1'), 2000),
       };
     }
+    const rawMemories = Array.isArray(parsed?.learned_memories) ? parsed.learned_memories : [];
+    const toSave = [];
+    for (const m of rawMemories.slice(0, 4)) {
+      if (!m || typeof m.fact !== 'string' || m.fact.trim().length < 6) continue;
+      if (m.scope_type === 'rep' && rep?.id) {
+        toSave.push({ scope_type: 'rep', scope_id: rep.id, category: m.category || 'playbook', fact: m.fact, source: 'rep_chat' });
+      } else if (m.scope_type === 'client') {
+        const lid = leadIds.includes(m.lead_id) ? m.lead_id : (leadIds.length === 1 ? leadIds[0] : '');
+        if (lid) {
+          toSave.push({ scope_type: 'client', scope_id: lid, category: m.category || 'insight', fact: m.fact, source: 'rep_chat' });
+        }
+      }
+    }
+    const learned_memories = toSave.length ? await saveMemoriesBatch(db, tenantId, toSave).catch(() => []) : [];
     if (!reply) return fallback();
-    return { reply, actions, draft, mode: 'gpt' };
+    return { reply, actions, draft, learned_memories, mode: 'gpt' };
   } catch {
     return fallback();
+  }
+}
+
+export async function askAdminMemoryCopilot(db, env, tenantId, question, lang = 'es') {
+  const apiKey = getEnv(env, 'OPENAI_API_KEY');
+  if (!apiKey) return null;
+  const quota = await reserveAiQuota(db, tenantId, env);
+  if (!quota.allowed) return null;
+
+  const isEs = lang !== 'en';
+  const q = sanitizeText(String(question || ''), 800);
+  const [reps, leads, allMemories] = await Promise.all([
+    listSalesReps(db, tenantId).catch(() => []),
+    listLeads(db, tenantId, { compact: true, limit: 40 }).catch(() => []),
+    listAllMemoriesForAdmin(db, tenantId, 60).catch(() => []),
+  ]);
+
+  const repsBlock = reps
+    .map((r) => `• ${r.name} (${r.on_shift_now ? 'ON SHIFT' : 'OFF SHIFT'} ${r.shift_start}:00–${r.shift_end}:00 PT) | assigned=${r.assigned_leads} | calls=${r.call_clicks}`)
+    .join('\n');
+  const leadsBlock = leads
+    .slice(0, 25)
+    .map((l) => `• [id=${l.id}] ${l.name} | rep=${l.assigned_to || 'unassigned'} | stage=${l.status} | priority=${l.priority} | interest=${l.interest || 'N/A'} | value=$${Number(l.deal_value || 0)} | city=${l.city || 'N/A'}`)
+    .join('\n');
+  const memBlock = allMemories.length
+    ? allMemories
+        .map((m) => `• [${m.scope_type}${m.lead_name ? `:${m.lead_name}` : m.rep_name ? `:${m.rep_name}` : ''}] (${m.category}) ${m.fact}`)
+        .join('\n')
+    : 'No stored memories yet.';
+
+  const systemPrompt =
+    `You are IND Agent, the master AI executive assistant for the business owner of IND Construction (Los Angeles, CA).\n` +
+    `Language: Reply in ${isEs ? 'natural, concise neutral Spanish using "tú"' : 'concise US English'}.\n` +
+    `Write clean plain text without markdown asterisks (**). Use simple bullets (•).\n` +
+    `You have full visibility over all 4 real salespeople, all leads, and ALL long-term memories learned from clients, reps, and the owner.\n` +
+    `If the owner gives you a rule, preference, or insight to remember (e.g., "recuerda que...", "aprende esto...", "siempre prioriza..."), save it in "learned_memories" with scope_type="admin" (or "client"/"rep" if specific).\n\n` +
+    `Return ONLY valid JSON:\n` +
+    `{\n` +
+    `  "reply": "Clear, insightful executive answer",\n` +
+    `  "learned_memories": [{"scope_type": "admin" | "rep" | "client", "scope_id": "optional lead/rep id", "category": "rule|insight|preference|strategy", "fact": "durable fact to remember"}]\n` +
+    `}\n\n` +
+    `SALES TEAM (${reps.length}):\n${repsBlock || 'None'}\n\n` +
+    `RECENT LEADS (${leads.length}):\n${leadsBlock || 'None'}\n\n` +
+    `LONG-TERM MEMORY BANK (${allMemories.length}):\n${memBlock}`;
+
+  const model = getEnv(env, 'OPENAI_MODEL') || 'gpt-4o-mini';
+  try {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: q },
+        ],
+        temperature: 0.35,
+        max_tokens: 800,
+        response_format: { type: 'json_object' },
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.usage?.total_tokens) {
+      await recordAiTokens(db, tenantId, data.usage.total_tokens);
+    }
+    const parsed = JSON.parse(data?.choices?.[0]?.message?.content || '{}');
+    const answer = sanitizeText(String(parsed?.reply || '').replace(/\*\*([^*]+)\*\*/g, '$1'), 3000);
+    if (!answer) return null;
+    const rawMems = Array.isArray(parsed?.learned_memories) ? parsed.learned_memories : [];
+    const toSave = rawMems
+      .filter((m) => m && typeof m.fact === 'string' && m.fact.trim().length >= 6)
+      .slice(0, 4)
+      .map((m) => ({
+        scope_type: ['admin', 'rep', 'client'].includes(m.scope_type) ? m.scope_type : 'admin',
+        scope_id: m.scope_type === 'admin' ? tenantId : sanitizeText(m.scope_id || '', 120),
+        category: m.category || 'strategy',
+        fact: m.fact,
+        source: 'admin_chat',
+      }));
+    const saved = toSave.length ? await saveMemoriesBatch(db, tenantId, toSave).catch(() => []) : [];
+    return {
+      answer,
+      mode: 'gpt_memory',
+      learned_memories: saved,
+      suggested_tab: 'overview',
+    };
+  } catch {
+    return null;
   }
 }
 

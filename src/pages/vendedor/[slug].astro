@@ -870,6 +870,11 @@ const { repName } = Astro.props;
           <section class="rep-tab" id="tab-summary">
             <div class="kpi-grid" id="summary-kpis"></div>
             <div class="card">
+              <h3 style="margin-top:0" data-t="summary_mem_title">Memoria y Aprendizaje de Indie</h3>
+              <p style="margin-top:-6px;font-size:13px;color:#5b6066" data-t="summary_mem_sub">Lo que tu agente aprendió automáticamente de cada cliente y de tu forma de trabajar.</p>
+              <div id="summary-memories"></div>
+            </div>
+            <div class="card">
               <h3 style="margin-top:0" data-t="summary_tl_title">Mi Actividad Reciente</h3>
               <div id="summary-timeline"></div>
             </div>
@@ -984,6 +989,8 @@ const { repName } = Astro.props;
             lbl_priority: 'Prioridad',
             lbl_value: 'Valor estimado (USD)',
             lbl_notes: 'Notas y Avances',
+            summary_mem_title: 'Memoria y Aprendizaje de Indie',
+            summary_mem_sub: 'Lo que tu agente aprendió automáticamente de cada cliente y de tu forma de trabajar.',
             summary_tl_title: 'Mi Actividad Reciente',
             on_shift: 'En turno ahora',
             off_shift: 'Fuera de turno',
@@ -1029,6 +1036,8 @@ const { repName } = Astro.props;
             lbl_priority: 'Priority',
             lbl_value: 'Estimated value (USD)',
             lbl_notes: 'Notes & Progress',
+            summary_mem_title: 'Indie Memory & Learning',
+            summary_mem_sub: 'Durable facts your AI agent learned automatically from each client and your sales style.',
             summary_tl_title: 'My Recent Activity',
             on_shift: 'On shift now',
             off_shift: 'Off shift',
@@ -1050,7 +1059,7 @@ const { repName } = Astro.props;
 
         let lang = localStorage.getItem('ind_rep_lang') || 'es';
         let activeTab = 'agent';
-        let state = { rep: null, leads: [], tasks: [], timeline: [], agent_messages: [], selectedLeadId: '' };
+        let state = { rep: null, leads: [], tasks: [], timeline: [], agent_messages: [], memories: { client: [], rep: [], admin: [] }, selectedLeadId: '' };
 
         const t = (k) => (DICT[lang] || DICT.es)[k] || k;
         function applyLang() {
@@ -1113,7 +1122,7 @@ const { repName } = Astro.props;
             : `Hola ${first}, ¿qué revisamos <em>hoy?</em>`;
         }
 
-        function appendMsg(role, body, meta, actions = [], draft = null) {
+        function appendMsg(role, body, meta, actions = [], draft = null, learned = []) {
           const thread = $('#chat-thread');
           $('#indie-desk').classList.add('has-messages');
           const row = document.createElement('div');
@@ -1127,14 +1136,20 @@ const { repName } = Astro.props;
           const bubble = document.createElement('div');
           bubble.className = 'msg-bubble';
           bubble.textContent = body;
-          if (actions && actions.length) {
+          if ((actions && actions.length) || (learned && learned.length)) {
             const wrap = document.createElement('div');
-            for (const a of actions) {
+            for (const a of actions || []) {
               const b = document.createElement('span');
               b.className = 'action-badge';
               if (a.type === 'update_lead_stage') b.textContent = `✓ ${a.lead_name}: ${t('st_' + a.status)}`;
               else if (a.type === 'add_lead_note') b.textContent = `✓ Nota guardada (${a.lead_name})`;
               else if (a.type === 'create_task') b.textContent = `✓ Tarea creada: ${a.title}`;
+              wrap.appendChild(b);
+            }
+            for (const m of learned || []) {
+              const b = document.createElement('span');
+              b.className = 'action-badge';
+              b.textContent = `🧠 ${lang === 'es' ? 'Aprendido' : 'Learned'}: ${String(m.fact || '').slice(0, 64)}`;
               wrap.appendChild(b);
             }
             bubble.appendChild(wrap);
@@ -1311,6 +1326,38 @@ const { repName } = Astro.props;
             <div class="kpi-card"><span>${t('kpi_calls')}</span><strong>${state.rep?.call_clicks || 0}</strong></div>
             <div class="kpi-card"><span>${t('kpi_tasks')}</span><strong>${openTasks}</strong></div>
           `;
+          const memBox = $('#summary-memories');
+          if (memBox) {
+            memBox.innerHTML = '';
+            const leadMap = Object.fromEntries((state.leads || []).map((l) => [l.id, l.name]));
+            const allMems = [
+              ...(state.memories?.client || []).map((m) => ({ ...m, label: leadMap[m.scope_id] || 'Cliente' })),
+              ...(state.memories?.rep || []).map((m) => ({ ...m, label: state.rep?.name || 'Mi estilo' })),
+            ];
+            if (!allMems.length) {
+              memBox.innerHTML = `<p style="color:#6b7280">${lang === 'es' ? 'Aún no hay aprendizajes guardados. A medida que chatees con Indie o agregues notas, recordará cada detalle.' : 'No saved memories yet. As you chat with Indie or add notes, it will remember each detail.'}</p>`;
+            } else {
+              for (const m of allMems) {
+                const row = document.createElement('div');
+                row.className = 'task-item';
+                const left = document.createElement('div');
+                left.innerHTML = `<div style="font-size:11px;font-weight:800;color:#f04a23;text-transform:uppercase">${m.label} · ${m.category}</div><div style="font-size:13.5px">${m.fact}</div>`;
+                const del = document.createElement('button');
+                del.type = 'button';
+                del.className = 'btn ghost';
+                del.style.padding = '4px 9px';
+                del.textContent = '✕';
+                del.title = lang === 'es' ? 'Olvidar este dato' : 'Forget this memory';
+                del.addEventListener('click', async () => {
+                  await api(`/memories/${encodeURIComponent(m.id)}`, { method: 'DELETE' });
+                  await loadAll();
+                });
+                row.append(left, del);
+                memBox.appendChild(row);
+              }
+            }
+          }
+
           const tl = $('#summary-timeline');
           tl.innerHTML = '';
           const items = state.timeline || [];
@@ -1385,6 +1432,7 @@ const { repName } = Astro.props;
           state.tasks = data.tasks || [];
           state.timeline = data.timeline || [];
           state.agent_messages = data.agent_messages || [];
+          state.memories = data.memories || { client: [], rep: [], admin: [] };
           renderHeader();
           renderChat();
           renderLeads();
@@ -1416,8 +1464,8 @@ const { repName } = Astro.props;
             });
             typing.remove();
             if (res.ok && data?.ok) {
-              appendMsg('assistant', data.assistant_message?.body || '', 'Indie · IND Construction', data.executed_actions || [], data.draft || null);
-              if (data.executed_actions?.length) await loadAll();
+              appendMsg('assistant', data.assistant_message?.body || '', 'Indie · IND Construction', data.executed_actions || [], data.draft || null, data.learned_memories || []);
+              if (data.executed_actions?.length || data.learned_memories?.length) await loadAll();
             } else {
               appendMsg('assistant', data?.error || 'Error', 'Indie');
             }
