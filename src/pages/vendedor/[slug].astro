@@ -399,6 +399,32 @@ const { repName } = Astro.props;
         color: var(--gold);
         border: 1px solid rgba(255, 205, 5, 0.4);
       }
+      .draft-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .draft-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+        border: 1px solid rgba(255, 205, 5, 0.45);
+        background: rgba(240, 74, 35, 0.18);
+        color: #ffffff;
+        font-family: inherit;
+      }
+      .draft-btn:hover { background: var(--orange); border-color: var(--orange); }
+      .draft-btn.secondary {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.2);
+      }
       .indie-bottom {
         width: 100%;
         max-width: 820px;
@@ -779,6 +805,7 @@ const { repName } = Astro.props;
                 <div class="indie-chips" id="chat-chips">
                   <button type="button" class="indie-chip" data-chip="summary" data-t="chip_summary">Resumen de mi pipeline</button>
                   <button type="button" class="indie-chip" data-chip="call" data-t="chip_call">¿A quién llamo primero?</button>
+                  <button type="button" class="indie-chip" data-chip="email" data-t="chip_email">Redactar correo de seguimiento</button>
                   <button type="button" class="indie-chip" data-chip="sms" data-t="chip_sms">Redactar SMS de seguimiento</button>
                   <button type="button" class="indie-chip" data-chip="tasks" data-t="chip_tasks">Mis tareas pendientes</button>
                 </div>
@@ -945,6 +972,7 @@ const { repName } = Astro.props;
             hero_sub: 'Tu asistente personal de ventas Indie. Pregunta por tus leads, redacta mensajes o pídeme actualizar etapas, notas y tareas.',
             chip_summary: 'Resumen de mi pipeline',
             chip_call: '¿A quién llamo primero?',
+            chip_email: 'Redactar correo de seguimiento',
             chip_sms: 'Redactar SMS de seguimiento',
             chip_tasks: 'Mis tareas pendientes',
             th_lead: 'Lead',
@@ -989,6 +1017,7 @@ const { repName } = Astro.props;
             hero_sub: 'Your personal Indie sales assistant. Ask about your leads, draft messages, or ask me to update stages, add notes, and create tasks.',
             chip_summary: 'My pipeline summary',
             chip_call: 'Who should I call first?',
+            chip_email: 'Draft follow-up email',
             chip_sms: 'Draft SMS follow-up',
             chip_tasks: 'My pending tasks',
             th_lead: 'Lead',
@@ -1084,7 +1113,7 @@ const { repName } = Astro.props;
             : `Hola ${first}, ¿qué revisamos <em>hoy?</em>`;
         }
 
-        function appendMsg(role, body, meta, actions = []) {
+        function appendMsg(role, body, meta, actions = [], draft = null) {
           const thread = $('#chat-thread');
           $('#indie-desk').classList.add('has-messages');
           const row = document.createElement('div');
@@ -1109,6 +1138,57 @@ const { repName } = Astro.props;
               wrap.appendChild(b);
             }
             bubble.appendChild(wrap);
+          }
+          if (draft && draft.body) {
+            const dWrap = document.createElement('div');
+            dWrap.className = 'draft-actions';
+            if (draft.to_email) {
+              const subj = draft.subject || (lang === 'es' ? 'Seguimiento — IND Construction' : 'Follow-up — IND Construction');
+              const mailHref = `mailto:${encodeURIComponent(draft.to_email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(draft.body)}`;
+              const aMail = document.createElement('a');
+              aMail.className = 'draft-btn';
+              aMail.href = mailHref;
+              aMail.textContent = lang === 'es' ? '✉️ Abrir en mi correo' : '✉️ Open in my email';
+              aMail.addEventListener('click', () => {
+                if (draft.lead_id) {
+                  api(`/leads/${encodeURIComponent(draft.lead_id)}/outreach`, {
+                    method: 'POST',
+                    body: JSON.stringify({ channel: 'email', summary: `Abrió correo personal para ${draft.to_email} — Asunto: ${subj}` }),
+                  }).then(loadAll);
+                }
+              });
+              dWrap.appendChild(aMail);
+            }
+            if (draft.to_phone) {
+              const cleanTel = draft.to_phone.replace(/[^+\d]/g, '');
+              const smsHref = `sms:${cleanTel}?&body=${encodeURIComponent(draft.body)}`;
+              const aSms = document.createElement('a');
+              aSms.className = 'draft-btn';
+              aSms.href = smsHref;
+              aSms.textContent = lang === 'es' ? '💬 Enviar SMS' : '💬 Open SMS';
+              aSms.addEventListener('click', () => {
+                if (draft.lead_id) {
+                  api(`/leads/${encodeURIComponent(draft.lead_id)}/outreach`, {
+                    method: 'POST',
+                    body: JSON.stringify({ channel: 'sms', summary: `Abrió SMS para ${draft.to_phone}` }),
+                  }).then(loadAll);
+                }
+              });
+              dWrap.appendChild(aSms);
+            }
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'draft-btn secondary';
+            copyBtn.textContent = lang === 'es' ? '📋 Copiar texto' : '📋 Copy text';
+            copyBtn.addEventListener('click', async () => {
+              try {
+                await navigator.clipboard.writeText(draft.body);
+                copyBtn.textContent = lang === 'es' ? '✓ Copiado' : '✓ Copied';
+                setTimeout(() => { copyBtn.textContent = lang === 'es' ? '📋 Copiar texto' : '📋 Copy text'; }, 1600);
+              } catch {}
+            });
+            dWrap.appendChild(copyBtn);
+            bubble.appendChild(dWrap);
           }
           if (meta) {
             const m = document.createElement('span');
@@ -1257,11 +1337,31 @@ const { repName } = Astro.props;
           const l = data.lead;
           $('#dr-name').textContent = l.name;
           $('#dr-contact').textContent = [l.email, l.phone, l.city, l.interest].filter(Boolean).join(' · ');
-          $('#dr-call-wrap').innerHTML = l.phone
-            ? `<a class="call-link" id="dr-call-btn" href="tel:${l.phone.replace(/[^+\d]/g,'')}">📞 Llamar ahora (${l.phone})</a>`
-            : '';
+          const quickBtns = [];
+          if (l.phone) {
+            const telClean = l.phone.replace(/[^+\d]/g, '');
+            quickBtns.push(`<a class="call-link" id="dr-call-btn" href="tel:${telClean}">📞 Llamar (${l.phone})</a>`);
+            quickBtns.push(`<a class="call-link" id="dr-sms-btn" href="sms:${telClean}">💬 SMS</a>`);
+          }
+          if (l.email) {
+            const subj = encodeURIComponent(`Tu proyecto con IND Construction`);
+            quickBtns.push(`<a class="call-link" id="dr-mail-btn" href="mailto:${encodeURIComponent(l.email)}?subject=${subj}">✉️ Abrir en mi correo</a>`);
+          }
+          $('#dr-call-wrap').innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:8px">${quickBtns.join('')}</div>`;
           $('#dr-call-btn')?.addEventListener('click', () => {
             api(`/leads/${encodeURIComponent(l.id)}/call-click`, { method: 'POST' }).then(loadAll);
+          });
+          $('#dr-sms-btn')?.addEventListener('click', () => {
+            api(`/leads/${encodeURIComponent(l.id)}/outreach`, {
+              method: 'POST',
+              body: JSON.stringify({ channel: 'sms', summary: `Abrió SMS para ${l.phone}` }),
+            }).then(loadAll);
+          });
+          $('#dr-mail-btn')?.addEventListener('click', () => {
+            api(`/leads/${encodeURIComponent(l.id)}/outreach`, {
+              method: 'POST',
+              body: JSON.stringify({ channel: 'email', summary: `Abrió su correo personal para escribir a ${l.email}` }),
+            }).then(loadAll);
           });
           $('#dr-status').value = l.status || 'new';
           $('#dr-priority').value = l.priority || 'warm';
@@ -1316,7 +1416,7 @@ const { repName } = Astro.props;
             });
             typing.remove();
             if (res.ok && data?.ok) {
-              appendMsg('assistant', data.assistant_message?.body || '', 'Indie · IND Construction', data.executed_actions || []);
+              appendMsg('assistant', data.assistant_message?.body || '', 'Indie · IND Construction', data.executed_actions || [], data.draft || null);
               if (data.executed_actions?.length) await loadAll();
             } else {
               appendMsg('assistant', data?.error || 'Error', 'Indie');

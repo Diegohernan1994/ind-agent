@@ -106,9 +106,10 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
     `    {"type": "update_lead_stage", "lead_id": "exact id from list", "status": "contacted", "priority": "optional hot|warm|cold"},\n` +
     `    {"type": "add_lead_note", "lead_id": "exact id from list", "body": "note text"},\n` +
     `    {"type": "create_task", "lead_id": "optional id", "title": "task title", "due_date": "optional YYYY-MM-DD"}\n` +
-    `  ]\n` +
+    `  ],\n` +
+    `  "draft": null or {"channel": "email" | "sms", "lead_id": "exact id from list", "to_email": "lead email", "to_phone": "lead phone", "subject": "email subject", "body": "exact ready-to-send message text"}\n` +
     `}\n` +
-    `(If no CRM change was requested, return "actions": [].)\n\n` +
+    `(If you drafted an email or SMS for a lead, ALWAYS populate "draft" with the exact ready-to-send text AND include it in "reply". If no CRM change was requested, return "actions": [].)\n\n` +
     `REP PROFILE:\n` +
     `Name: ${repName}\nEmail: ${rep?.email || ''}\nPhone: ${rep?.phone || ''}\nShift: ${rep?.shift} (${rep?.shift_start}:00–${rep?.shift_end}:00 PT) | Currently on shift: ${rep?.on_shift_now ? 'YES' : 'NO'}\nCall clicks logged: ${rep?.call_clicks || 0} | Leads called: ${rep?.leads_called || 0}\nOpen pipeline value: $${pipelineVal}\n\n` +
     `ASSIGNED LEADS (${leadsList.length}):\n${leadsSummary}\n\n` +
@@ -158,8 +159,20 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
     }
     const reply = sanitizeText(combinedReply.replace(/\*\*([^*]+)\*\*/g, '$1'), 3000);
     const actions = Array.isArray(parsed?.actions) ? parsed.actions.slice(0, 5) : [];
+    let draft = null;
+    if (parsed?.draft && typeof parsed.draft === 'object' && typeof parsed.draft.body === 'string' && parsed.draft.body.trim()) {
+      const matchedLead = leadsList.find((l) => l.id === parsed.draft.lead_id) || (leadsList.length === 1 ? leadsList[0] : null);
+      draft = {
+        channel: parsed.draft.channel === 'email' ? 'email' : 'sms',
+        lead_id: matchedLead?.id || sanitizeText(parsed.draft.lead_id || '', 80),
+        to_email: sanitizeText(parsed.draft.to_email || matchedLead?.email || '', 160),
+        to_phone: sanitizeText(parsed.draft.to_phone || matchedLead?.phone || '', 40),
+        subject: sanitizeText(parsed.draft.subject || '', 160),
+        body: sanitizeText(parsed.draft.body.replace(/\*\*([^*]+)\*\*/g, '$1'), 2000),
+      };
+    }
     if (!reply) return fallback();
-    return { reply, actions, mode: 'gpt' };
+    return { reply, actions, draft, mode: 'gpt' };
   } catch {
     return fallback();
   }

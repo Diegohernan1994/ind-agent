@@ -200,6 +200,7 @@ export async function onRequest(context) {
       user_message: userMsg,
       assistant_message: assistantMsg,
       executed_actions: executed,
+      draft: ai.draft || null,
     });
   }
 
@@ -270,6 +271,15 @@ export async function onRequest(context) {
     if (method === 'POST' && subAction === 'call-click') {
       const click = await recordCallClick(db, TENANT_ID, subId, actorName);
       return jsonResponse(request, 201, { ok: true, click });
+    }
+
+    if (method === 'POST' && subAction === 'outreach') {
+      const parsed = await readJson(request);
+      if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+      const ch = parsed.data.channel === 'sms' ? 'SMS' : 'Email';
+      const summary = sanitizeText(parsed.data.summary || `Abrió ${ch} prellenado desde su cuenta personal.`, 400);
+      const note = await addLeadNote(db, TENANT_ID, subId, `${actorName} (${ch})`, summary);
+      return jsonResponse(request, 201, { ok: true, note });
     }
   }
 
