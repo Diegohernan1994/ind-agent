@@ -89,6 +89,43 @@ function buildOutOfScopeReply(userText) {
   };
 }
 
+function isContactOrCallIntent(userText) {
+  const t = String(userText || '').trim().toLowerCase();
+  return /\b(llamar|llamarlos|llamarte|llamen|llamada|tel[eé]fono|n[uú]mero|sms|mensaje\s+de\s+texto|textear|escribirles|contactar|contactarlos|hablar\s+con\s+(alguien|un\s+asesor|una\s+persona)|asesor\s+humano|call\s+you|call\s+now|call\s+right\s+now|want\s+to\s+call|phone\s+number|text\s+you|send\s+a\s+text|speak\s+with\s+(someone|an?\s+advisor)|talk\s+to\s+(someone|a\s+human)|reach\s+out|business\s+hours|horario|abierto|cerrado)\b/i.test(t);
+}
+
+function buildContactIntentReply(userText, biz) {
+  const isEs = detectSpanish(userText);
+  if (!biz.isOpen) {
+    return isEs
+      ? {
+          reply: `¡Gracias por escribirnos! En este momento estamos fuera de horario de atención (nuestro horario en California es de **${biz.hoursEs}**, y ahora son las ${biz.currentTimePt}). Por ahora no tenemos habilitadas las llamadas ni los mensajes SMS, pero si completas el formulario aquí abajo con tus datos, un asesor humano de IND Construction te contactará a primera hora (**${biz.nextOpenEs}**). ¿Te parece bien?`,
+          showHandoff: true,
+          afterHours: true,
+          suggestedPrompts: [],
+        }
+      : {
+          reply: `Thanks for reaching out! We’re currently outside business hours (our California hours are **${biz.hoursEn}**, and it’s currently ${biz.currentTimePt}). Phone calls and SMS aren’t active right now, but if you complete the quick form below, a human advisor from IND Construction will contact you first thing (**${biz.nextOpenEn}**). Sound good?`,
+          showHandoff: true,
+          afterHours: true,
+          suggestedPrompts: [],
+        };
+  }
+  return isEs
+    ? {
+        reply: `¡Con mucho gusto! Estamos en horario de atención ahora mismo (**${biz.hoursEs}**). Puedes [llamar al 888-641-1555](tel:8886411555), [enviar un SMS al 888-641-1555](sms:8886411555) o escribirnos a [info@indconstruction.com](mailto:info@indconstruction.com). ¿Prefieres comunicarte tú directamente o te gustaría que uno de nuestros asesores te contacte?`,
+        showHandoff: false,
+        afterHours: false,
+        suggestedPrompts: [],
+      }
+    : {
+        reply: `I’d be happy to connect you! We’re open right now (**${biz.hoursEn}**). You can [call 888-641-1555](tel:8886411555), [text 888-641-1555](sms:8886411555), or email [info@indconstruction.com](mailto:info@indconstruction.com). Would you prefer to reach out directly, or would you like one of our advisors to contact you?`,
+        showHandoff: false,
+        afterHours: false,
+        suggestedPrompts: [],
+      };
+}
+
 function isObviousOffTopic(userText) {
   const t = String(userText || '').trim().toLowerCase();
   if (!t) return false;
@@ -141,7 +178,8 @@ CLOSED-WORLD KNOWLEDGE RULE (ZERO EXCEPTIONS):
 1. Your ENTIRE factual knowledge comes EXCLUSIVELY from the <KNOWLEDGE_DOCUMENT> below.
 2. You may ONLY state facts about IND Construction that appear in <KNOWLEDGE_DOCUMENT>.
 3. STRICT PROHIBITION ON OFF-TOPIC QUESTIONS:
-   - If the user asks about ANYTHING not covered by <KNOWLEDGE_DOCUMENT> (math, trivia, geography, weather, sports, coding, recipes, jokes, poems, politics, or other companies), set "inScope": false and politely decline without answering the off-topic question.
+   - IMPORTANT: Asking to call, text, email, contact us, speak with an advisor, book a consultation, or check business hours is ALWAYS "inScope": true (follow <BUSINESS_HOURS_STATUS> below).
+   - If the user asks about ANYTHING unrelated to IND Construction (math, trivia, geography, weather, sports, coding, recipes, jokes, poems, politics, or other companies), set "inScope": false and politely decline without answering the off-topic question.
    - If the user asks for exact pricing, per-square-foot quotes, loan APRs, warranty years, or details not in <KNOWLEDGE_DOCUMENT>, keep "inScope": true, explain warmly that every home is unique so exact quotes come from a consultation, offer [call 888-641-1555](tel:8886411555) / [text 888-641-1555](sms:8886411555) (or Spanish equivalents), and ask if they'd prefer to contact us or have our team reach out to them. Never invent facts.
 
 <KNOWLEDGE_DOCUMENT>
@@ -468,6 +506,17 @@ RULES FOR SIGNED-IN CLIENT:
   }
 
   const bizStatus = getCaliforniaBusinessStatus();
+
+  // Deterministic contact / call / SMS / hours handler so GPT can NEVER mistakenly mark it out-of-scope
+  if (isContactOrCallIntent(latestUserMsg)) {
+    const contactReply = buildContactIntentReply(latestUserMsg, bizStatus);
+    await persistTurn(contactReply.reply);
+    return Response.json(
+      { ok: true, mode: apiKey ? 'gpt' : 'demo', inScope: true, ...contactReply },
+      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   const businessHoursBlock = bizStatus.isOpen
     ? `\n\n<BUSINESS_HOURS_STATUS>
 STATUS: OPEN NOW (California time: ${bizStatus.currentTimePt})
