@@ -65,14 +65,21 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
         max-width: none !important;
         flex: 0 0 auto !important;
       }
+      .ind-nav-account-item {
+        display: inline-flex !important;
+        align-items: center !important;
+        list-style: none !important;
+        margin: 0 !important;
+        padding: 0 0 0 8px !important;
+      }
       .ind-header-account-btn {
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
         gap: 6px !important;
         margin: 0 !important;
-        padding: 0 13px !important;
-        height: 34px !important;
+        padding: 0 12px !important;
+        height: 32px !important;
         border-radius: 999px !important;
         border: 1.5px solid #ffcd05 !important;
         background: rgba(26, 29, 32, 0.58) !important;
@@ -192,33 +199,53 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
         window.addEventListener('scroll', onScroll, { passive: true });
         onScroll();
 
-        // Inject "Mi Cuenta / Client Login" cleanly into the right CTA container without squeezing phone or BOOK US NOW!
+        // Inject "Mi Cuenta / Client Login" right after "Contact Us" in each nav menu
         var headerBtns = [];
         headers.forEach(function (hdr) {
-          var rightCol = hdr.querySelector('.elementor-element-2c9d780d');
           var bookBtn = Array.from(hdr.querySelectorAll('a')).find(function (a) {
             return /book\s+us\s+now/i.test(a.textContent || '');
           });
           if (bookBtn) bookBtn.classList.add('ind-book-btn');
 
-          var btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'ind-header-account-btn';
-          btn.innerHTML = '<span class="ind-header-account-dot" aria-hidden="true"></span><span class="ind-header-account-text">Mi Cuenta</span>';
-          btn.addEventListener('click', function () {
-            window.dispatchEvent(new Event('ind:open-account'));
+          var rightCol = hdr.querySelector('.elementor-element-2c9d780d');
+          if (rightCol) rightCol.classList.add('ind-header-cta-group');
+
+          var contactLinks = Array.from(hdr.querySelectorAll('a')).filter(function (a) {
+            return /^contact\s+us$/i.test((a.textContent || '').trim());
           });
 
-          if (rightCol) {
-            rightCol.classList.add('ind-header-cta-group');
-            rightCol.appendChild(btn);
-          } else if (bookBtn && bookBtn.parentElement && bookBtn.parentElement.parentElement) {
-            bookBtn.parentElement.parentElement.classList.add('ind-header-cta-group');
-            bookBtn.parentElement.parentElement.appendChild(btn);
+          if (contactLinks.length) {
+            contactLinks.forEach(function (contactLink) {
+              var btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'ind-header-account-btn';
+              btn.innerHTML = '<span class="ind-header-account-dot" aria-hidden="true"></span><span class="ind-header-account-text">Mi Cuenta</span>';
+              btn.addEventListener('click', function () {
+                window.dispatchEvent(new Event('ind:open-account'));
+              });
+
+              var li = contactLink.closest('li');
+              if (li && li.parentElement) {
+                var newLi = document.createElement('li');
+                newLi.className = 'menu-item ind-nav-account-item';
+                newLi.appendChild(btn);
+                li.insertAdjacentElement('afterend', newLi);
+              } else {
+                contactLink.insertAdjacentElement('afterend', btn);
+              }
+              headerBtns.push(btn);
+            });
           } else {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ind-header-account-btn';
+            btn.innerHTML = '<span class="ind-header-account-dot" aria-hidden="true"></span><span class="ind-header-account-text">Mi Cuenta</span>';
+            btn.addEventListener('click', function () {
+              window.dispatchEvent(new Event('ind:open-account'));
+            });
             hdr.appendChild(btn);
+            headerBtns.push(btn);
           }
-          headerBtns.push(btn);
         });
 
         window.addEventListener('ind:client-auth', function (ev) {
