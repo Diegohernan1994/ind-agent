@@ -1167,6 +1167,7 @@
     let suggested: string[] = [];
     let shouldShowHandoff = false;
     let isAfterHours = false;
+    let openAuthMode: 'none' | 'login' | 'register' = 'none';
     let responseMode = '';
 
     try {
@@ -1182,6 +1183,9 @@
         suggested = Array.isArray(data.suggestedPrompts) ? data.suggestedPrompts : [];
         shouldShowHandoff = Boolean(data.showHandoff);
         isAfterHours = Boolean(data.afterHours);
+        if (data.openAuth === 'login' || data.openAuth === 'register') {
+          openAuthMode = data.openAuth;
+        }
       } else {
         fullReply = data.error || 'Sorry, I hit a snag. Please try again in a moment.';
       }
@@ -1257,7 +1261,9 @@
       aiDiv.removeAttribute('data-live');
       streaming = false;
       syncBarState();
-      if (shouldShowHandoff && handoffForm) {
+      if (openAuthMode !== 'none' && !currentClient) {
+        window.dispatchEvent(new CustomEvent('ind:open-account', { detail: { mode: openAuthMode } }));
+      } else if (shouldShowHandoff && handoffForm) {
         setHandoffLanguage();
         if (handoffStatus) handoffStatus.textContent = '';
         const compact = matchMedia('(max-width: 540px) and (max-height: 510px)').matches;
@@ -1643,12 +1649,14 @@
     }
   });
 
-  // External trigger from the page header "Mi Cuenta / Client Login" button
-  window.addEventListener('ind:open-account', () => {
+  // External trigger from the page header "Mi Cuenta / Client Login" button or Indie chat intent
+  window.addEventListener('ind:open-account', (ev) => {
+    const mode = (ev as CustomEvent<{ mode?: 'login' | 'register' }>)?.detail?.mode;
     if (panel?.hidden) {
       document.getElementById('swift-ai-toggle')?.click();
     }
     if (acctPanel) {
+      if (mode === 'login' || mode === 'register') setAcctMode(mode);
       acctPanel.hidden = false;
       acctBtn?.setAttribute('aria-expanded', 'true');
       if (whyAiPanel) whyAiPanel.hidden = true;

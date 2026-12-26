@@ -108,7 +108,8 @@ ${IND_KNOWLEDGE_DOC}
 Respond ONLY with valid JSON matching this schema:
 {
   "reply": "Your natural, warm, human response",
-  "showHandoff": true or false (true when the visitor wants our team to contact them, wants a quote/consultation, or asks to call/talk while we are outside business hours)
+  "showHandoff": true or false (true when the visitor wants our team to contact them, wants a quote/consultation, or asks to call/talk while we are outside business hours),
+  "openAuth": "none" | "login" | "register" ("login" if a signed-out visitor asks to sign in / says they already have an account; "register" if they ask to create an account / save this chat; otherwise "none". NEVER ask the visitor to type their password in the chat message.)
 }`;
 }
 
@@ -280,6 +281,10 @@ export async function onRequestPost({ request, env }) {
       ]).catch(() => {});
     }
 
+    const openAuth = !clientSession?.profile && (parsed.openAuth === 'login' || parsed.openAuth === 'register')
+      ? parsed.openAuth
+      : 'none';
+
     return Response.json(
       {
         ok: true,
@@ -287,6 +292,7 @@ export async function onRequestPost({ request, env }) {
         afterHours: !biz.isOpen,
         reply: finalReply,
         showHandoff: Boolean(parsed.showHandoff),
+        openAuth,
         suggestedPrompts: [],
       },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
