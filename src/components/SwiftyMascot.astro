@@ -2841,15 +2841,26 @@
     border: 1px solid #ffd5c7 !important;
   }
 
-  /* Client Account Panel — clean 1-column full-width, zero overflow! */
+  /* Client Account In-Chat Popup Modal — clean centered overlay over chat, zero overflow! */
+  #swift-ai-widget #swift-ai-panel {
+    position: relative !important;
+  }
   #swift-ai-widget .askb__client-panel {
-    margin: 10px 14px 12px !important;
-    padding: 14px !important;
-    border-radius: 14px !important;
-    background: #f8f7f5 !important;
-    border: 1px solid #e5e5df !important;
+    position: absolute !important;
+    left: 14px !important;
+    right: 14px !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    z-index: 30 !important;
+    margin: 0 !important;
+    padding: 16px !important;
+    border-radius: 16px !important;
+    background: #ffffff !important;
+    border: 1.5px solid #f04a23 !important;
+    box-shadow: 0 22px 54px rgba(26, 29, 32, 0.34), 0 0 0 999px rgba(26, 29, 32, 0.42) !important;
     width: auto !important;
     max-width: calc(100% - 28px) !important;
+    max-height: calc(100% - 88px) !important;
     overflow-y: auto !important;
   }
   #swift-ai-widget .askb__client-panel .handoff-grid,
@@ -2930,13 +2941,7 @@
     cursor: pointer !important;
   }
 
-  /* When account panel is open, hide intro/chips/tabs cleanly so nothing squishes or overlaps */
-  #swift-ai-widget #swift-ai-panel:has(#ind-client-panel:not([hidden])) .askb__intro,
-  #swift-ai-widget #swift-ai-panel:has(#ind-client-panel:not([hidden])) .askb__chips,
-  #swift-ai-widget #swift-ai-panel:has(#ind-client-panel:not([hidden])) .chat-quick-tabs,
-  #swift-ai-widget #swift-ai-panel:has(#ind-client-panel:not([hidden])) .askb__log {
-    display: none !important;
-  }
+  /* Keep chat visible dimmed behind the in-chat account popup (no hiding of log/intro) */
 
   /* Composer bar crisp alignment */
   #swift-ai-widget .askb__dock {
