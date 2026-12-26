@@ -1,0 +1,1407 @@
+---
+export function getStaticPaths() {
+  return [
+    { params: { slug: 'ethan' }, props: { repName: 'Ethan Parker' } },
+    { params: { slug: 'noah' }, props: { repName: 'Noah Brooks' } },
+    { params: { slug: 'liam' }, props: { repName: 'Liam Carter' } },
+    { params: { slug: 'mason' }, props: { repName: 'Mason Hayes' } },
+  ];
+}
+
+const { slug } = Astro.params;
+const { repName } = Astro.props;
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <title>{repName} · Mi Escritorio IA | IND Construction</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/svg+xml" href="/media/ind-logo-dark.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Fustat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <style is:inline>
+      :root {
+        --bg: #f6f6f4;
+        --surface: #ffffff;
+        --ink: #1a1d20;
+        --muted: #5b6066;
+        --border: #e2e2dc;
+        --orange: #f04a23;
+        --orange-dark: #d23b18;
+        --gold: #ffcd05;
+        --dark-bg: #111014;
+        --dark-sidebar: #0d0d11;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        font-family: 'Fustat', system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        height: 100%;
+      }
+      .rep-shell {
+        display: grid;
+        grid-template-columns: 248px minmax(0, 1fr);
+        min-height: 100dvh;
+      }
+      .rep-shell.dark-mode {
+        background: var(--dark-bg);
+        color: #f8f6ff;
+      }
+      .rep-sidebar {
+        background: var(--dark-sidebar);
+        color: #e6e3df;
+        padding: 22px 16px 18px;
+        display: flex;
+        flex-direction: column;
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .rep-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 6px 18px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .rep-brand img { height: 28px; width: auto; }
+      .rep-brand-pill {
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        padding: 3px 7px;
+        border-radius: 6px;
+        background: #2b1812;
+        color: var(--gold);
+        border: 1px solid rgba(240, 74, 35, 0.5);
+        text-transform: uppercase;
+      }
+      .rep-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 18px;
+        flex: 1;
+      }
+      .rep-nav-btn {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 11px 12px;
+        border-radius: 12px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #c2beb8;
+        font-family: inherit;
+        font-size: 14.5px;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: left;
+        transition: all 0.15s ease;
+      }
+      .rep-nav-btn:hover {
+        background: rgba(255, 255, 255, 0.06);
+        color: #ffffff;
+      }
+      .rep-nav-btn.active {
+        background: linear-gradient(100deg, #3a1a12, #241714);
+        border-color: rgba(240, 74, 35, 0.45);
+        color: #ffffff;
+      }
+      .rep-nav-btn svg {
+        width: 18px;
+        height: 18px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+      }
+      .rep-nav-btn.active svg { color: #ff6b45; }
+      .rep-side-footer {
+        padding-top: 14px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .rep-profile-chip {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .rep-avatar-init {
+        width: 38px;
+        height: 38px;
+        min-width: 38px;
+        border-radius: 50%;
+        background: #1a1d20;
+        border: 2px solid var(--orange);
+        color: var(--gold);
+        font-weight: 800;
+        font-size: 13px;
+        display: grid;
+        place-items: center;
+      }
+      .rep-profile-chip strong {
+        display: block;
+        font-size: 14px;
+        color: #ffffff;
+      }
+      .rep-profile-chip span {
+        display: block;
+        font-size: 11.5px;
+        color: #a49f99;
+      }
+
+      /* Main Workspace */
+      .rep-main {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 100dvh;
+      }
+      .rep-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 24px;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+      }
+      .rep-shell.dark-mode .rep-topbar {
+        background: transparent;
+        border-bottom-color: rgba(255, 255, 255, 0.08);
+      }
+      .rep-topbar-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .rep-topbar h1 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 800;
+      }
+      .rep-topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .rep-menu-btn {
+        display: none;
+        padding: 7px 11px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: transparent;
+        color: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .lang-pill {
+        display: inline-flex;
+        padding: 2px;
+        border-radius: 10px;
+        background: #ecece6;
+        border: 1px solid var(--border);
+      }
+      .rep-shell.dark-mode .lang-pill {
+        background: #222024;
+        border-color: rgba(255, 255, 255, 0.12);
+      }
+      .lang-pill button {
+        border: none;
+        background: transparent;
+        color: #6b7280;
+        font-size: 11.5px;
+        font-weight: 800;
+        padding: 5px 9px;
+        border-radius: 7px;
+        cursor: pointer;
+      }
+      .lang-pill button.active {
+        background: var(--orange);
+        color: #ffffff;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        border-radius: 10px;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        padding: 8px 14px;
+        cursor: pointer;
+        border: 1.5px solid transparent;
+        transition: all 0.15s ease;
+      }
+      .btn.primary { background: var(--orange); color: #ffffff; }
+      .btn.primary:hover { background: var(--orange-dark); }
+      .btn.ghost { background: transparent; border-color: var(--border); color: var(--ink); }
+      .btn.ghost:hover { border-color: var(--orange); }
+      .rep-shell.dark-mode .btn.ghost {
+        border-color: rgba(255, 255, 255, 0.16);
+        color: #f3f1ed;
+      }
+      .shift-pill {
+        font-size: 11.5px;
+        font-weight: 800;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #ecfdf5;
+        color: #047857;
+      }
+      .shift-pill.off { background: #f3f4f6; color: #6b7280; }
+      .rep-shell.dark-mode .shift-pill.off { background: rgba(255,255,255,0.09); color: #d1cdc7; }
+
+      .rep-content {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .rep-tab { display: none; padding: 22px 24px; }
+      .rep-tab.active { display: block; }
+      #tab-agent.active {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        padding: 0;
+        min-height: calc(100dvh - 64px);
+      }
+
+      /* Dark Indie Agent Desk */
+      .indie-desk {
+        position: relative;
+        isolation: isolate;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        background: radial-gradient(ellipse at 50% 38%, #261712 0%, #151417 48%, #0f0f12 100%);
+        overflow: hidden;
+      }
+      .indie-desk::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background: url('/crm/waves.svg') center 46% / 100% 78% no-repeat;
+        opacity: 0.9;
+      }
+      .indie-desk.has-messages::before { opacity: 0.15; }
+      .indie-hero {
+        text-align: center;
+        margin: auto 0 14px;
+        padding: 36px 20px 10px;
+      }
+      .indie-desk.has-messages .indie-hero { display: none; }
+      .indie-emblem {
+        width: 108px;
+        height: 108px;
+        margin: 0 auto 14px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(240, 74, 35, 0.3), rgba(255, 205, 5, 0.08) 65%, transparent);
+        display: grid;
+        place-items: center;
+      }
+      .indie-hero h2 {
+        margin: 0;
+        font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+        font-weight: 800;
+        color: #ffffff;
+      }
+      .indie-hero h2 em {
+        font-style: normal;
+        background: linear-gradient(110deg, #f04a23, #ffcd05);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .indie-hero p {
+        margin: 8px auto 0;
+        max-width: 520px;
+        font-size: 14px;
+        color: #b7b2ac;
+      }
+      .indie-thread {
+        flex: 1;
+        overflow-y: auto;
+        width: 100%;
+        max-width: 820px;
+        margin: 0 auto;
+        padding: 20px 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .msg-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        max-width: 84%;
+      }
+      .msg-row.user { align-self: flex-end; flex-direction: row-reverse; }
+      .msg-av {
+        width: 34px;
+        height: 34px;
+        min-width: 34px;
+        border-radius: 50%;
+        background: #1a1d20;
+        border: 1.5px solid var(--gold);
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+      }
+      .msg-bubble {
+        padding: 13px 16px;
+        border-radius: 16px;
+        font-size: 14.5px;
+        line-height: 1.55;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .msg-row.assistant .msg-bubble {
+        background: rgba(28, 26, 29, 0.94);
+        border: 1px solid rgba(255, 205, 5, 0.22);
+        color: #f6f4f0;
+        border-top-left-radius: 4px;
+      }
+      .msg-row.user .msg-bubble {
+        background: linear-gradient(135deg, #f04a23, #d23b18);
+        color: #ffffff;
+        border-top-right-radius: 4px;
+      }
+      .msg-meta {
+        display: block;
+        margin-top: 6px;
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        opacity: 0.65;
+      }
+      .action-badge {
+        display: inline-block;
+        margin-top: 8px;
+        margin-right: 6px;
+        font-size: 11px;
+        font-weight: 800;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(255, 205, 5, 0.16);
+        color: var(--gold);
+        border: 1px solid rgba(255, 205, 5, 0.4);
+      }
+      .indie-bottom {
+        width: 100%;
+        max-width: 820px;
+        margin: 0 auto;
+        padding: 10px 20px 26px;
+      }
+      .indie-composer {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px 8px 18px;
+        border-radius: 20px;
+        background: linear-gradient(120deg, #252224, #1b191c) padding-box,
+                    linear-gradient(125deg, #f04a23 0%, #4a3a33 45%, #ffcd05 100%) border-box;
+        border: 1.5px solid transparent;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      }
+      .indie-composer input {
+        flex: 1;
+        min-width: 0;
+        background: transparent;
+        border: none;
+        outline: none;
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 15px;
+        padding: 8px 0;
+      }
+      .indie-composer input::placeholder { color: #a9a39d; }
+      .indie-send {
+        width: 42px;
+        height: 42px;
+        min-width: 42px;
+        border-radius: 50%;
+        border: none;
+        background: var(--orange);
+        color: #ffffff;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+      }
+      .indie-send:hover { background: var(--orange-dark); }
+      .indie-chips {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .indie-chip {
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.05);
+        color: #e6e2dc;
+        border-radius: 999px;
+        padding: 7px 14px;
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .indie-chip:hover {
+        border-color: var(--orange);
+        background: rgba(240, 74, 35, 0.18);
+        color: #ffffff;
+      }
+
+      /* Standard CRM Cards, Tables, Kanban, Tasks */
+      .card {
+        background: var(--surface);
+        border: 1.5px solid var(--border);
+        border-radius: 16px;
+        padding: 18px;
+        margin-bottom: 16px;
+      }
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 14px;
+        margin-bottom: 16px;
+      }
+      .kpi-card {
+        background: var(--surface);
+        border: 1.5px solid var(--border);
+        border-radius: 14px;
+        padding: 16px;
+      }
+      .kpi-card span { display: block; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+      .kpi-card strong { display: block; font-size: 26px; font-weight: 800; color: var(--ink); margin-top: 4px; }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        margin-bottom: 14px;
+      }
+      .toolbar input, .toolbar select {
+        padding: 9px 12px;
+        border-radius: 10px;
+        border: 1.5px solid var(--border);
+        font-family: inherit;
+        font-size: 13.5px;
+        background: #ffffff;
+      }
+      .toolbar input { flex: 1; min-width: 200px; }
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+      th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid #ecece6; }
+      th { font-size: 11.5px; text-transform: uppercase; color: var(--muted); font-weight: 800; }
+      tbody tr:hover { background: #fafaf7; cursor: pointer; }
+      .stage-pill {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 800;
+        background: #f3f3ef;
+        color: var(--ink);
+      }
+      .stage-pill.new { background: #fef3c7; color: #92400e; }
+      .stage-pill.contacted { background: #e0f2fe; color: #075985; }
+      .stage-pill.qualified { background: #ede9fe; color: #5b21b6; }
+      .stage-pill.proposal { background: #ffedd5; color: #9a3412; }
+      .stage-pill.won { background: #dcfce7; color: #166534; }
+      .stage-pill.lost { background: #fee2e2; color: #991b1b; }
+      .call-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: 8px;
+        background: #fff1ed;
+        color: var(--orange-dark);
+        text-decoration: none;
+        font-weight: 700;
+        font-size: 12.5px;
+      }
+      .call-link:hover { background: var(--orange); color: #ffffff; }
+
+      /* Kanban */
+      .kanban-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 14px;
+      }
+      .kanban-col {
+        background: #efefea;
+        border-radius: 14px;
+        padding: 12px;
+        min-height: 300px;
+      }
+      .kanban-col-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+        font-weight: 800;
+        font-size: 13px;
+      }
+      .kanban-card {
+        background: #ffffff;
+        border: 1.5px solid var(--border);
+        border-radius: 12px;
+        padding: 12px;
+        margin-bottom: 10px;
+        cursor: pointer;
+      }
+      .kanban-card:hover { border-color: var(--orange); }
+      .kanban-card strong { display: block; font-size: 14px; }
+      .kanban-card small { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+      /* Tasks & Timeline */
+      .task-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 14px;
+        border: 1px solid #ecece6;
+        border-radius: 12px;
+        margin-bottom: 8px;
+        background: #fafaf8;
+      }
+      .task-item.done { opacity: 0.6; text-decoration: line-through; }
+      .tl-item {
+        display: flex;
+        gap: 12px;
+        padding: 12px 14px;
+        border: 1px solid #ecece6;
+        border-radius: 12px;
+        margin-bottom: 8px;
+        background: #fafaf8;
+      }
+      .tl-dot { width: 10px; height: 10px; min-width: 10px; border-radius: 50%; margin-top: 6px; background: var(--orange); }
+
+      /* Drawer & Dialog */
+      .drawer-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(17, 16, 20, 0.55);
+        display: flex;
+        justify-content: flex-end;
+        z-index: 90;
+      }
+      .drawer-backdrop[hidden] { display: none; }
+      .drawer-panel {
+        width: min(460px, 96vw);
+        background: #ffffff;
+        color: var(--ink);
+        height: 100%;
+        overflow-y: auto;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+      .field label { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; }
+      .field input, .field select, .field textarea {
+        padding: 9px 11px;
+        border-radius: 10px;
+        border: 1.5px solid var(--border);
+        font-family: inherit;
+        font-size: 14px;
+      }
+      .note-box {
+        background: #f6f6f4;
+        border-left: 3px solid var(--orange);
+        padding: 9px 12px;
+        border-radius: 8px;
+        margin-bottom: 8px;
+        font-size: 13px;
+      }
+      dialog.rep-dlg {
+        border: none;
+        border-radius: 18px;
+        padding: 20px;
+        width: min(440px, 94vw);
+        box-shadow: 0 24px 60px rgba(0,0,0,0.3);
+      }
+      dialog.rep-dlg::backdrop { background: rgba(17,16,20,0.55); }
+
+      @media (max-width: 860px) {
+        .rep-shell { grid-template-columns: 1fr; }
+        .rep-sidebar {
+          position: fixed;
+          inset: 0 auto 0 0;
+          width: 260px;
+          z-index: 80;
+          transform: translateX(-100%);
+          transition: transform 0.2s ease;
+        }
+        .rep-sidebar.open { transform: translateX(0); }
+        .rep-menu-btn { display: inline-flex; }
+        .rep-topbar { padding: 12px 14px; }
+        .rep-tab { padding: 14px; }
+        .msg-row { max-width: 94%; }
+      }
+    </style>
+  </head>
+  <body data-rep-slug={slug} data-rep-name={repName}>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="indie-mascot" viewBox="0 0 120 120" fill="none">
+        <defs>
+          <linearGradient id="im-body" x1="22" y1="10" x2="98" y2="108" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#2A2F35" />
+            <stop offset="0.55" stop-color="#1A1D20" />
+            <stop offset="1" stop-color="#F04A23" />
+          </linearGradient>
+          <linearGradient id="im-beak" x1="52" y1="60" x2="68" y2="76" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#FFCD05" />
+            <stop offset="1" stop-color="#F0A500" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="60" cy="111" rx="26" ry="3.8" fill="#1A1D20" opacity=".28" />
+        <path d="M27 64C17 68 13 80 18 91C22 97 30 96 34 89L36 72Z" fill="#F04A23" />
+        <path d="M92 63C104 56 112 63 109 76C106 86 96 91 88 86L84 70Z" fill="#F04A23" />
+        <path d="M31 62C31 40 43 26 60 26C77 26 89 40 89 62V88C89 99 77 106 60 106C43 106 31 99 31 88V62Z" fill="url(#im-body)" />
+        <path d="M40 77C40 69 49 66 60 66C71 66 80 69 80 77V92C80 100 71 105 60 105C49 105 40 100 40 92V77Z" fill="#FFFFFF" />
+        <path d="M51 80L60 73L69 80" stroke="#F04A23" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+        <text x="60" y="93" text-anchor="middle" fill="#1A1D20" font-family="system-ui, sans-serif" font-weight="900" font-size="11.5" letter-spacing="0.6">IND</text>
+        <rect x="49" y="95.5" width="22" height="2.4" rx="1.2" fill="#FFCD05" />
+        <rect x="25" y="47" width="7" height="14" rx="3.5" fill="#1A1D20" stroke="#F04A23" stroke-width="1" />
+        <rect x="88" y="47" width="7" height="14" rx="3.5" fill="#1A1D20" stroke="#F04A23" stroke-width="1" />
+        <circle cx="91.5" cy="54" r="2.1" fill="#FFCD05" />
+        <rect x="35" y="40" width="50" height="24" rx="12" fill="#1A1D20" stroke="#FFCD05" stroke-width="1.8" />
+        <ellipse cx="48.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+        <circle cx="49.8" cy="50.6" r="1.7" fill="#F04A23" />
+        <ellipse cx="71.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+        <circle cx="72.8" cy="50.6" r="1.7" fill="#F04A23" />
+        <path d="M54 60C56 58.2 64 58.2 66 60L60 69.5L54 60Z" fill="url(#im-beak)" />
+        <path d="M29 34C29 16 42 7 60 7C78 7 91 16 91 34Z" fill="#FFCD05" stroke="#1A1D20" stroke-width="1.6" />
+        <rect x="23" y="31" width="74" height="6.5" rx="3.25" fill="#F04A23" stroke="#1A1D20" stroke-width="1.4" />
+        <rect x="51" y="18" width="18" height="10" rx="2.5" fill="#1A1D20" />
+        <text x="60" y="25.8" text-anchor="middle" fill="#FFCD05" font-family="system-ui, sans-serif" font-weight="900" font-size="6.8">IND</text>
+      </symbol>
+    </svg>
+
+    <div class="rep-shell dark-mode" id="rep-shell">
+      <!-- EXCLUSIVE SALES REP SIDEBAR (ZERO LINKS TO COMPANY CRM) -->
+      <aside class="rep-sidebar" id="rep-sidebar">
+        <div class="rep-brand">
+          <img src="/media/ind-logo.svg" alt="IND Construction" />
+          <span class="rep-brand-pill" data-t="brand_pill">MI CRM</span>
+        </div>
+
+        <nav class="rep-nav" aria-label="Mi CRM">
+          <button type="button" class="rep-nav-btn active" data-tab="agent">
+            <svg viewBox="0 0 24 24"><path d="M10 3c.8 6.4 2.6 8.2 9 9-6.4.8-8.2 2.6-9 9-.8-6.4-2.6-8.2-9-9 6.4-.8 8.2-2.6 9-9Z"/></svg>
+            <span data-t="nav_agent">Mi Agente IA</span>
+          </button>
+          <button type="button" class="rep-nav-btn" data-tab="leads">
+            <svg viewBox="0 0 24 24"><circle cx="10" cy="9" r="3"/><path d="M5 18c.4-5.2 9.6-5.2 10 0"/><rect x="3" y="3" width="18" height="18" rx="3"/></svg>
+            <span data-t="nav_leads">Mis Leads y Contactos</span>
+          </button>
+          <button type="button" class="rep-nav-btn" data-tab="pipeline">
+            <svg viewBox="0 0 24 24"><path d="M6 7v6m6-6v10m6-10v3"/><rect x="2" y="3" width="20" height="18" rx="3"/></svg>
+            <span data-t="nav_pipeline">Mi Pipeline Kanban</span>
+          </button>
+          <button type="button" class="rep-nav-btn" data-tab="tasks">
+            <svg viewBox="0 0 24 24"><path d="m8 12 3 3 9-10M20 12v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h9"/></svg>
+            <span data-t="nav_tasks">Mis Tareas y Seguimiento</span>
+          </button>
+          <button type="button" class="rep-nav-btn" data-tab="summary">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.7"/></svg>
+            <span data-t="nav_summary">Mi Resumen / Actividad</span>
+          </button>
+        </nav>
+
+        <div class="rep-side-footer">
+          <div class="rep-profile-chip">
+            <div class="rep-avatar-init" id="side-initials">--</div>
+            <div>
+              <strong id="side-name">{repName}</strong>
+              <span id="side-sub">IND Construction</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="rep-main">
+        <header class="rep-topbar">
+          <div class="rep-topbar-left">
+            <button type="button" class="rep-menu-btn" id="rep-menu-btn">☰</button>
+            <h1 id="topbar-title" data-t="nav_agent">Mi Agente IA</h1>
+            <span class="shift-pill off" id="topbar-shift">--</span>
+          </div>
+          <div class="rep-topbar-actions">
+            <div class="lang-pill" role="group" aria-label="Idioma">
+              <button type="button" data-lang="en">EN</button>
+              <button type="button" class="active" data-lang="es">ES</button>
+            </div>
+            <button type="button" class="btn ghost" id="btn-refresh" data-t="btn_refresh">Actualizar</button>
+            <button type="button" class="btn ghost" id="btn-reset-chat" data-t="btn_new_chat">Nuevo chat</button>
+          </div>
+        </header>
+
+        <main class="rep-content">
+          <!-- TAB 1: MI AGENTE IA (DARK FULL-SCREEN INDIE DESK) -->
+          <section class="rep-tab active" id="tab-agent">
+            <div class="indie-desk" id="indie-desk">
+              <div class="indie-hero">
+                <div class="indie-emblem">
+                  <svg width="86" height="86" aria-hidden="true"><use href="#indie-mascot"/></svg>
+                </div>
+                <h2 id="hero-greeting">Hola, ¿qué revisamos <em>hoy?</em></h2>
+                <p id="hero-sub" data-t="hero_sub">Tu asistente personal de ventas Indie. Pregunta por tus leads, redacta mensajes o pídeme actualizar etapas, notas y tareas.</p>
+              </div>
+
+              <div class="indie-thread" id="chat-thread" role="log" aria-live="polite"></div>
+
+              <div class="indie-bottom">
+                <form class="indie-composer" id="chat-form">
+                  <input id="chat-input" type="text" maxlength="800" autocomplete="off" placeholder="Pregúntale a Indie o pídele actualizar un lead, agregar nota o crear tarea..." />
+                  <button type="submit" class="indie-send" id="chat-send" aria-label="Enviar">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-7 7 7-7 7 7"/></svg>
+                  </button>
+                </form>
+                <div class="indie-chips" id="chat-chips">
+                  <button type="button" class="indie-chip" data-chip="summary" data-t="chip_summary">Resumen de mi pipeline</button>
+                  <button type="button" class="indie-chip" data-chip="call" data-t="chip_call">¿A quién llamo primero?</button>
+                  <button type="button" class="indie-chip" data-chip="sms" data-t="chip_sms">Redactar SMS de seguimiento</button>
+                  <button type="button" class="indie-chip" data-chip="tasks" data-t="chip_tasks">Mis tareas pendientes</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 2: MIS LEADS Y CONTACTOS -->
+          <section class="rep-tab" id="tab-leads">
+            <div class="toolbar">
+              <input id="lead-search" type="search" placeholder="Buscar por nombre, teléfono, correo o ciudad..." />
+              <select id="lead-stage-filter">
+                <option value="">Todas las etapas</option>
+                <option value="new">Nuevo</option>
+                <option value="contacted">Contactado</option>
+                <option value="qualified">Calificado</option>
+                <option value="proposal">Propuesta</option>
+                <option value="won">Ganado</option>
+                <option value="lost">Perdido</option>
+              </select>
+              <button type="button" class="btn primary" id="btn-new-lead" data-t="btn_new_lead">+ Nuevo Lead</button>
+            </div>
+            <div class="card">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-t="th_lead">Lead</th>
+                      <th data-t="th_contact">Teléfono / Correo</th>
+                      <th data-t="th_interest">Interés</th>
+                      <th data-t="th_stage">Etapa</th>
+                      <th data-t="th_sent">Recibido</th>
+                      <th data-t="th_progress">Último avance</th>
+                    </tr>
+                  </thead>
+                  <tbody id="leads-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 3: MI PIPELINE KANBAN -->
+          <section class="rep-tab" id="tab-pipeline">
+            <div class="kanban-grid" id="kanban-grid"></div>
+          </section>
+
+          <!-- TAB 4: MIS TAREAS Y SEGUIMIENTO -->
+          <section class="rep-tab" id="tab-tasks">
+            <div class="card">
+              <form id="task-form" class="toolbar" style="margin-bottom:0">
+                <input id="task-title" type="text" required maxlength="200" placeholder="Nueva tarea de seguimiento (ej. Llamar a Diego mañana 10am)..." />
+                <input id="task-due" type="date" style="flex:0 0 auto" />
+                <button type="submit" class="btn primary" data-t="btn_add_task">Agregar tarea</button>
+              </form>
+            </div>
+            <div class="card">
+              <div id="tasks-list"></div>
+            </div>
+          </section>
+
+          <!-- TAB 5: MI RESUMEN / ACTIVIDAD -->
+          <section class="rep-tab" id="tab-summary">
+            <div class="kpi-grid" id="summary-kpis"></div>
+            <div class="card">
+              <h3 style="margin-top:0" data-t="summary_tl_title">Mi Actividad Reciente</h3>
+              <div id="summary-timeline"></div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- LEAD DETAIL DRAWER (NO DELETE, NO REASSIGN) -->
+    <div class="drawer-backdrop" id="lead-drawer" hidden>
+      <div class="drawer-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h2 id="dr-name" style="margin:0;font-size:20px">Lead</h2>
+          <button type="button" class="btn ghost" id="dr-close">✕</button>
+        </div>
+        <div id="dr-contact" style="font-size:13.5px;color:#5b6066"></div>
+        <div id="dr-call-wrap"></div>
+
+        <form id="dr-edit-form">
+          <div class="field">
+            <label data-t="th_stage">Etapa</label>
+            <select id="dr-status" name="status">
+              <option value="new">Nuevo</option>
+              <option value="contacted">Contactado</option>
+              <option value="qualified">Calificado</option>
+              <option value="proposal">Propuesta</option>
+              <option value="won">Ganado</option>
+              <option value="lost">Perdido</option>
+            </select>
+          </div>
+          <div class="field">
+            <label data-t="lbl_priority">Prioridad</label>
+            <select id="dr-priority" name="priority">
+              <option value="hot">Caliente</option>
+              <option value="warm">Tibio</option>
+              <option value="cold">Frío</option>
+            </select>
+          </div>
+          <div class="field">
+            <label data-t="lbl_value">Valor estimado (USD)</label>
+            <input id="dr-value" name="deal_value" type="number" min="0" step="100" />
+          </div>
+          <button type="submit" class="btn primary" style="width:100%" data-t="btn_save">Guardar cambios</button>
+        </form>
+
+        <hr style="border:none;border-top:1px solid #e2e2dc;width:100%" />
+        <h3 style="margin:0;font-size:15px" data-t="lbl_notes">Notas y Avances</h3>
+        <form id="dr-note-form">
+          <div class="field">
+            <textarea id="dr-note-body" rows="3" required placeholder="Escribe un avance, resultado de llamada o próximo paso..."></textarea>
+          </div>
+          <button type="submit" class="btn primary" style="width:100%" data-t="btn_add_note">Agregar nota</button>
+        </form>
+        <div id="dr-notes-list"></div>
+      </div>
+    </div>
+
+    <!-- NEW LEAD DIALOG (AUTO-ASSIGNED TO THIS REP) -->
+    <dialog class="rep-dlg" id="new-lead-dlg">
+      <form id="new-lead-form">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <h3 style="margin:0" data-t="btn_new_lead">+ Nuevo Lead</h3>
+          <button type="button" class="btn ghost" id="nl-close">✕</button>
+        </div>
+        <div class="field"><label>Nombre *</label><input name="name" required maxlength="120" /></div>
+        <div class="field"><label>Teléfono</label><input name="phone" maxlength="40" /></div>
+        <div class="field"><label>Correo</label><input name="email" type="email" maxlength="160" /></div>
+        <div class="field"><label>Ciudad</label><input name="city" maxlength="100" placeholder="Burbank, CA" /></div>
+        <div class="field"><label>Interés / Proyecto</label><input name="interest" maxlength="120" placeholder="ADU / Kitchen Remodeling" /></div>
+        <div class="field"><label>Nota inicial</label><textarea name="message" rows="2"></textarea></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+          <button type="button" class="btn ghost" id="nl-cancel">Cancelar</button>
+          <button type="submit" class="btn primary">Guardar Lead</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script is:inline>
+      (() => {
+        const SLUG = document.body.dataset.repSlug || 'ethan';
+        const API_BASE = `/api/rep-desk/${encodeURIComponent(SLUG)}`;
+        const $ = (s) => document.querySelector(s);
+        const $$ = (s) => Array.from(document.querySelectorAll(s));
+        const STAGES = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'];
+
+        const DICT = {
+          es: {
+            brand_pill: 'MI CRM',
+            nav_agent: 'Mi Agente IA',
+            nav_leads: 'Mis Leads y Contactos',
+            nav_pipeline: 'Mi Pipeline Kanban',
+            nav_tasks: 'Mis Tareas y Seguimiento',
+            nav_summary: 'Mi Resumen / Actividad',
+            btn_refresh: 'Actualizar',
+            btn_new_chat: 'Nuevo chat',
+            btn_new_lead: '+ Nuevo Lead',
+            btn_add_task: 'Agregar tarea',
+            btn_save: 'Guardar cambios',
+            btn_add_note: 'Agregar nota',
+            hero_sub: 'Tu asistente personal de ventas Indie. Pregunta por tus leads, redacta mensajes o pídeme actualizar etapas, notas y tareas.',
+            chip_summary: 'Resumen de mi pipeline',
+            chip_call: '¿A quién llamo primero?',
+            chip_sms: 'Redactar SMS de seguimiento',
+            chip_tasks: 'Mis tareas pendientes',
+            th_lead: 'Lead',
+            th_contact: 'Teléfono / Correo',
+            th_interest: 'Interés',
+            th_stage: 'Etapa',
+            th_sent: 'Recibido',
+            th_progress: 'Último avance',
+            lbl_priority: 'Prioridad',
+            lbl_value: 'Valor estimado (USD)',
+            lbl_notes: 'Notas y Avances',
+            summary_tl_title: 'Mi Actividad Reciente',
+            on_shift: 'En turno ahora',
+            off_shift: 'Fuera de turno',
+            st_new: 'Nuevo',
+            st_contacted: 'Contactado',
+            st_qualified: 'Calificado',
+            st_proposal: 'Propuesta',
+            st_won: 'Ganado',
+            st_lost: 'Perdido',
+            kpi_leads: 'Mis Leads',
+            kpi_open: 'Abiertos',
+            kpi_calls: 'Llamadas',
+            kpi_tasks: 'Tareas pendientes',
+            empty_leads: 'Aún no tienes leads asignados.',
+            empty_tasks: 'No tienes tareas pendientes.',
+            empty_tl: 'Todavía no hay actividad registrada.',
+          },
+          en: {
+            brand_pill: 'MY CRM',
+            nav_agent: 'My AI Agent',
+            nav_leads: 'My Leads & Contacts',
+            nav_pipeline: 'My Pipeline Kanban',
+            nav_tasks: 'My Tasks & Follow-Ups',
+            nav_summary: 'My Summary / Activity',
+            btn_refresh: 'Refresh',
+            btn_new_chat: 'New chat',
+            btn_new_lead: '+ New Lead',
+            btn_add_task: 'Add task',
+            btn_save: 'Save changes',
+            btn_add_note: 'Add note',
+            hero_sub: 'Your personal Indie sales assistant. Ask about your leads, draft messages, or ask me to update stages, add notes, and create tasks.',
+            chip_summary: 'My pipeline summary',
+            chip_call: 'Who should I call first?',
+            chip_sms: 'Draft SMS follow-up',
+            chip_tasks: 'My pending tasks',
+            th_lead: 'Lead',
+            th_contact: 'Phone / Email',
+            th_interest: 'Interest',
+            th_stage: 'Stage',
+            th_sent: 'Received',
+            th_progress: 'Latest progress',
+            lbl_priority: 'Priority',
+            lbl_value: 'Estimated value (USD)',
+            lbl_notes: 'Notes & Progress',
+            summary_tl_title: 'My Recent Activity',
+            on_shift: 'On shift now',
+            off_shift: 'Off shift',
+            st_new: 'New',
+            st_contacted: 'Contacted',
+            st_qualified: 'Qualified',
+            st_proposal: 'Proposal',
+            st_won: 'Won',
+            st_lost: 'Lost',
+            kpi_leads: 'My Leads',
+            kpi_open: 'Open',
+            kpi_calls: 'Calls',
+            kpi_tasks: 'Open Tasks',
+            empty_leads: 'No leads assigned to you yet.',
+            empty_tasks: 'No pending tasks.',
+            empty_tl: 'No recorded activity yet.',
+          },
+        };
+
+        let lang = localStorage.getItem('ind_rep_lang') || 'es';
+        let activeTab = 'agent';
+        let state = { rep: null, leads: [], tasks: [], timeline: [], agent_messages: [], selectedLeadId: '' };
+
+        const t = (k) => (DICT[lang] || DICT.es)[k] || k;
+        function applyLang() {
+          $$('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
+          $$('.lang-pill button').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
+          $('#topbar-title').textContent = t(`nav_${activeTab}`);
+          if (state.rep) renderHeader();
+          renderLeads();
+          renderKanban();
+          renderTasks();
+          renderSummary();
+        }
+
+        function fmtCa(iso) {
+          if (!iso) return '—';
+          try {
+            const d = new Date(iso);
+            return new Intl.DateTimeFormat(lang === 'es' ? 'es-US' : 'en-US', {
+              timeZone: 'America/Los_Angeles',
+              month: 'short',
+              day: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+            }).format(d) + ' PT';
+          } catch { return iso; }
+        }
+
+        async function api(path, opts = {}) {
+          const res = await fetch(`${API_BASE}${path}`, {
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(opts.headers || {}) },
+            ...opts,
+          });
+          const data = await res.json().catch(() => null);
+          return { res, data };
+        }
+
+        function switchTab(tab) {
+          activeTab = tab;
+          $$('.rep-nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+          $$('.rep-tab').forEach((p) => p.classList.toggle('active', p.id === `tab-${tab}`));
+          $('#rep-shell').classList.toggle('dark-mode', tab === 'agent');
+          $('#topbar-title').textContent = t(`nav_${tab}`);
+          $('#btn-reset-chat').hidden = tab !== 'agent';
+          $('#rep-sidebar').classList.remove('open');
+        }
+
+        function renderHeader() {
+          const r = state.rep;
+          if (!r) return;
+          const first = String(r.name || '').split(/\s+/)[0] || r.name;
+          const init = String(r.name || 'R').split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('');
+          $('#side-initials').textContent = init;
+          $('#side-name').textContent = r.name;
+          $('#side-sub').textContent = `${r.shift_start}:00–${r.shift_end}:00 PT`;
+          const sh = $('#topbar-shift');
+          sh.className = `shift-pill${r.on_shift_now ? '' : ' off'}`;
+          sh.textContent = `${r.on_shift_now ? t('on_shift') : t('off_shift')} · ${r.shift_start}:00–${r.shift_end}:00 PT`;
+          $('#hero-greeting').innerHTML = lang === 'en'
+            ? `Hi ${first}, what shall we review <em>today?</em>`
+            : `Hola ${first}, ¿qué revisamos <em>hoy?</em>`;
+        }
+
+        function appendMsg(role, body, meta, actions = []) {
+          const thread = $('#chat-thread');
+          $('#indie-desk').classList.add('has-messages');
+          const row = document.createElement('div');
+          row.className = `msg-row ${role === 'user' ? 'user' : 'assistant'}`;
+          if (role !== 'user') {
+            const av = document.createElement('div');
+            av.className = 'msg-av';
+            av.innerHTML = '<svg width="32" height="32" aria-hidden="true"><use href="#indie-mascot"/></svg>';
+            row.appendChild(av);
+          }
+          const bubble = document.createElement('div');
+          bubble.className = 'msg-bubble';
+          bubble.textContent = body;
+          if (actions && actions.length) {
+            const wrap = document.createElement('div');
+            for (const a of actions) {
+              const b = document.createElement('span');
+              b.className = 'action-badge';
+              if (a.type === 'update_lead_stage') b.textContent = `✓ ${a.lead_name}: ${t('st_' + a.status)}`;
+              else if (a.type === 'add_lead_note') b.textContent = `✓ Nota guardada (${a.lead_name})`;
+              else if (a.type === 'create_task') b.textContent = `✓ Tarea creada: ${a.title}`;
+              wrap.appendChild(b);
+            }
+            bubble.appendChild(wrap);
+          }
+          if (meta) {
+            const m = document.createElement('span');
+            m.className = 'msg-meta';
+            m.textContent = meta;
+            bubble.appendChild(m);
+          }
+          row.appendChild(bubble);
+          thread.appendChild(row);
+          thread.scrollTop = thread.scrollHeight;
+        }
+
+        function renderChat() {
+          const thread = $('#chat-thread');
+          thread.innerHTML = '';
+          const msgs = state.agent_messages || [];
+          $('#indie-desk').classList.toggle('has-messages', msgs.length > 0);
+          for (const m of msgs) {
+            appendMsg(m.role, m.body, m.role === 'assistant' ? 'Indie · IND Construction' : (m.author_username || state.rep?.name || ''));
+          }
+        }
+
+        function renderLeads() {
+          const tbody = $('#leads-tbody');
+          tbody.innerHTML = '';
+          const q = ($('#lead-search')?.value || '').trim().toLowerCase();
+          const st = $('#lead-stage-filter')?.value || '';
+          const filtered = (state.leads || []).filter((l) => {
+            if (st && l.status !== st) return false;
+            if (!q) return true;
+            return [l.name, l.phone, l.email, l.city, l.interest].filter(Boolean).join(' ').toLowerCase().includes(q);
+          });
+          if (!filtered.length) {
+            tbody.innerHTML = `<tr><td colspan="6" style="color:#6b7280;padding:24px;text-align:center">${t('empty_leads')}</td></tr>`;
+            return;
+          }
+          for (const l of filtered) {
+            const tr = document.createElement('tr');
+            const progress = l.latest_note ? l.latest_note.body : (l.call_clicks ? `${l.call_clicks} llamadas` : '—');
+            tr.innerHTML = `
+              <td><strong>${l.name}</strong>${l.city ? `<br><small style="color:#6b7280">${l.city}</small>` : ''}</td>
+              <td>${l.phone ? `<a class="call-link" href="tel:${l.phone.replace(/[^+\d]/g,'')}" data-call-lead="${l.id}">📞 ${l.phone}</a><br>` : ''}<small>${l.email || ''}</small></td>
+              <td>${l.interest || '—'}</td>
+              <td><span class="stage-pill ${l.status}">${t('st_' + l.status)}</span></td>
+              <td>${fmtCa(l.created_at)}</td>
+              <td style="max-width:240px">${progress}</td>
+            `;
+            tr.addEventListener('click', (e) => {
+              if (e.target.closest('[data-call-lead]')) {
+                api(`/leads/${encodeURIComponent(l.id)}/call-click`, { method: 'POST' }).then(loadAll);
+                return;
+              }
+              openLeadDrawer(l.id);
+            });
+            tbody.appendChild(tr);
+          }
+        }
+
+        function renderKanban() {
+          const grid = $('#kanban-grid');
+          grid.innerHTML = '';
+          for (const st of STAGES) {
+            const items = (state.leads || []).filter((l) => l.status === st);
+            const col = document.createElement('div');
+            col.className = 'kanban-col';
+            col.innerHTML = `<div class="kanban-col-head"><span>${t('st_' + st)}</span><span>${items.length}</span></div>`;
+            for (const l of items) {
+              const card = document.createElement('div');
+              card.className = 'kanban-card';
+              card.innerHTML = `<strong>${l.name}</strong><small>${l.interest || 'Consulta'} · ${l.phone || l.email || ''}</small>`;
+              card.addEventListener('click', () => openLeadDrawer(l.id));
+              col.appendChild(card);
+            }
+            grid.appendChild(col);
+          }
+        }
+
+        function renderTasks() {
+          const box = $('#tasks-list');
+          box.innerHTML = '';
+          const tasks = state.tasks || [];
+          if (!tasks.length) {
+            box.innerHTML = `<p style="color:#6b7280">${t('empty_tasks')}</p>`;
+            return;
+          }
+          for (const tk of tasks) {
+            const row = document.createElement('div');
+            row.className = `task-item${tk.status === 'done' ? ' done' : ''}`;
+            const left = document.createElement('label');
+            left.style.display = 'flex';
+            left.style.gap = '10px';
+            left.style.alignItems = 'center';
+            left.style.cursor = 'pointer';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = tk.status === 'done';
+            cb.addEventListener('change', async () => {
+              await api(`/tasks/${encodeURIComponent(tk.id)}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ status: cb.checked ? 'done' : 'open' }),
+              });
+              await loadAll();
+            });
+            left.append(cb, document.createTextNode(tk.title));
+            const right = document.createElement('small');
+            right.style.color = '#6b7280';
+            right.textContent = tk.due_date || '';
+            row.append(left, right);
+            box.appendChild(row);
+          }
+        }
+
+        function renderSummary() {
+          const kpis = $('#summary-kpis');
+          const openLeads = (state.leads || []).filter((l) => !['won', 'lost'].includes(l.status)).length;
+          const openTasks = (state.tasks || []).filter((tk) => tk.status === 'open').length;
+          kpis.innerHTML = `
+            <div class="kpi-card"><span>${t('kpi_leads')}</span><strong>${(state.leads || []).length}</strong></div>
+            <div class="kpi-card"><span>${t('kpi_open')}</span><strong>${openLeads}</strong></div>
+            <div class="kpi-card"><span>${t('kpi_calls')}</span><strong>${state.rep?.call_clicks || 0}</strong></div>
+            <div class="kpi-card"><span>${t('kpi_tasks')}</span><strong>${openTasks}</strong></div>
+          `;
+          const tl = $('#summary-timeline');
+          tl.innerHTML = '';
+          const items = state.timeline || [];
+          if (!items.length) {
+            tl.innerHTML = `<p style="color:#6b7280">${t('empty_tl')}</p>`;
+            return;
+          }
+          for (const item of items.slice(0, 40)) {
+            const row = document.createElement('div');
+            row.className = 'tl-item';
+            row.innerHTML = `<span class="tl-dot"></span><div><div style="font-size:11.5px;color:#6b7280">${fmtCa(item.at)} · ${item.type}</div><strong>${item.title || ''}</strong><div style="font-size:13px;color:#4b5563">${item.detail || ''}</div></div>`;
+            if (item.lead_id) {
+              row.style.cursor = 'pointer';
+              row.addEventListener('click', () => openLeadDrawer(item.lead_id));
+            }
+            tl.appendChild(row);
+          }
+        }
+
+        async function openLeadDrawer(leadId) {
+          state.selectedLeadId = leadId;
+          const { res, data } = await api(`/leads/${encodeURIComponent(leadId)}`);
+          if (!res.ok || !data?.lead) return;
+          const l = data.lead;
+          $('#dr-name').textContent = l.name;
+          $('#dr-contact').textContent = [l.email, l.phone, l.city, l.interest].filter(Boolean).join(' · ');
+          $('#dr-call-wrap').innerHTML = l.phone
+            ? `<a class="call-link" id="dr-call-btn" href="tel:${l.phone.replace(/[^+\d]/g,'')}">📞 Llamar ahora (${l.phone})</a>`
+            : '';
+          $('#dr-call-btn')?.addEventListener('click', () => {
+            api(`/leads/${encodeURIComponent(l.id)}/call-click`, { method: 'POST' }).then(loadAll);
+          });
+          $('#dr-status').value = l.status || 'new';
+          $('#dr-priority').value = l.priority || 'warm';
+          $('#dr-value').value = l.deal_value || 0;
+          const notesBox = $('#dr-notes-list');
+          notesBox.innerHTML = '';
+          for (const n of l.notes || []) {
+            const div = document.createElement('div');
+            div.className = 'note-box';
+            div.innerHTML = `<div style="font-size:11px;color:#6b7280;margin-bottom:3px"><strong>${n.author}</strong> · ${fmtCa(n.created_at)}</div>${n.body}`;
+            notesBox.appendChild(div);
+          }
+          $('#lead-drawer').hidden = false;
+        }
+
+        async function loadAll() {
+          const { res, data } = await api('/bootstrap');
+          if (!res.ok || !data?.ok) return;
+          state.rep = data.rep;
+          state.leads = data.leads || [];
+          state.tasks = data.tasks || [];
+          state.timeline = data.timeline || [];
+          state.agent_messages = data.agent_messages || [];
+          renderHeader();
+          renderChat();
+          renderLeads();
+          renderKanban();
+          renderTasks();
+          renderSummary();
+        }
+
+        async function sendChat(text) {
+          const clean = String(text || '').trim();
+          if (!clean) return;
+          $('#chat-input').value = '';
+          $('#chat-send').disabled = true;
+          appendMsg('user', clean, state.rep?.name || '');
+          try {
+            const { res, data } = await api('/chat', {
+              method: 'POST',
+              body: JSON.stringify({ question: clean, lang }),
+            });
+            if (res.ok && data?.ok) {
+              appendMsg('assistant', data.assistant_message?.body || '', 'Indie · IND Construction', data.executed_actions || []);
+              if (data.executed_actions?.length) await loadAll();
+            } else {
+              appendMsg('assistant', data?.error || 'Error', 'Indie');
+            }
+          } finally {
+            $('#chat-send').disabled = false;
+            $('#chat-input').focus();
+          }
+        }
+
+        // Event bindings
+        $$('.rep-nav-btn').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+        $$('.lang-pill button').forEach((b) => {
+          b.addEventListener('click', () => {
+            lang = b.dataset.lang;
+            localStorage.setItem('ind_rep_lang', lang);
+            applyLang();
+          });
+        });
+        $('#rep-menu-btn').addEventListener('click', () => $('#rep-sidebar').classList.toggle('open'));
+        $('#btn-refresh').addEventListener('click', loadAll);
+        $('#btn-reset-chat').addEventListener('click', async () => {
+          if (!window.confirm(lang === 'es' ? '¿Reiniciar la conversación con Indie?' : 'Reset conversation with Indie?')) return;
+          await api('/messages', { method: 'DELETE' });
+          await loadAll();
+        });
+        $('#chat-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          sendChat($('#chat-input').value);
+        });
+        $$('.indie-chip').forEach((c) => c.addEventListener('click', () => sendChat(c.textContent)));
+        $('#lead-search').addEventListener('input', renderLeads);
+        $('#lead-stage-filter').addEventListener('change', renderLeads);
+
+        $('#dr-close').addEventListener('click', () => { $('#lead-drawer').hidden = true; });
+        $('#lead-drawer').addEventListener('click', (e) => { if (e.target.id === 'lead-drawer') $('#lead-drawer').hidden = true; });
+        $('#dr-edit-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!state.selectedLeadId) return;
+          await api(`/leads/${encodeURIComponent(state.selectedLeadId)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              status: $('#dr-status').value,
+              priority: $('#dr-priority').value,
+              deal_value: Number($('#dr-value').value || 0),
+            }),
+          });
+          await loadAll();
+          await openLeadDrawer(state.selectedLeadId);
+        });
+        $('#dr-note-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const body = $('#dr-note-body').value.trim();
+          if (!body || !state.selectedLeadId) return;
+          await api(`/leads/${encodeURIComponent(state.selectedLeadId)}/notes`, {
+            method: 'POST',
+            body: JSON.stringify({ body }),
+          });
+          $('#dr-note-body').value = '';
+          await loadAll();
+          await openLeadDrawer(state.selectedLeadId);
+        });
+
+        $('#task-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const title = $('#task-title').value.trim();
+          if (!title) return;
+          await api('/tasks', {
+            method: 'POST',
+            body: JSON.stringify({ title, due_date: $('#task-due').value || '' }),
+          });
+          $('#task-title').value = '';
+          await loadAll();
+        });
+
+        const nlDlg = $('#new-lead-dlg');
+        $('#btn-new-lead').addEventListener('click', () => nlDlg.showModal());
+        $('#nl-close').addEventListener('click', () => nlDlg.close());
+        $('#nl-cancel').addEventListener('click', () => nlDlg.close());
+        $('#new-lead-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          const { res } = await api('/leads', {
+            method: 'POST',
+            body: JSON.stringify(Object.fromEntries(fd)),
+          });
+          if (res.ok) {
+            e.currentTarget.reset();
+            nlDlg.close();
+            await loadAll();
+          }
+        });
+
+        applyLang();
+        loadAll();
+      })();
+    </script>
+  </body>
+</html>

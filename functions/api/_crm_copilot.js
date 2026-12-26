@@ -15,7 +15,7 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
   const [{ results: repLeads }, { results: repTasks }] = await Promise.all([
     db
       .prepare(
-        `SELECT name, phone, email, city, interest, status, priority, deal_value, message, ai_summary, updated_at
+        `SELECT id, name, phone, email, city, interest, status, priority, deal_value, message, ai_summary, updated_at
          FROM leads
          WHERE tenant_id = ? AND assigned_to = ?
          ORDER BY updated_at DESC
@@ -78,7 +78,7 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
     ? leadsList
         .map(
           (l, i) =>
-            `${i + 1}. ${l.name} | status=${l.status} | priority=${l.priority} | interest=${l.interest || 'N/A'} | value=$${Number(l.deal_value || 0)} | city=${l.city || 'N/A'} | phone=${l.phone || 'N/A'} | email=${l.email || 'N/A'} | summary=${sanitizeText(l.ai_summary || l.message || '', 160)}`
+            `${i + 1}. [id=${l.id}] ${l.name} | status=${l.status} | priority=${l.priority} | interest=${l.interest || 'N/A'} | value=$${Number(l.deal_value || 0)} | city=${l.city || 'N/A'} | phone=${l.phone || 'N/A'} | email=${l.email || 'N/A'} | summary=${sanitizeText(l.ai_summary || l.message || '', 160)}`
         )
         .join('\n')
     : 'No assigned leads yet.';
@@ -88,13 +88,26 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
     : 'No tasks assigned yet.';
 
   const systemPrompt =
-    `You are **Indie**, the friendly, sharp internal AI sales assistant for **${repName}** at **IND Construction** (Los Angeles, CA — Kitchen/Bath Remodeling, ADUs, Home Additions, Outdoor Living, Plans/Permits & Financing).\n` +
+    `You are Indie, the personal AI sales assistant for ${repName} at IND Construction (Los Angeles, CA — Kitchen/Bath Remodeling, ADUs, Home Additions, Outdoor Living, Plans/Permits & Financing).\n` +
     `Language: Reply in ${isEs ? 'natural, warm neutral Spanish using "tú" (never "vos")' : 'concise US English'}.\n` +
-    `Your job is to help ${repName} prioritize their own assigned leads, draft quick call/SMS/email scripts, summarize their pipeline, and suggest smart next steps.\n` +
+    `Your job is to help ${repName} manage THEIR OWN assigned leads, prioritize calls, draft quick SMS/email scripts, and execute safe CRM actions when requested.\n` +
     `STRICT RULES:\n` +
     `- Only use the live CRM data below for ${repName}. Never invent leads, prices, or discounts.\n` +
-    `- If the general admin is viewing this panel, still speak clearly about ${repName}'s data and performance.\n` +
-    `- Keep responses concise, structured, practical, and human.\n\n` +
+    `- Write clean plain text without markdown asterisks (**). Use simple bullets (•) and line breaks.\n` +
+    `- NEVER delete leads and NEVER reassign leads to another salesperson.\n` +
+    `- Only include entries in "actions" when ${repName} explicitly asks to update a lead stage, add a note, or create a task.\n` +
+    `- Valid lead stages: new, contacted, qualified, proposal, won, lost.\n` +
+    `- Valid priorities: hot, warm, cold.\n\n` +
+    `Return ONLY valid JSON matching:\n` +
+    `{\n` +
+    `  "reply": "Clear, helpful response confirming any actions performed",\n` +
+    `  "actions": [\n` +
+    `    {"type": "update_lead_stage", "lead_id": "exact id from list", "status": "contacted", "priority": "optional hot|warm|cold"},\n` +
+    `    {"type": "add_lead_note", "lead_id": "exact id from list", "body": "note text"},\n` +
+    `    {"type": "create_task", "lead_id": "optional id", "title": "task title", "due_date": "optional YYYY-MM-DD"}\n` +
+    `  ]\n` +
+    `}\n` +
+    `(If no CRM change was requested, return "actions": [].)\n\n` +
     `REP PROFILE:\n` +
     `Name: ${repName}\nEmail: ${rep?.email || ''}\nPhone: ${rep?.phone || ''}\nShift: ${rep?.shift} (${rep?.shift_start}:00–${rep?.shift_end}:00 PT) | Currently on shift: ${rep?.on_shift_now ? 'YES' : 'NO'}\nCall clicks logged: ${rep?.call_clicks || 0} | Leads called: ${rep?.leads_called || 0}\nOpen pipeline value: $${pipelineVal}\n\n` +
     `ASSIGNED LEADS (${leadsList.length}):\n${leadsSummary}\n\n` +
@@ -114,7 +127,13 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model, messages, temperature: 0.45, max_tokens: 550 }),
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: 0.35,
+        max_tokens: 600,
+        response_format: { type: 'json_object' },
+      }),
       signal: AbortSignal.timeout(18000),
     });
     if (!res.ok) return fallback();
@@ -122,9 +141,17 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
     if (data?.usage?.total_tokens) {
       await recordAiTokens(db, tenantId, data.usage.total_tokens);
     }
-    const reply = sanitizeText(data?.choices?.[0]?.message?.content || '', 3000);
+    const rawContent = data?.choices?.[0]?.message?.content || '{}';
+    let parsed = {};
+    try {
+      parsed = JSON.parse(rawContent);
+    } catch {
+      parsed = { reply: rawContent, actions: [] };
+    }
+    const reply = sanitizeText(String(parsed?.reply || '').replace(/\*\*([^*]+)\*\*/g, '$1'), 3000);
+    const actions = Array.isArray(parsed?.actions) ? parsed.actions.slice(0, 5) : [];
     if (!reply) return fallback();
-    return { reply, mode: 'gpt' };
+    return { reply, actions, mode: 'gpt' };
   } catch {
     return fallback();
   }

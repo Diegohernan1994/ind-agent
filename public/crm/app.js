@@ -2033,7 +2033,7 @@
 
   function repDirectUrl(panel) {
     const slug = repSlug(panel);
-    return `${window.location.origin}/crm/?vendedor=${encodeURIComponent(slug)}`;
+    return `${window.location.origin}/vendedor/${encodeURIComponent(slug)}/`;
   }
 
   function getUrlRepParam() {
