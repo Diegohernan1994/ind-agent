@@ -11,7 +11,7 @@
         <span class="live-dot" aria-hidden="true"></span>
         <span class="teaser-eyebrow-text">Indie · Asesor IA</span>
       </span>
-      <span class="teaser-text">¡Hola! ¿Qué proyecto querés construir hoy?</span>
+      <span class="teaser-text">¡Hola! ¿Qué proyecto quieres construir hoy?</span>
     </button>
     <button
       type="button"
@@ -465,7 +465,7 @@
     const subEl = document.querySelector<HTMLElement>('#askb-sub');
     if (subEl) {
       subEl.innerHTML = spanish
-        ? 'Soy <strong>Indie</strong>—consultame sobre cocinas, ADUs, ampliaciones, exteriores, diseño y permisos, o financiamiento HFS.'
+        ? 'Soy <strong>Indie</strong>—pregúntame sobre cocinas, ADUs, ampliaciones, exteriores, diseño y permisos, o financiamiento HFS.'
         : 'I’m <strong>Indie</strong>—ask about kitchen remodeling, ADUs, home additions, exteriors, design &amp; permits, or HFS financing.';
     }
     const teaserEyebrow = document.querySelector<HTMLElement>('.teaser-eyebrow-text');
@@ -478,13 +478,13 @@
     }
     const teaserText = document.querySelector<HTMLElement>('.teaser-text');
     if (teaserText) {
-      teaserText.textContent = copy('Hi! What shall we build today?', '¡Hola! ¿Qué proyecto querés construir hoy?');
+      teaserText.textContent = copy('Hi! What shall we build today?', '¡Hola! ¿Qué proyecto quieres construir hoy?');
     }
     const chipEls = Array.from(document.querySelectorAll<HTMLButtonElement>('#swift-ai-chips .askb__chip'));
     if (chipEls[0]) chipEls[0].textContent = copy('Kitchen & bathroom remodeling', 'Remodelación de cocina y baño');
     if (chipEls[1]) chipEls[1].textContent = copy('ADU plans, permits & financing', 'Planos, permisos y financiamiento ADU');
     if (handoffOpenBtn) handoffOpenBtn.textContent = copy('Schedule a Consultation', 'Solicitar consulta');
-    if (area) area.placeholder = copy('Ask Indie', 'Preguntale a Indie');
+    if (area) area.placeholder = copy('Ask Indie', 'Pregúntale a Indie');
     setHandoffLanguage();
   }
 
@@ -497,7 +497,7 @@
     if (!handoffForm) return;
     handoffForm.lang = spanish ? 'es' : 'en';
     handoffForm.querySelector('.handoff-head span')!.textContent =
-      copy('Ready for a project consultation?', '¿Querés solicitar una consulta con IND Construction?');
+      copy('Ready for a project consultation?', '¿Quieres solicitar una consulta con IND Construction?');
     handoffHideBtn?.setAttribute('aria-label', copy('Hide form', 'Ocultar formulario'));
     for (const [key, en, es] of [
       ['name', 'Your Name *', 'Tu nombre *'],
@@ -522,7 +522,7 @@
     if (whyAiList) {
       const items = spanish
         ? [
-            ['Respuesta inmediata 24/7:', ' Sin esperar horario comercial—conocé nuestros servicios de cocinas, ADUs, ampliaciones, exteriores, permisos y financiamiento HFS en segundos.'],
+            ['Respuesta inmediata 24/7:', ' Sin esperar horario comercial—conoce nuestros servicios de cocinas, ADUs, ampliaciones, exteriores, permisos y financiamiento HFS en segundos.'],
             ['Sin inventos:', ' Indie responde únicamente con información oficial de IND Construction, precisa y directa al tema.'],
             ['Sin repetir tu historia:', ' Al agendar la llamada, nuestro equipo recibe un resumen claro para ir directo a la estrategia.'],
             ['Demo real en vivo:', ' Esta es exactamente la experiencia Speed-to-Lead de IND Construction en tu sitio web.'],
@@ -1131,20 +1131,50 @@
       if (area && !overrideText && !area.value) area.value = prompt;
     }
 
-    // Word-by-word streaming (exact AskBar feel)
-    const parts = tokens(fullReply || '…');
+    // Safe rich renderer: turns [label](tel:|sms:|mailto:) and bare phone/email into clickable links without innerHTML
+    function renderRichReply(target: HTMLElement, text: string) {
+      while (target.firstChild) target.removeChild(target.firstChild);
+      const rx = /\[([^\]]+)\]\(((?:tel|sms|mailto):[^)\s]+)\)|(\b888[-.\s]?641[-.\s]?1555\b)|(\binfo@indconstruction\.com\b)/gi;
+      let last = 0;
+      let m: RegExpExecArray | null;
+      while ((m = rx.exec(text)) !== null) {
+        if (m.index > last) target.appendChild(document.createTextNode(text.slice(last, m.index)));
+        const a = document.createElement('a');
+        a.className = 'askb__link';
+        if (m[1] && m[2]) {
+          a.textContent = m[1];
+          a.href = m[2];
+        } else if (m[3]) {
+          a.textContent = m[3];
+          a.href = 'tel:8886411555';
+        } else if (m[4]) {
+          a.textContent = m[4];
+          a.href = 'mailto:info@indconstruction.com';
+        }
+        target.appendChild(a);
+        last = rx.lastIndex;
+      }
+      if (last < text.length) target.appendChild(document.createTextNode(text.slice(last)));
+    }
+
+    // Hide starter chips once conversation starts
+    if (chipsBox) chipsBox.hidden = true;
+
+    // Word-by-word streaming (exact AskBar feel — plain text during typing, then clickable links on complete)
+    const plainPreview = (fullReply || '…').replace(/\[([^\]]+)\]\((?:tel|sms|mailto):[^)\s]+\)/gi, '$1');
+    const parts = tokens(plainPreview);
     for (let i = 0; i < parts.length; i++) {
       if (runToken !== token) return;
-      await new Promise((r) => window.setTimeout(r, reduceMotion.matches ? 0 : 24 + Math.random() * 34));
+      await new Promise((r) => window.setTimeout(r, reduceMotion.matches ? 0 : 20 + Math.random() * 28));
       aiText.textContent = parts.slice(0, i + 1).join('');
       if (logEl) logEl.scrollTop = logEl.scrollHeight;
     }
 
     if (runToken === token) {
+      renderRichReply(aiText, fullReply || '…');
       aiDiv.removeAttribute('data-live');
       streaming = false;
       syncBarState();
-      if (suggested.length) renderChips(suggested);
       if (shouldShowHandoff && handoffForm) {
         setHandoffLanguage();
         if (handoffStatus) handoffStatus.textContent = '';
@@ -1562,6 +1592,15 @@
     white-space: pre-wrap;
     word-break: break-word;
   }
+  .askb__log :global(.askb__link) {
+    color: #f04a23;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .askb__log :global(.askb__link:hover) {
+    color: #d23b18;
+  }
 
   .askb__log :global(.askb__ai) {
     display: grid;
@@ -1634,7 +1673,9 @@
     gap: .4rem;
     padding: .35rem 1rem .45rem;
   }
+  .askb__chips[hidden],
   .askb__chips:empty,
+  .askb__log:not([hidden]) ~ .askb__chips,
   .askb:has(.askb__handoff:not([hidden])) .askb__chips { display: none; }
   .askb__topbar, .askb__dock, .askb__log > :global(*) { flex-shrink: 0; }
   .askb__chips { max-height: 25%; overflow-y: auto; }

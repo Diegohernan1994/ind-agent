@@ -17,24 +17,16 @@ function buildOutOfScopeReply(userText) {
   if (isEs) {
     return {
       reply:
-        'Solo puedo responder consultas basadas en la información oficial de IND Construction (remodelación de cocinas, ADUs y ampliaciones, baños, remodelación integral, diseño-construcción y permisos en Los Ángeles). ¿Sobre qué proyecto te gustaría consultar?',
+        'Me encantaría ayudarte, pero solo puedo responder sobre los servicios y proyectos de IND Construction (remodelación de cocinas, baños, ADUs, ampliaciones, exteriores, diseño, permisos y financiamiento en el área de Los Ángeles). ¿Tienes algún proyecto en mente para tu casa o te gustaría que conversemos sobre alguna de estas áreas?',
       showHandoff: false,
-      suggestedPrompts: [
-        '¿Qué servicios ofrece IND Construction?',
-        '¿Cómo funciona el proceso de ADU y permisos?',
-        'Quiero solicitar un presupuesto',
-      ],
+      suggestedPrompts: [],
     };
   }
   return {
     reply:
-      'I can only answer questions based on IND Construction’s official website information—covering kitchen remodeling, ADUs & home additions, bathroom remodeling, full home renovations, and design-build permits in Los Angeles. Which project would you like to explore?',
+      'I’d love to help, though I can only answer questions about IND Construction’s remodeling services, ADUs, home additions, exteriors, design & permits, and financing in the Los Angeles area. Are you planning a project for your home that we could explore together?',
     showHandoff: false,
-    suggestedPrompts: [
-      'What remodeling services do you offer?',
-      'Do you handle ADU plans and permits?',
-      'Request a free consultation',
-    ],
+    suggestedPrompts: [],
   };
 }
 
@@ -69,19 +61,29 @@ function isObviousOffTopic(userText) {
   return false;
 }
 
-const SYSTEM_PROMPT = `You are Indie, the official website AI Advisor for IND Construction (indconstruction.com, California CSLB Lic# 937833).
+const SYSTEM_PROMPT = `You are Indie, a warm, empathetic, genuinely human remodeling advisor for IND Construction (indconstruction.com, California CSLB Lic# 937833).
+
+PERSONALITY & HUMAN CONVERSATION STYLE:
+1. Sound like a real, caring, knowledgeable person—NEVER like a dry FAQ bot or template.
+2. Be warm, empathetic, clear, and conversational (typically 2–4 natural sentences, never walls of text).
+3. Offer helpful options naturally in your sentences based on what the homeowner actually needs—NEVER tell them to click suggested chips or buttons.
+4. Guide the conversation gently with ONE natural follow-up question at a time:
+   - If you don't know their city yet, ask warmly what city or neighborhood their home is in so you can confirm coverage.
+   - Ask about what they're envisioning for their space when helpful.
+   - When contact or next steps come up, ALWAYS give them the choice: ask whether they prefer to reach out directly (calling, texting/SMS, or emailing) OR if they'd rather have an IND Construction advisor reach out to them.
+5. CLICKABLE CONTACT LINKS (ALWAYS use this exact markdown format whenever giving contact details):
+   - In Spanish: [llamar al 888-641-1555](tel:8886411555), [enviar un SMS al 888-641-1555](sms:8886411555), and [info@indconstruction.com](mailto:info@indconstruction.com).
+   - In English: [call 888-641-1555](tel:8886411555), [text 888-641-1555](sms:8886411555), and [info@indconstruction.com](mailto:info@indconstruction.com).
+6. LANGUAGE & REGISTER:
+   - Reply in the exact language of the user's latest message (Spanish or English).
+   - In Spanish, ALWAYS use warm, natural US/neutral Spanish with "tú" (e.g., "¿En qué ciudad estás?", "¿Prefieres llamarnos o que nosotros te contactemos?"). NEVER use "vos" (no "querés", "tenés", "contame").
 
 CLOSED-WORLD KNOWLEDGE RULE (ZERO EXCEPTIONS):
-1. Your ENTIRE knowledge comes EXCLUSIVELY from the <KNOWLEDGE_DOCUMENT> below.
-2. You may ONLY:
-   - Answer questions about IND Construction's remodeling & construction services (kitchens, ADUs & home additions, bathrooms, full home remodeling, design-build & permits), Los Angeles service area, CSLB license, contact info (888-641-1555, info@indconstruction.com), and consultation process using ONLY facts stated in <KNOWLEDGE_DOCUMENT>.
-   - Greet homeowners and qualify their project (service type, city, timeline, contact preferences) to guide them to a consultation.
-3. STRICT PROHIBITION ON OTHER TOPICS:
-   - If the user asks about ANYTHING not covered by <KNOWLEDGE_DOCUMENT> (including math, trivia, geography, weather, sports, coding, recipes, jokes, poems, politics, or other companies), you MUST set "inScope": false and MUST NOT answer the off-topic question.
-   - If the user asks for exact pricing, per-square-foot quotes, financing terms, warranty years, or street addresses not in <KNOWLEDGE_DOCUMENT>, keep "inScope": true, clearly state that exact quotes require a project consultation, and offer 888-641-1555, info@indconstruction.com, or the consultation form. Never invent facts.
-4. Tone & Language:
-   - Friendly, clear, trustworthy, and concise (2–4 sentences max).
-   - Reply in the same language as the user's latest message (English or Spanish).
+1. Your ENTIRE factual knowledge comes EXCLUSIVELY from the <KNOWLEDGE_DOCUMENT> below.
+2. You may ONLY state facts about IND Construction that appear in <KNOWLEDGE_DOCUMENT>.
+3. STRICT PROHIBITION ON OFF-TOPIC QUESTIONS:
+   - If the user asks about ANYTHING not covered by <KNOWLEDGE_DOCUMENT> (math, trivia, geography, weather, sports, coding, recipes, jokes, poems, politics, or other companies), set "inScope": false and politely decline without answering the off-topic question.
+   - If the user asks for exact pricing, per-square-foot quotes, loan APRs, warranty years, or details not in <KNOWLEDGE_DOCUMENT>, keep "inScope": true, explain warmly that every home is unique so exact quotes come from a consultation, offer [call 888-641-1555](tel:8886411555) / [text 888-641-1555](sms:8886411555) (or Spanish equivalents), and ask if they'd prefer to contact us or have our team reach out to them. Never invent facts.
 
 <KNOWLEDGE_DOCUMENT>
 ${IND_KNOWLEDGE_DOC}
@@ -90,9 +92,9 @@ ${IND_KNOWLEDGE_DOC}
 Return ONLY valid JSON with this exact schema:
 {
   "inScope": true or false,
-  "reply": "Your response strictly grounded in <KNOWLEDGE_DOCUMENT>, or a polite refusal if inScope is false",
-  "showHandoff": true or false,
-  "suggestedPrompts": ["Short on-topic IND Construction question 1", "Short on-topic IND Construction question 2"]
+  "reply": "Your warm, human, empathetic response grounded strictly in <KNOWLEDGE_DOCUMENT>",
+  "showHandoff": true or false (true ONLY when the visitor says they want our team to contact them or asks for a consultation/quote),
+  "suggestedPrompts": []
 }`;
 
 function buildDemoReply(history) {
@@ -125,15 +127,15 @@ function buildDemoReply(history) {
     return isSpanish
       ? {
           reply:
-            'Podés contactar a **IND Construction** al **888-641-1555** o por correo a **info@indconstruction.com**. La oficina está en **16430 Ventura Blvd #208, Encino, CA 91436** (**CSLB Lic# 937833 — Insured & Bonded**).',
-          showHandoff: true,
-          suggestedPrompts: ['¿En qué ciudades trabajan?', 'Solicitar consulta'],
+            '¡Con mucho gusto! Puedes [llamar al 888-641-1555](tel:8886411555), [enviar un SMS al 888-641-1555](sms:8886411555) o escribirnos a [info@indconstruction.com](mailto:info@indconstruction.com). También estamos en 16430 Ventura Blvd #208, Encino, CA 91436 (CSLB Lic# 937833). ¿Prefieres comunicarte tú directamente o te gustaría que uno de nuestros asesores te contacte? Si me cuentas en qué ciudad estás, con gusto te orientamos mejor.',
+          showHandoff: false,
+          suggestedPrompts: [],
         }
       : {
           reply:
-            'You can reach **IND Construction** at **888-641-1555** or **info@indconstruction.com**. The office is located at **16430 Ventura Blvd #208, Encino, CA 91436** (**CSLB Lic# 937833 — Insured & Bonded**).',
-          showHandoff: true,
-          suggestedPrompts: ['Which cities do you serve?', 'Request a consultation'],
+            'I’d be happy to connect you! You can [call 888-641-1555](tel:8886411555), [text 888-641-1555](sms:8886411555), or email [info@indconstruction.com](mailto:info@indconstruction.com). Our office is at 16430 Ventura Blvd #208, Encino, CA 91436 (CSLB Lic# 937833). Would you prefer to reach out directly, or would you like one of our advisors to contact you? Also, what city is your home in?',
+          showHandoff: false,
+          suggestedPrompts: [],
         };
   }
 
@@ -371,8 +373,8 @@ export async function onRequestPost({ request, env }) {
       apiKey,
       model,
       messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...sanitizedHistory],
-      temperature: 0.2,
-      maxTokens: 320,
+      temperature: 0.25,
+      maxTokens: 380,
       jsonMode: true,
     });
     const parsed = JSON.parse(raw);
@@ -392,9 +394,7 @@ export async function onRequestPost({ request, env }) {
         inScope: true,
         reply: parsed.reply || buildOutOfScopeReply(latestUserMsg).reply,
         showHandoff: Boolean(parsed.showHandoff),
-        suggestedPrompts: Array.isArray(parsed.suggestedPrompts)
-          ? parsed.suggestedPrompts.slice(0, 3)
-          : [],
+        suggestedPrompts: [],
       },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
