@@ -100,40 +100,140 @@ function buildDemoReply(history) {
   if (isObviousOffTopic(lastRaw)) {
     return buildOutOfScopeReply(lastRaw);
   }
+  const t = lastRaw.toLowerCase();
   const isSpanish = detectSpanish(lastRaw);
 
-  if (history.length <= 1 && !/\b(agendar|presupuesto|estimado|llamada|book|schedule|estimate|quote|contact)\b/i.test(lastRaw)) {
-    if (isSpanish) {
-      return {
+  // Cities / service areas
+  if (/\b(ciudad|ciudades|zona|zonas|area|áreas|areas|ubicaci[oó]n|d[oó]nde|donde|trabajan|brindan|service area|cities|where|cover|serve|locations?|encino|burbank|glendale|santa monica|beverly|pasadena|venice|woodland|sherman oaks|calabasas|brentwood)\b/i.test(t)) {
+    return isSpanish
+      ? {
+          reply:
+            'IND Construction trabaja en **40 comunidades de Los Ángeles y alrededores**, incluyendo: Encino (oficina central), Bel Air, Beverly Hills, Brentwood, Burbank, Calabasas, Century City, Culver City, Hollywood Hills West, Mar Vista, Marina Del Rey, North Hollywood, Pacific Palisades, Pasadena, Reseda, Santa Monica, Sherman Oaks, Valley Village, Venice, West Hollywood, Westwood y Woodland Hills. ¿En qué ciudad está tu proyecto?',
+          showHandoff: false,
+          suggestedPrompts: ['¿Qué servicios ofrecen?', 'Solicitar consulta'],
+        }
+      : {
+          reply:
+            'IND Construction serves **40 communities across Los Angeles & surrounding areas**, including Encino (headquarters), Bel Air, Beverly Hills, Brentwood, Burbank, Calabasas, Century City, Culver City, Hollywood Hills West, Mar Vista, Marina Del Rey, North Hollywood, Pacific Palisades, Pasadena, Reseda, Santa Monica, Sherman Oaks, Valley Village, Venice, West Hollywood, Westwood, and Woodland Hills. Which city is your project in?',
+          showHandoff: false,
+          suggestedPrompts: ['What services do you offer?', 'Request a consultation'],
+        };
+  }
+
+  // Contact / address / phone / email / license
+  if (/\b(tel[eé]fono|phone|numero|número|llamar|call|email|correo|direcci[oó]n|address|oficina|office|licencia|license|cslb|contacto|contact)\b/i.test(t)) {
+    return isSpanish
+      ? {
+          reply:
+            'Podés contactar a **IND Construction** al **888-641-1555** o por correo a **info@indconstruction.com**. La oficina está en **16430 Ventura Blvd #208, Encino, CA 91436** (**CSLB Lic# 937833 — Insured & Bonded**).',
+          showHandoff: true,
+          suggestedPrompts: ['¿En qué ciudades trabajan?', 'Solicitar consulta'],
+        }
+      : {
+          reply:
+            'You can reach **IND Construction** at **888-641-1555** or **info@indconstruction.com**. The office is located at **16430 Ventura Blvd #208, Encino, CA 91436** (**CSLB Lic# 937833 — Insured & Bonded**).',
+          showHandoff: true,
+          suggestedPrompts: ['Which cities do you serve?', 'Request a consultation'],
+        };
+  }
+
+  // Financing / HFS
+  if (/\b(financiamiento|financiar|financing|pr[eé]stamo|loan|hfs|cuotas|pagos|credit|payment)\b/i.test(t)) {
+    return isSpanish
+      ? {
+          reply:
+            'IND Construction trabaja junto a **HFS Financial** para ofrecer opciones de financiamiento en remodelación de cocinas, baños, ADUs, ampliaciones y renovaciones integrales. Para detalles de elegibilidad o cuotas, podés agendar una consulta o llamar al **888-641-1555**.',
+          showHandoff: true,
+          suggestedPrompts: ['Solicitar consulta', '¿Qué servicios ofrecen?'],
+        }
+      : {
+          reply:
+            'IND Construction partners with **HFS Financial** to provide financing options for kitchen remodels, bathrooms, ADUs, additions, and full home renovations. For loan terms and eligibility, please schedule a consultation or call **888-641-1555**.',
+          showHandoff: true,
+          suggestedPrompts: ['Request a consultation', 'What services do you offer?'],
+        };
+  }
+
+  // Awards / ratings / reviews
+  if (/\b(premio|premios|award|awards|rating|calificaci[oó]n|reseña|reseñas|review|reviews|houzz|angi|bbb|yelp|google|testimonios|testimonials)\b/i.test(t)) {
+    return isSpanish
+      ? {
+          reply:
+            'IND Construction es **Top-Rated Builders** (**4.9 / 5.0 / 5.0 / 4.9** en Google, Yelp, Houzz y Facebook). Tiene reconocimientos de **Best of Houzz (2014–2025)**, **Angi Super Service Award (2021–2024)**, **Nextdoor Neighborhood Favorite (2021–2022)**, **BBB Accredited**, **NKBA** y **NARI**.',
+          showHandoff: false,
+          suggestedPrompts: ['¿Qué servicios ofrecen?', '¿En qué ciudades trabajan?'],
+        }
+      : {
+          reply:
+            'IND Construction holds **Top-Rated Builders** ratings (**4.9 / 5.0 / 5.0 / 4.9** across Google, Yelp, Houzz, and Facebook) and awards including **Best of Houzz (2014–2025)**, **Angi Super Service Award (2021–2024)**, **Nextdoor Neighborhood Favorite (2021–2022)**, **BBB Accredited**, **NKBA**, and **NARI**.',
+          showHandoff: false,
+          suggestedPrompts: ['What services do you offer?', 'Which cities do you serve?'],
+        };
+  }
+
+  // Pricing / cost / quote
+  if (/\b(precio|precios|costo|costos|cu[aá]nto\s+cuesta|presupuesto|estimado|quote|price|pricing|cost|estimate|how much)\b/i.test(t)) {
+    return isSpanish
+      ? {
+          reply:
+            'No publicamos precios fijos ni costos por pie cuadrado porque cada propiedad y alcance es distinto. Para preparar un presupuesto exacto, el equipo realiza una consulta y evaluación del proyecto. ¿Querés dejar tus datos en **Solicitar consulta** o llamar al **888-641-1555**?',
+          showHandoff: true,
+          suggestedPrompts: ['Solicitar consulta', '¿Tienen financiamiento?'],
+        }
+      : {
+          reply:
+            'We do not publish fixed prices or per-square-foot estimates because every home and scope is unique. Exact quotes require a project consultation. Would you like to share your details via **Schedule a Consultation** or call **888-641-1555**?',
+          showHandoff: true,
+          suggestedPrompts: ['Request a consultation', 'Do you offer financing?'],
+        };
+  }
+
+  // Services / ADU / kitchen / bath / exterior / design / permits
+  if (/\b(servicio|servicios|services?|hacen|ofrecen|cocina|kitchen|ba[ñn]o|bath|adu|garage|garaje|ampliaci[oó]n|addition|exterior|techo|roof|stucco|estuco|deck|driveway|pool|piscina|dise[ñn]o|design|plano|plans?|permiso|permits?|3d|engineering|ingenier[ií]a)\b/i.test(t)) {
+    return isSpanish
+      ? {
+          reply:
+            'IND Construction ofrece **3 divisiones completas**:\n• **Remodeling & Interiors:** Remodelación integral, cocinas, baños, ampliaciones, ADUs y conversiones de garaje.\n• **Exteriors:** Paisajismo/hardscape, driveways, decks, roofing, stucco y piletas.\n• **Design & Planning:** Diseño arquitectónico, ingeniería estructural, diseño interior, modelos 3D y permisos.',
+          showHandoff: false,
+          suggestedPrompts: ['¿En qué ciudades trabajan?', '¿Tienen financiamiento?'],
+        }
+      : {
+          reply:
+            'IND Construction offers **3 full-service divisions**:\n• **Remodeling & Interiors:** Home remodeling, kitchens, bathrooms, additions, ADUs, and garage conversions.\n• **Exteriors:** Landscape & hardscape, driveways, decks, roofing, stucco, and pools.\n• **Design & Planning:** Architectural design, structural engineering, interior design, 3D models, and permits.',
+          showHandoff: false,
+          suggestedPrompts: ['Which cities do you serve?', 'Do you offer financing?'],
+        };
+  }
+
+  if (history.length <= 1) {
+    return isSpanish
+      ? {
+          reply:
+            '¡Hola! Soy **Indie**, el asistente IA de **IND Construction** (CSLB Lic# 937833). Puedo ayudarte con servicios, ciudades que cubrimos, financiamiento HFS, premios, licencias o cómo solicitar una consulta. ¿Qué necesitás saber?',
+          showHandoff: false,
+          suggestedPrompts: ['¿En qué ciudades trabajan?', '¿Qué servicios ofrecen?'],
+        }
+      : {
+          reply:
+            'Hi! I’m **Indie**, **IND Construction’s** AI Advisor (CSLB Lic# 937833). I can help with services, cities served, HFS financing, awards, license info, or scheduling a consultation. What would you like to know?',
+          showHandoff: false,
+          suggestedPrompts: ['Which cities do you serve?', 'What services do you offer?'],
+        };
+  }
+
+  return isSpanish
+    ? {
         reply:
-          '¡Hola! Soy Indie, el asistente IA de IND Construction (Lic# 937833). Puedo ayudarte con información sobre remodelación de cocinas, ADUs y ampliaciones, baños, remodelación integral y permisos en Los Ángeles. ¿Qué proyecto tenés en mente?',
-        showHandoff: false,
-        suggestedPrompts: ['¿Qué servicios ofrece IND Construction?', '¿Manejan planos y permisos para ADU?'],
+          'Puedo responder sobre servicios de **IND Construction**, las **40 ciudades** donde trabajamos, **financiamiento HFS**, **premios/licencia (CSLB Lic# 937833)** o contacto (**888-641-1555** / **info@indconstruction.com**). ¿Cuál te gustaría consultar?',
+        showHandoff: true,
+        suggestedPrompts: ['¿En qué ciudades trabajan?', '¿Qué servicios ofrecen?'],
+      }
+    : {
+        reply:
+          'I can answer questions about **IND Construction’s** services, the **40 cities** we serve, **HFS financing**, **awards & license (CSLB Lic# 937833)**, or contact details (**888-641-1555** / **info@indconstruction.com**). What would you like to check?',
+        showHandoff: true,
+        suggestedPrompts: ['Which cities do you serve?', 'What services do you offer?'],
       };
-    }
-    return {
-      reply:
-        'Hi! I’m Indie, IND Construction’s AI Advisor (Lic# 937833). I can help answer questions about kitchen remodeling, ADUs & home additions, bathrooms, full home renovations, and permits in Los Angeles. What project are you planning?',
-      showHandoff: false,
-      suggestedPrompts: ['What services do you offer?', 'Do you handle ADU plans and permits?'],
-    };
-  }
-
-  if (isSpanish) {
-    return {
-      reply:
-        'IND Construction trabaja bajo la modalidad design-build (diseño, planos, permisos y construcción con equipo licenciado en California). Cada proyecto requiere una consulta para preparar un presupuesto exacto. ¿Querés dejar tus datos en la pestaña Open Form o llamar al 888-641-1555?',
-      showHandoff: true,
-      suggestedPrompts: ['Solicitar consulta', 'Ver proceso de remodelación'],
-    };
-  }
-
-  return {
-    reply:
-      'IND Construction handles the full design-build scope—architectural plans, Los Angeles city permits, and licensed construction (CSLB Lic# 937833). Because every home is unique, exact pricing requires a project consultation. Would you like to share your details via the Open Form tab or call 888-641-1555?',
-    showHandoff: true,
-    suggestedPrompts: ['Request a consultation', 'Tell me about kitchen remodeling'],
-  };
 }
 
 export async function onRequestPost({ request, env }) {
