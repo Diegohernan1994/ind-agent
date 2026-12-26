@@ -35,9 +35,10 @@ export function timingSafeEqual(a, b) {
   return diff === 0;
 }
 
-export async function hashPassword(password) {
-  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
-    throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+export async function hashPassword(password, minLength = MIN_PASSWORD_LENGTH) {
+  const reqLen = Math.max(8, Math.trunc(Number(minLength) || MIN_PASSWORD_LENGTH));
+  if (typeof password !== 'string' || password.length < reqLen) {
+    throw new Error(`Password must be at least ${reqLen} characters.`);
   }
   const salt = new Uint8Array(16);
   crypto.getRandomValues(salt);

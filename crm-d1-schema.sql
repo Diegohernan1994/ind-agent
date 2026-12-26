@@ -1,5 +1,5 @@
--- Swift Mini-CRM Schema for Cloudflare D1 (SQLite)
--- Run once in Cloudflare Dashboard -> D1 -> swift-crm-db -> Console
+-- IND Construction AI Desk Schema for Cloudflare D1 (SQLite)
+-- Run once in Cloudflare Dashboard -> D1 -> ind-crm-db -> Console
 
 CREATE TABLE IF NOT EXISTS tenants (
   id TEXT PRIMARY KEY,
@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT NOT NULL UNIQUE,
   full_name TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL CHECK(role IN ('superadmin', 'tenant_admin', 'agent')),
+  rep_id TEXT NOT NULL DEFAULT '',
   password_hash TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
@@ -162,3 +163,90 @@ CREATE TABLE IF NOT EXISTS lead_call_clicks (
 );
 CREATE INDEX IF NOT EXISTS idx_call_clicks_lead ON lead_call_clicks(tenant_id, lead_id, clicked_at DESC);
 CREATE INDEX IF NOT EXISTS idx_call_clicks_time ON lead_call_clicks(tenant_id, clicked_at DESC);
+
+CREATE TABLE IF NOT EXISTS rep_agent_messages (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  rep_id TEXT NOT NULL,
+  role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+  body TEXT NOT NULL,
+  author_username TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rep_msg_tenant_rep ON rep_agent_messages(tenant_id, rep_id, created_at ASC);
+
+CREATE TABLE IF NOT EXISTS support_tickets (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  reporter_name TEXT NOT NULL DEFAULT '',
+  reporter_username TEXT NOT NULL DEFAULT '',
+  subject TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'bug',
+  priority TEXT NOT NULL DEFAULT 'normal',
+  message TEXT NOT NULL,
+  attachments_json TEXT NOT NULL DEFAULT '[]',
+  email_sent INTEGER NOT NULL DEFAULT 0,
+  email_error TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_support_tenant_created ON support_tickets(tenant_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS ai_memories (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  scope_type TEXT NOT NULL CHECK(scope_type IN ('client', 'rep', 'admin')),
+  scope_id TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'insight',
+  fact TEXT NOT NULL,
+  confidence INTEGER NOT NULL DEFAULT 80,
+  source TEXT NOT NULL DEFAULT 'chat',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ai_mem_scope ON ai_memories(tenant_id, scope_type, scope_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS client_accounts (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  phone TEXT DEFAULT '',
+  city TEXT DEFAULT '',
+  password_hash TEXT NOT NULL,
+  lead_id TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(tenant_id, email)
+);
+
+CREATE TABLE IF NOT EXISTS client_sessions (
+  token TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS client_chat_messages (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  archived INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_client_chat_acct ON client_chat_messages(account_id, archived, created_at);
+
+CREATE TABLE IF NOT EXISTS guest_chat_messages (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  session_key TEXT NOT NULL,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  page_url TEXT DEFAULT '',
+  lang TEXT DEFAULT 'es',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_guest_chat_sess ON guest_chat_messages(tenant_id, session_key, created_at);

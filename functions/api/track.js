@@ -62,6 +62,9 @@ export async function onRequestPost({ request, env }) {
     }
   }
 
+  const rawDwell = Number(body.dwell_seconds);
+  const rawScroll = Number(body.scroll_depth);
+
   const payload = {
     view_id: String(body.view_id || '').slice(0, 36),
     visitor_id: String(body.visitor_id || 'anon').slice(0, 80),
@@ -74,8 +77,8 @@ export async function onRequestPost({ request, env }) {
     utm_source: String(body.utm_source || '').slice(0, 120),
     utm_medium: String(body.utm_medium || '').slice(0, 120),
     utm_campaign: String(body.utm_campaign || '').slice(0, 160),
-    dwell_seconds: Math.max(0, Math.min(Number(body.dwell_seconds || 0), 86400)),
-    scroll_depth: Math.max(0, Math.min(Number(body.scroll_depth || 0), 100)),
+    dwell_seconds: Number.isFinite(rawDwell) ? Math.max(0, Math.min(Math.round(rawDwell), 86400)) : 0,
+    scroll_depth: Number.isFinite(rawScroll) ? Math.max(0, Math.min(Math.round(rawScroll), 100)) : 0,
     event_name: String(body.event_name || 'pageview').slice(0, 60),
     cta_label: String(body.cta_label || '').slice(0, 160),
     device_type: detectDevice(ua),

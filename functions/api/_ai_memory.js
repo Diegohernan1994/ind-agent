@@ -54,7 +54,7 @@ export async function saveMemory(db, tenantId, { scope_type, scope_id = '', cate
 
   // Deduplicate against recent memories in the same scope
   const { results: existing } = await db
-    .prepare('SELECT id, fact FROM ai_memories WHERE tenant_id = ? AND scope_type = ? AND scope_id = ? ORDER BY updated_at DESC LIMIT 40')
+    .prepare('SELECT id, fact FROM ai_memories WHERE tenant_id = ? AND scope_type = ? AND scope_id = ? ORDER BY updated_at DESC LIMIT 100')
     .bind(tenantId, validType, cleanScopeId)
     .all()
     .catch(() => ({ results: [] }));
@@ -63,12 +63,13 @@ export async function saveMemory(db, tenantId, { scope_type, scope_id = '', cate
   for (const row of existing || []) {
     const rowNorm = normFact(row.fact);
     if (rowNorm === targetNorm || (targetNorm.length > 20 && (rowNorm.includes(targetNorm) || targetNorm.includes(rowNorm)))) {
+      const keptFact = cleanFact.length >= row.fact.length ? cleanFact : row.fact;
       await db
-        .prepare('UPDATE ai_memories SET fact = ?, category = ?, updated_at = ? WHERE id = ?')
-        .bind(cleanFact.length >= row.fact.length ? cleanFact : row.fact, cleanCat, now, row.id)
+        .prepare('UPDATE ai_memories SET fact = ?, category = ?, updated_at = ? WHERE id = ? AND tenant_id = ?')
+        .bind(keptFact, cleanCat, now, row.id, tenantId)
         .run()
         .catch(() => {});
-      return { id: row.id, scope_type: validType, scope_id: cleanScopeId, category: cleanCat, fact: cleanFact, updated: true };
+      return { id: row.id, scope_type: validType, scope_id: cleanScopeId, category: cleanCat, fact: keptFact, updated: true };
     }
   }
 

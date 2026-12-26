@@ -1,5 +1,6 @@
 ---
 import SwiftyMascot from '../components/SwiftyMascot.astro';
+import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
 ---
 
 <!doctype html>
@@ -201,7 +202,7 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
           <p class="footer-addr">16430 Ventura Blvd #208, Encino, CA 91436</p>
         </div>
         <div class="footer-links">
-          <a href="/">Home</a>
+          <a href="/" data-i18n="nav_home">Inicio</a>
           <a href="tel:8886411555">888-641-1555</a>
           <a href="mailto:info@indconstruction.com">info@indconstruction.com</a>
         </div>
@@ -209,6 +210,7 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
     </footer>
 
     <SwiftyMascot />
+    <AnalyticsBeacon />
 
     <style>
       :root {
@@ -643,11 +645,34 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
         .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
       @media (max-width: 640px) {
+        .header-inner {
+          height: auto;
+          min-height: 62px;
+          padding-block: 0.55rem;
+          gap: 0.5rem;
+          flex-wrap: wrap;
+        }
+        .brand-link img { height: 28px; }
+        .header-right {
+          gap: 0.45rem;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          min-width: 0;
+        }
+        .nav-link { font-size: 0.84rem; }
+        .btn-outline-gold { font-size: 0.74rem; padding: 0.34rem 0.65rem; }
         .kpi-grid { grid-template-columns: 1fr; }
         .nav-phone { display: none; }
         .hist-search { width: 100%; }
         .history-controls { width: 100%; }
         .msg-row { max-width: 96%; }
+      }
+      @media (max-width: 420px) {
+        .header-inner { gap: 0.4rem; }
+        .brand-link img { height: 24px; }
+        .header-right { gap: 0.35rem; }
+        .lang-btn { padding: 0.28rem 0.5rem; font-size: 0.68rem; }
+        .btn-outline-gold { font-size: 0.72rem; padding: 0.3rem 0.58rem; }
       }
     </style>
 
@@ -700,6 +725,12 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
           hist_empty: 'Aún no tienes mensajes guardados en esta sección.',
           loading: 'Cargando tu cuenta…',
           search_ph: 'Buscar en mensajes...',
+          name_ph: 'Tu nombre',
+          email_ph: 'tu@correo.com',
+          password_ph: 'Mínimo 8 caracteres',
+          page_title: 'Mi Cuenta | IND Construction',
+          err_auth: 'Error al iniciar sesión.',
+          err_conn: 'Error de conexión.',
           team_fallback: 'Equipo IND Construction',
           city_fallback: 'Ciudad por confirmar',
           interest_fallback: 'Remodelación',
@@ -734,6 +765,12 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
           hist_empty: 'You do not have any saved messages in this section yet.',
           loading: 'Loading your account…',
           search_ph: 'Search messages...',
+          name_ph: 'Your full name',
+          email_ph: 'you@email.com',
+          password_ph: 'Minimum 8 characters',
+          page_title: 'My Account | IND Construction',
+          err_auth: 'Could not sign in. Please check your details.',
+          err_conn: 'Connection error. Please try again.',
           team_fallback: 'IND Construction Team',
           city_fallback: 'City to be confirmed',
           interest_fallback: 'Remodeling',
@@ -748,6 +785,7 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
       })();
       let authMode: 'login' | 'register' = 'login';
       let histView: 'active' | 'archived' = 'active';
+      let portalLoaded = false;
       let client: ClientProfile | null = null;
       let allMsgs: MsgRow[] = [];
 
@@ -818,6 +856,7 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
 
       function applyLang() {
         document.documentElement.lang = lang;
+        document.title = t('page_title');
         document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
           const k = el.dataset.i18n as keyof typeof DICT.es;
           if (DICT[lang][k]) el.textContent = DICT[lang][k];
@@ -826,12 +865,21 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
           b.classList.toggle('active', b.dataset.lang === lang);
         });
         const search = $<HTMLInputElement>('#hist-search');
-        if (search) search.placeholder = t('search_ph');
+        if (search) {
+          search.placeholder = t('search_ph');
+          search.setAttribute('aria-label', t('search_ph'));
+        }
+        const nameIn = $<HTMLInputElement>('#p-name');
+        if (nameIn) nameIn.placeholder = t('name_ph');
+        const emailIn = $<HTMLInputElement>('#p-email');
+        if (emailIn) emailIn.placeholder = t('email_ph');
+        const passIn = $<HTMLInputElement>('#p-password');
+        if (passIn) passIn.placeholder = t('password_ph');
         const pSubmit = $<HTMLButtonElement>('#p-submit');
         if (pSubmit && !pSubmit.disabled) {
           pSubmit.textContent = authMode === 'register' ? t('btn_register') : t('btn_enter');
         }
-        renderDashboard();
+        if (portalLoaded) renderDashboard();
       }
 
       function renderHistory() {
@@ -894,6 +942,14 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
         const heroTitle = $('#hero-title');
         const heroSub = $('#hero-sub');
 
+        if (!portalLoaded) {
+          if (loading) loading.hidden = false;
+          if (authSec) authSec.hidden = true;
+          if (dashSec) dashSec.hidden = true;
+          if (logoutBtn) logoutBtn.hidden = true;
+          return;
+        }
+
         if (loading) loading.hidden = true;
 
         if (!client) {
@@ -952,6 +1008,7 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
           client = null;
           allMsgs = [];
         }
+        portalLoaded = true;
         renderDashboard();
       }
 
@@ -961,7 +1018,24 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
           lang = btn.dataset.lang === 'en' ? 'en' : 'es';
           try { localStorage.setItem(LANG_KEY, lang); } catch {}
           applyLang();
+          window.dispatchEvent(new CustomEvent('ind-lang-change', { detail: { lang, source: 'portal' } }));
         });
+      });
+
+      window.addEventListener('ind-lang-change', (ev) => {
+        const detail = (ev as CustomEvent<{ lang?: 'es' | 'en'; source?: string }>)?.detail;
+        if (!detail || detail.source === 'portal') return;
+        const nextLang = detail.lang === 'en' ? 'en' : 'es';
+        if (nextLang !== lang) {
+          lang = nextLang;
+          applyLang();
+        }
+      });
+
+      window.addEventListener('ind-client-auth-change', (ev) => {
+        const detail = (ev as CustomEvent<{ source?: string }>)?.detail;
+        if (detail?.source === 'portal') return;
+        void loadPortal();
       });
 
       document.querySelectorAll<HTMLButtonElement>('.auth-tab').forEach((tab) => {
@@ -1001,11 +1075,14 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
           const data = await res.json().catch(() => ({}));
           if (res.ok && data.ok) {
             await loadPortal();
+            window.dispatchEvent(new CustomEvent('ind-client-auth-change', {
+              detail: { client, action: authMode, source: 'portal' },
+            }));
           } else {
-            if (status) status.textContent = data.error || 'Error al iniciar sesión.';
+            if (status) status.textContent = data.error || t('err_auth');
           }
         } catch {
-          if (status) status.textContent = 'Error de conexión.';
+          if (status) status.textContent = t('err_conn');
         } finally {
           btn.disabled = false;
           applyLang();
@@ -1030,9 +1107,12 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
           body: JSON.stringify({ action: 'reset_chat' }),
         }).catch(() => {});
         await loadPortal();
+        window.dispatchEvent(new CustomEvent('ind-client-auth-change', {
+          detail: { client, action: 'reset_chat', source: 'portal' },
+        }));
       });
 
-      const openIndie = () => document.getElementById('swift-ai-toggle')?.click();
+      const openIndie = () => window.dispatchEvent(new Event('ind:open-mascot'));
       $('#btn-open-indie')?.addEventListener('click', openIndie);
       $('#btn-empty-chat')?.addEventListener('click', openIndie);
 
@@ -1045,6 +1125,9 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
         client = null;
         allMsgs = [];
         renderDashboard();
+        window.dispatchEvent(new CustomEvent('ind-client-auth-change', {
+          detail: { client: null, action: 'logout', source: 'portal' },
+        }));
       });
 
       applyLang();

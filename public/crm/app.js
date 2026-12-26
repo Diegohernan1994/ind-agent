@@ -215,12 +215,25 @@
   window.addEventListener('swift-crm-lang-change', async () => {
     updateDynamicLabels();
     renderChatControls();
+    renderSupportPreviews();
     if (state.authenticated) {
       renderLeadsTable();
       renderKanban();
       renderOverviewLeads();
       populateTaskLeadSelect();
-      await Promise.all([loadAnalytics(), loadWebhooks(), loadTasks(), loadTeam()]);
+      renderRepPanelsGrid();
+      renderConversationsList();
+      if (state.activeRepPanelId && !$('#rep-panel-chat-view')?.hidden) {
+        const activePanel = state.repPanels.find((r) => r.id === state.activeRepPanelId);
+        if (activePanel) {
+          renderRepPanelHeader(activePanel);
+          void refreshRepPanelActivity(activePanel.id, { preserveChat: true });
+        }
+      }
+      if (state.convSelected) {
+        void openAgentConversation(state.convSelected.kind, state.convSelected.id);
+      }
+      await Promise.all([loadAnalytics(), loadWebhooks(), loadTasks(), loadTeam(), loadSupport()]);
       if (state.selectedLeadId) await openLeadDrawer(state.selectedLeadId);
     }
   });
@@ -249,7 +262,6 @@
         btn.hidden = !isAdminUser && restricted;
       });
       if (!isAdminUser) {
-        state.activeRepPanelId = state.user?.rep_id || '';
         switchTab('rep-panels');
       }
       updateDynamicLabels();
@@ -826,7 +838,7 @@
   }, async ({ lead }) => {
     await refreshAll();
     if (state.selectedLeadId === lead.id) await openLeadDrawer(lead.id);
-  }, () => say('¿Confirmás guardar los cambios de este lead?', 'Confirm saving changes to this lead?'));
+  }, () => say('¿Confirmas guardar los cambios de este lead?', 'Confirm saving changes to this lead?'));
 
   bindSave('#drawer-note-form', fd => {
     const body = String(fd.get('body') || '').trim();
@@ -835,12 +847,12 @@
       method: 'POST', body: JSON.stringify({ body }),
     });
   }, ({ note }) => state.selectedLeadId === note.lead_id && openLeadDrawer(note.lead_id),
-    () => say('¿Confirmás agregar esta nota interna?', 'Confirm adding this internal note?'));
+    () => say('¿Confirmas agregar esta nota interna?', 'Confirm adding this internal note?'));
 
   $('#drawer-delete-btn').addEventListener('click', async () => {
     if (!state.selectedLeadId) return;
     const name = $('#drawer-name')?.textContent || 'this lead';
-    if (!window.confirm(say(`¿Seguro que querés ELIMINAR a "${name}"? Esta acción no se puede deshacer.`, `Are you sure you want to DELETE "${name}"? This cannot be undone.`))) return;
+    if (!window.confirm(say(`¿Seguro que quieres ELIMINAR a "${name}"? Esta acción no se puede deshacer.`, `Are you sure you want to DELETE "${name}"? This cannot be undone.`))) return;
     const id = state.selectedLeadId;
     const { res, data } = await api(`/api/crm/leads/${id}`, { method: 'DELETE' });
     if (!res.ok || !data?.ok) return;
@@ -931,7 +943,7 @@
     state.leadPage = 1;
     for (const input of $$('#tab-leads .toolbar input, #tab-leads .toolbar select')) input.value = '';
     await refreshAll();
-  }, (fd) => say(`¿Confirmás crear el lead "${fd.get('name') || ''}"?`, `Confirm creating lead "${fd.get('name') || ''}"?`));
+  }, (fd) => say(`¿Confirmas crear el lead "${fd.get('name') || ''}"?`, `Confirm creating lead "${fd.get('name') || ''}"?`));
 
   // ---------- Analytics (CRM + Web) ----------
 
@@ -1162,7 +1174,7 @@
       cb.checked = task.status === 'done';
       cb.addEventListener('change', async () => {
         const nextStatus = cb.checked ? 'done' : 'open';
-        if (!window.confirm(say(`¿Confirmás marcar "${task.title}" como ${nextStatus === 'done' ? 'completada' : 'pendiente'}?`, `Mark "${task.title}" as ${nextStatus}?`))) {
+        if (!window.confirm(say(`¿Confirmas marcar "${task.title}" como ${nextStatus === 'done' ? 'completada' : 'pendiente'}?`, `Mark "${task.title}" as ${nextStatus}?`))) {
           cb.checked = task.status === 'done';
           return;
         }
@@ -1192,7 +1204,7 @@
 
   bindSave('#task-create-form', fd => api('/api/crm/tasks', {
     method: 'POST', body: JSON.stringify(Object.fromEntries(fd)),
-  }), refreshAll, (fd) => say(`¿Confirmás crear la tarea "${fd.get('title') || ''}"?`, `Confirm creating task "${fd.get('title') || ''}"?`));
+  }), refreshAll, (fd) => say(`¿Confirmas crear la tarea "${fd.get('title') || ''}"?`, `Confirm creating task "${fd.get('title') || ''}"?`));
 
   $('#seed-demo-btn').addEventListener('click', async () => {
     await api('/api/crm/demo/seed', { method: 'POST' });
@@ -1407,15 +1419,26 @@
     }
   }
 
-  function appendCopilotMsg(role, text, suggestedTab = '', withSource = false) {
+  function appendCopilotMsg(role, text, suggestedTab = '', withSource = false, learnedMemories = []) {
     agentPanel.classList.add('is-thread');
     const box = $('#copilot-messages');
     const div = el('div', { class: `c-msg ${role}` });
     div.appendChild(el('div', {}, text));
     if (role === 'assistant') {
       div.appendChild($('.agent-emblem .agent-avatar').cloneNode(true));
+      if (Array.isArray(learnedMemories) && learnedMemories.length) {
+        const memWrap = el('div', { class: 'c-msg-memories' });
+        for (const m of learnedMemories) {
+          const fact = typeof m === 'string' ? m : String(m?.fact || '');
+          if (!fact) continue;
+          memWrap.appendChild(
+            el('span', { class: 'c-mem-badge' }, `🧠 ${t('rp_learned_prefix')}: ${fact.slice(0, 80)}`)
+          );
+        }
+        if (memWrap.childElementCount) div.appendChild(memWrap);
+      }
       if (withSource && TAB_TITLE_KEYS[suggestedTab]) {
-        const time = new Date().toLocaleTimeString(spanish() ? 'es-AR' : 'en-US', {
+        const time = new Date().toLocaleTimeString(spanish() ? 'es-US' : 'en-US', {
           timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit',
         }) + ' PT';
         const source = el('div', { class: 'c-msg-source' });
@@ -1536,7 +1559,7 @@
   function promptFor(f) {
     const who = f.lead || f.rep;
     if (f.review) {
-      const lines = [say('Revisá antes de guardar', 'Review before saving') + ' · ' + t('flow_' + f.type)];
+      const lines = [say('Revisa antes de guardar', 'Review before saving') + ' · ' + t('flow_' + f.type)];
       if (who) lines.push([who.name, who.company, who.email || who.phone, '#' + who.id].filter(Boolean).join(' · '));
       if (f.type === 'create_task' && !who) lines.push(say('Sin contacto vinculado', 'No linked contact'));
       for (const [key, value] of Object.entries(f.data)) {
@@ -1605,12 +1628,12 @@
   async function handleChatFlowInput(f, raw, q) {
     if (f.review) {
       if (/^(confirmar|confirm)$/.test(q)) return saveChatChange(f);
-      return chatReply(say('Usá Confirmar para guardar o Cancelar para descartar.', 'Choose Confirm to save or Cancel to discard.'));
+      return chatReply(say('Usa Confirmar para guardar o Cancelar para descartar.', 'Choose Confirm to save or Cancel to discard.'));
     }
     const [step, , optional] = stepOf(f);
     const field = step === 'value' ? f.field : step;
     const skip = /^(saltar|omitir|skip|-)$/.test(q) || (optional && /^(no|ningun[oa]|none)$/.test(q));
-    const invalid = () => chatReply(say('Revisá el dato ingresado. ', 'Please check this value. ') + promptFor(f));
+    const invalid = () => chatReply(say('Revisa el dato ingresado. ', 'Please check this value. ') + promptFor(f));
     if ((skip && !optional) || /^(confirmar|confirm)$/.test(q)) return invalid();
     if (step === 'field') {
       const allowed = f.type === 'update_rep' ? ['phone', 'shift', 'active', 'email', 'name'] :
@@ -1621,7 +1644,7 @@
       const match = await findContact(field === 'lead' ? 'lead' : 'rep', raw);
       if (!match) return;
       if (field === 'assigned_to') {
-        if (!match.active) return chatReply(say(`${match.name} está INACTIVO (vacaciones / licencia / pausado). Elegí un vendedor activo o activalo primero en "Editar vendedor".`, `${match.name} is INACTIVE (vacation / sick leave / paused). Choose an active rep or reactivate them first with "Edit rep".`));
+        if (!match.active) return chatReply(say(`${match.name} está INACTIVO (vacaciones / licencia / pausado). Elige un vendedor activo o actívalo primero en "Editar vendedor".`, `${match.name} is INACTIVE (vacation / sick leave / paused). Choose an active rep or reactivate them first with "Edit rep".`));
         f.data.assigned_to = match.name;
         f.ownerId = match.id;
       } else {
@@ -1672,7 +1695,7 @@
         body: JSON.stringify({ ...f.data, owner_id: f.ownerId }),
       });
     } catch {
-      return chatReply(say('No pude verificar el guardado. Revisá la ficha antes de repetirlo.', 'Save unverified. Check the record before retrying.'), flowTabs[f.type]);
+      return chatReply(say('No pude verificar el guardado. Revisa la ficha antes de repetirlo.', 'Save unverified. Check the record before retrying.'), flowTabs[f.type]);
     }
     if (!state.authenticated) return;
     const { res, data } = result;
@@ -1680,7 +1703,7 @@
     if (!res.ok || !data?.ok) return chatReply(t('cf_error', { error: data?.error || t('save_failed') }));
     if (!saved?.id || (edit && saved.id !== f[key]?.id) || (f.lead && !edit && saved.lead_id !== f.lead.id) ||
         Object.entries(f.data).some(([k, v]) => String(saved[k] ?? '') !== String(v))) {
-      return chatReply(say('La respuesta no coincide con el cambio. Revisá la ficha.', 'The response did not match the change. Check the record.'), flowTabs[f.type]);
+      return chatReply(say('La respuesta no coincide con el cambio. Revisa la ficha.', 'The response did not match the change. Check the record.'), flowTabs[f.type]);
     }
     const field = Object.keys(f.data)[0];
     const msg = edit ? t('cf_' + key + '_updated', { name: saved.name, field: fieldLabel(field), val: formatField(field, saved[field]) }) :
@@ -1754,9 +1777,12 @@
       }
       state.chatContext = data.context || null;
       // An interruption is never the next field or a confirmation.
+      const replyText = String(data.reply ?? data.answer ?? '');
+      const suggestedTab = data.suggestedTab ?? data.suggested_tab ?? '';
+      const learnedMemories = Array.isArray(data.learned_memories) ? data.learned_memories : [];
       const reminder = f ? '\n\n' + (f.review ? promptFor(f) : say('Pendiente · ', 'Pending · ') + promptFor(f)) : '';
-      appendCopilotMsg('assistant', data.reply + reminder, data.suggestedTab, responseMode === 'scholar' && data.mode !== 'guide');
-      if ($('#copilot-autospeak').checked) speakText(data.reply, true);
+      appendCopilotMsg('assistant', replyText + reminder, suggestedTab, responseMode === 'scholar' && data.mode !== 'guide', learnedMemories);
+      if ($('#copilot-autospeak').checked && replyText) speakText(replyText, true);
     } catch {
       chatReply(t('copilot_err'));
     } finally {
@@ -1860,7 +1886,7 @@
   function submitTranscript(text) {
     if (state.activeTab !== 'agent') return;
     if (state.chatFlow?.review && /^(confirmar|confirm)[.!]?$/i.test(text.trim())) {
-      chatReply(say('Usá el botón Confirmar para guardar.', 'Use the Confirm button to save.'));
+      chatReply(say('Usa el botón Confirmar para guardar.', 'Use the Confirm button to save.'));
       return;
     }
     askCopilot(text);
@@ -1951,7 +1977,7 @@
       const saveBtn = el('button', { type: 'button', class: 'btn primary small' }, t('btn_save_rep'));
       const message = el('output', { class: 'form-error', 'aria-live': 'polite' });
       const saveRep = async (patch) => {
-        if (!window.confirm(say(`¿Confirmás actualizar los datos de ${rep.name}?`, `Confirm updating ${rep.name}?`))) {
+        if (!window.confirm(say(`¿Confirmas actualizar los datos de ${rep.name}?`, `Confirm updating ${rep.name}?`))) {
           toggleCb.checked = rep.active;
           return;
         }
@@ -2021,19 +2047,45 @@
     return svg;
   }
 
+  const CANONICAL_REP_SLUGS = {
+    rep_camila: 'ethan',
+    rep_lucas: 'noah',
+    rep_valentina: 'liam',
+    rep_mateo: 'mason',
+    rep_ethan: 'ethan',
+    rep_noah: 'noah',
+    rep_liam: 'liam',
+    rep_mason: 'mason',
+  };
+  const STATIC_REP_SLUGS = new Set(['ethan', 'noah', 'liam', 'mason']);
+
   function repSlug(panel) {
-    if (panel?.linked_account?.username) return panel.linked_account.username.toLowerCase();
-    if (panel?.email && panel.email.includes('@')) return panel.email.split('@')[0].toLowerCase();
-    return String(panel?.name || panel?.id || '')
+    const id = String(panel?.id || '').toLowerCase();
+    for (const [suffix, canonical] of Object.entries(CANONICAL_REP_SLUGS)) {
+      if (id === suffix || id.endsWith(`_${suffix}`) || id.includes(suffix)) return canonical;
+    }
+    const emailPrefix = panel?.email && panel.email.includes('@') ? panel.email.split('@')[0].toLowerCase() : '';
+    if (STATIC_REP_SLUGS.has(emailPrefix)) return emailPrefix;
+    const firstName = String(panel?.name || '')
       .trim()
       .toLowerCase()
       .split(/\s+/)[0]
       .replace(/[^a-z0-9_-]/g, '');
+    if (STATIC_REP_SLUGS.has(firstName)) return firstName;
+    if (panel?.linked_account?.username) return panel.linked_account.username.toLowerCase();
+    return emailPrefix || firstName || id.replace(/[^a-z0-9_-]/g, '');
   }
 
   function repDirectUrl(panel) {
     const slug = repSlug(panel);
-    return `${window.location.origin}/vendedor/${encodeURIComponent(slug)}/`;
+    if (STATIC_REP_SLUGS.has(slug)) {
+      return `${window.location.origin}/vendedor/${encodeURIComponent(slug)}/`;
+    }
+    return `${window.location.origin}/crm/?rep=${encodeURIComponent(slug)}`;
+  }
+
+  function formatRepActiveSub(panel) {
+    return `${panel.email || ''}${panel.phone ? ` · ${panel.phone}` : ''}${panel.linked_account ? ` · @${panel.linked_account.username}` : ''}`;
   }
 
   function getUrlRepParam() {
@@ -2183,51 +2235,92 @@
       }
     }
 
-    if (!admin && state.repPanels.length === 1 && !state.activeRepPanelId) {
-      openRepPanel(state.repPanels[0].id, 'desk');
+    if (!admin && state.repPanels.length > 0 && !state.activeRepPanelId) {
+      const ownPanel = state.repPanels.find((p) => p.id === state.user?.rep_id) || state.repPanels[0];
+      if (ownPanel) openRepPanel(ownPanel.id, 'desk');
     }
   }
 
-  function appendRepMessage(role, body, metaText = '') {
+  function appendRepMessage(role, body, metaText = '', opts = {}) {
     const box = $('#rp-messages');
     const desk = $('#rp-view-desk');
     if (!box) return;
     if (desk) desk.classList.add('has-messages');
+    const { actions = [], learned = [], draft = null } = opts || {};
     const row = el('div', { class: `rp-msg ${role === 'user' ? 'user' : 'assistant'}` });
     if (role !== 'user') {
       const av = el('div', { class: 'rp-msg-avatar' });
       av.appendChild(makeMascotSvgNode());
       row.appendChild(av);
     }
-    const bubble = el('div', { class: 'rp-msg-bubble' }, body);
+    const bubble = el('div', { class: 'rp-msg-bubble' });
+    bubble.appendChild(document.createTextNode(String(body || '')));
+
+    if ((Array.isArray(actions) && actions.length) || (Array.isArray(learned) && learned.length)) {
+      const wrap = el('div', { class: 'rp-action-badges' });
+      for (const a of actions || []) {
+        let label = '';
+        if (a.type === 'update_lead_stage') label = `✓ ${a.lead_name || ''}: ${stageLabel(a.status || 'new')}`;
+        else if (a.type === 'add_lead_note') label = `✓ ${t('rp_action_note_saved', { name: a.lead_name || '' })}`;
+        else if (a.type === 'create_task') label = `✓ ${t('rp_action_task_created', { title: a.title || '' })}`;
+        else if (a.title || a.summary) label = `✓ ${a.title || a.summary}`;
+        if (label) wrap.appendChild(el('span', { class: 'rp-action-badge' }, label));
+      }
+      for (const m of learned || []) {
+        const fact = typeof m === 'string' ? m : String(m?.fact || '');
+        if (!fact) continue;
+        wrap.appendChild(el('span', { class: 'rp-action-badge' }, `🧠 ${t('rp_learned_prefix')}: ${fact.slice(0, 72)}`));
+      }
+      if (wrap.childElementCount) bubble.appendChild(wrap);
+    }
+
+    if (draft && draft.body) {
+      const dWrap = el('div', { class: 'rp-draft-actions' });
+      if (draft.to_email) {
+        const subj = draft.subject || say('Seguimiento — IND Construction', 'Follow-up — IND Construction');
+        const mailHref = `mailto:${encodeURIComponent(draft.to_email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(draft.body)}`;
+        dWrap.appendChild(el('a', { class: 'rp-draft-btn', href: mailHref }, t('rp_draft_open_email')));
+      }
+      if (draft.to_phone) {
+        const cleanTel = String(draft.to_phone).replace(/[^+\d]/g, '');
+        if (cleanTel) {
+          const smsHref = `sms:${cleanTel}?&body=${encodeURIComponent(draft.body)}`;
+          dWrap.appendChild(el('a', { class: 'rp-draft-btn', href: smsHref }, t('rp_draft_open_sms')));
+        }
+      }
+      const copyBtn = el('button', { type: 'button', class: 'rp-draft-btn secondary' }, t('rp_draft_copy'));
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(draft.body);
+          copyBtn.textContent = t('rp_draft_copied');
+          setTimeout(() => { copyBtn.textContent = t('rp_draft_copy'); }, 1600);
+        } catch {
+          // ignore clipboard failure
+        }
+      });
+      dWrap.appendChild(copyBtn);
+      bubble.appendChild(dWrap);
+    }
+
     if (metaText) bubble.appendChild(el('span', { class: 'rp-msg-meta' }, metaText));
     row.appendChild(bubble);
     box.appendChild(row);
     box.scrollTop = box.scrollHeight;
   }
 
-  async function openRepPanel(repId, initialView = '') {
-    const panel = state.repPanels.find((r) => r.id === repId);
+  function renderRepPanelHeader(panel) {
     if (!panel) return;
-    state.activeRepPanelId = repId;
-    const overview = $('#rep-panels-overview');
-    const chatView = $('#rep-panel-chat-view');
-    const backBtn = $('#rp-back-btn');
-    const loginBtn = $('#rp-manage-login-btn');
     const admin = isAdminRole();
-    if (overview) overview.hidden = true;
-    if (chatView) chatView.hidden = false;
-    if (backBtn) backBtn.hidden = !admin;
+    const loginBtn = $('#rp-manage-login-btn');
     if (loginBtn) {
       loginBtn.hidden = !admin;
       loginBtn.textContent = panel.linked_account ? t('rp_btn_edit_login') : t('rp_btn_login');
     }
-
     const firstName = panel.name.split(' ')[0] || panel.name;
     const initEl = $('#rp-active-initials');
     if (initEl) initEl.textContent = repInitials(panel.name);
     $('#rp-active-name').textContent = panel.name;
-    $('#rp-active-sub').textContent = `${panel.email || ''}${panel.phone ? ` · ${panel.phone}` : ''}${panel.linked_account ? ` · @${panel.linked_account.username}` : ''}`;
+    $('#rp-active-sub').textContent = formatRepActiveSub(panel);
     const shiftEl = $('#rp-active-shift');
     if (shiftEl) {
       shiftEl.className = `badge ${panel.on_shift_now ? 'on-shift' : 'off-shift'}`;
@@ -2237,9 +2330,11 @@
     const greetEl = $('#rp-dark-greeting');
     if (greetEl) {
       const isEn = window.SwiftI18n?.getLang?.() === 'en';
-      greetEl.innerHTML = isEn
-        ? `Hi ${firstName}, what shall we review <em>today?</em>`
-        : `Hola ${firstName}, ¿qué revisamos <em>hoy?</em>`;
+      clear(greetEl);
+      greetEl.append(
+        document.createTextNode(isEn ? `Hi ${firstName}, what shall we review ` : `Hola ${firstName}, ¿qué revisamos `),
+        el('em', {}, isEn ? 'today?' : 'hoy?')
+      );
     }
     const subEl = $('#rp-dark-sub');
     if (subEl) subEl.textContent = t('rp_dark_sub_fmt', { name: panel.name });
@@ -2258,9 +2353,11 @@
         kpis.appendChild(chip);
       }
     }
+  }
 
-    setRepSubView(initialView || (admin ? 'timeline' : 'desk'));
-
+  async function refreshRepPanelActivity(repId, opts = {}) {
+    const { preserveChat = false } = opts || {};
+    const panel = state.repPanels.find((r) => r.id === repId);
     const { data } = await api(`/api/crm/rep-panels/${encodeURIComponent(repId)}/activity`);
     if (!data?.ok) return;
 
@@ -2287,7 +2384,7 @@
           );
           if (item.lead_id) {
             row.style.cursor = 'pointer';
-            row.addEventListener('click', () => openDrawer(item.lead_id));
+            row.addEventListener('click', () => openLeadDrawer(item.lead_id));
           }
           row.appendChild(body);
           tlList.appendChild(row);
@@ -2307,13 +2404,13 @@
         for (const l of repLeads) {
           const tr = el('tr');
           tr.style.cursor = 'pointer';
-          tr.addEventListener('click', () => openDrawer(l.id));
+          tr.addEventListener('click', () => openLeadDrawer(l.id));
           const progressText = l.latest_note
-            ? `${l.latest_note.body} (${l.notes_count} notas)`
+            ? `${l.latest_note.body} (${t('rp_notes_count', { n: l.notes_count })})`
             : l.first_contacted_at
-              ? `Contactado ${fmtCaTime(l.first_contacted_at)}`
+              ? t('rp_contacted_at', { time: fmtCaTime(l.first_contacted_at) })
               : l.call_clicks > 0
-                ? `${l.call_clicks} llamadas`
+                ? t('rp_calls_count', { n: l.call_clicks })
                 : '—';
           tr.append(
             el('td', {}, `${l.name}${l.city ? ` · ${l.city}` : ''}`),
@@ -2328,22 +2425,41 @@
       }
     }
 
-    const box = $('#rp-messages');
-    const desk = $('#rp-view-desk');
-    clear(box);
-    const msgs = data.agent_messages || [];
-    if (!msgs.length) {
-      if (desk) desk.classList.remove('has-messages');
-    } else {
-      if (desk) desk.classList.add('has-messages');
-      for (const m of msgs) {
-        appendRepMessage(
-          m.role,
-          m.body,
-          m.role === 'assistant' ? 'Indie · IND Construction' : m.author_username || panel.name
-        );
+    if (!preserveChat) {
+      const box = $('#rp-messages');
+      const desk = $('#rp-view-desk');
+      clear(box);
+      const msgs = data.agent_messages || [];
+      if (!msgs.length) {
+        if (desk) desk.classList.remove('has-messages');
+      } else {
+        if (desk) desk.classList.add('has-messages');
+        for (const m of msgs) {
+          appendRepMessage(
+            m.role,
+            m.body,
+            m.role === 'assistant' ? 'Indie · IND Construction' : m.author_username || panel?.name || ''
+          );
+        }
       }
     }
+  }
+
+  async function openRepPanel(repId, initialView = '') {
+    const panel = state.repPanels.find((r) => r.id === repId);
+    if (!panel) return;
+    state.activeRepPanelId = repId;
+    const overview = $('#rep-panels-overview');
+    const chatView = $('#rep-panel-chat-view');
+    const backBtn = $('#rp-back-btn');
+    const admin = isAdminRole();
+    if (overview) overview.hidden = true;
+    if (chatView) chatView.hidden = false;
+    if (backBtn) backBtn.hidden = !admin;
+
+    renderRepPanelHeader(panel);
+    setRepSubView(initialView || (admin ? 'timeline' : 'desk'));
+    await refreshRepPanelActivity(repId, { preserveChat: false });
   }
 
   async function loadRepPanels() {
@@ -2353,10 +2469,7 @@
     renderRepPanelsGrid();
     if (state.activeRepPanelId && !$('#rep-panel-chat-view')?.hidden) {
       const stillExists = state.repPanels.find((r) => r.id === state.activeRepPanelId);
-      if (stillExists) {
-        const loginBtn = $('#rp-manage-login-btn');
-        if (loginBtn) loginBtn.textContent = stillExists.linked_account ? t('rp_btn_edit_login') : t('rp_btn_login');
-      }
+      if (stillExists) renderRepPanelHeader(stillExists);
     }
   }
 
@@ -2378,8 +2491,20 @@
       if (!res.ok || !data?.ok) {
         appendRepMessage('assistant', data?.error || t('save_failed'), 'Indie');
       } else {
-        appendRepMessage('assistant', data.assistant_message?.body || '', 'Indie · IND Construction');
+        const actions = Array.isArray(data.executed_actions) ? data.executed_actions : [];
+        const learned = Array.isArray(data.learned_memories) ? data.learned_memories : [];
+        const draft = data.draft || null;
+        appendRepMessage(
+          'assistant',
+          data.assistant_message?.body || data.reply || '',
+          'Indie · IND Construction',
+          { actions, learned, draft }
+        );
         await loadRepPanels();
+        await refreshRepPanelActivity(repId, { preserveChat: true });
+        if (actions.length) {
+          await Promise.all([loadLeads(), loadBoard(), loadTasks(), loadAnalytics()]);
+        }
       }
     } finally {
       if (sendBtn) sendBtn.disabled = false;
@@ -2460,7 +2585,7 @@
     if (state.activeRepPanelId === payload.rep_id) {
       const updated = state.repPanels.find((r) => r.id === payload.rep_id);
       if (updated) {
-        $('#rp-active-sub').textContent = `Indie · IND Construction${updated.linked_account ? ` (@${updated.linked_account.username})` : ''}`;
+        $('#rp-active-sub').textContent = formatRepActiveSub(updated);
       }
     }
   });
@@ -2540,8 +2665,8 @@
       foot.append(
         el('span', {}, item.last_message_at ? fmtCaTime(item.last_message_at) : ''),
         item.kind === 'client'
-          ? el('span', { class: 'rp-login-pill' }, item.lead_status || 'new')
-          : el('span', { class: 'rp-login-pill missing' }, 'guest')
+          ? el('span', { class: 'rp-login-pill' }, stageLabel(item.lead_status || 'new'))
+          : el('span', { class: 'rp-login-pill missing' }, t('conv_guest_pill'))
       );
       btn.append(
         top,
@@ -2594,7 +2719,7 @@
       const metaRow = el('span', { class: 'rp-msg-meta' });
       metaRow.appendChild(
         document.createTextNode(
-          `${m.role === 'user' ? (kind === 'client' ? meta.full_name || 'Cliente' : 'Visitante') : 'Indie'} · ${
+          `${m.role === 'user' ? (kind === 'client' ? meta.full_name || t('conv_client_fallback') : t('conv_visitor_fallback')) : 'Indie'} · ${
             m.created_at ? fmtCaTime(m.created_at) : ''
           }`
         )
@@ -2654,6 +2779,22 @@
   // ---------- Support Reports & Screenshot Uploads ----------
   let supportAttachments = [];
 
+  function openSupportLightbox(att) {
+    const dlg = $('#support-lightbox');
+    const img = $('#support-lightbox-img');
+    const title = $('#support-lightbox-title');
+    if (!dlg || !img || !att?.dataUrl) return;
+    img.src = att.dataUrl;
+    img.alt = att.name || 'Screenshot';
+    if (title) title.textContent = att.name || 'Screenshot';
+    dlg.showModal();
+  }
+
+  $('#support-lightbox-close')?.addEventListener('click', () => $('#support-lightbox')?.close());
+  $('#support-lightbox')?.addEventListener('click', (ev) => {
+    if (ev.target === ev.currentTarget) ev.currentTarget.close();
+  });
+
   function compressImageToDataUrl(file) {
     return new Promise((resolve) => {
       const reader = new FileReader();
@@ -2681,9 +2822,13 @@
   function renderSupportPreviews() {
     const label = $('#support-files-label');
     if (label) {
-      label.textContent = supportAttachments.length
-        ? `${supportAttachments.length} image${supportAttachments.length === 1 ? '' : 's'} attached`
-        : 'No files selected';
+      if (!supportAttachments.length) {
+        label.textContent = t('sup_no_files');
+      } else if (supportAttachments.length === 1) {
+        label.textContent = t('sup_files_count_1');
+      } else {
+        label.textContent = t('sup_files_count_n', { n: supportAttachments.length });
+      }
     }
     const box = $('#support-previews');
     if (!box) return;
@@ -2691,7 +2836,7 @@
     supportAttachments.forEach((att, idx) => {
       const wrap = el('div', { class: 'sup-thumb' });
       const img = el('img', { src: att.dataUrl, alt: att.name });
-      img.addEventListener('click', () => window.open(att.dataUrl, '_blank', 'noopener'));
+      img.addEventListener('click', () => openSupportLightbox(att));
       const rm = el('button', { type: 'button', 'aria-label': 'Remove' }, '×');
       rm.addEventListener('click', () => {
         supportAttachments.splice(idx, 1);
@@ -2746,7 +2891,7 @@
       const toggleBtn = el('button', { type: 'button', class: 'btn ghost small' }, tk.status === 'resolved' ? t('sup_reopen') : t('sup_resolve'));
       toggleBtn.addEventListener('click', async () => {
         const nextStatus = tk.status === 'resolved' ? 'open' : 'resolved';
-        if (!window.confirm(say(`¿Confirmás marcar el reporte "${tk.subject}" como ${nextStatus === 'resolved' ? 'resuelto' : 'abierto'}?`, `Mark report "${tk.subject}" as ${nextStatus}?`))) return;
+        if (!window.confirm(say(`¿Confirmas marcar el reporte "${tk.subject}" como ${nextStatus === 'resolved' ? 'resuelto' : 'abierto'}?`, `Mark report "${tk.subject}" as ${nextStatus}?`))) return;
         await api(`/api/crm/support/${tk.id}`, {
           method: 'PATCH',
           body: JSON.stringify({ status: nextStatus }),
@@ -2761,7 +2906,7 @@
         for (const att of tk.attachments) {
           const wrap = el('div', { class: 'sup-thumb' });
           const img = el('img', { src: att.dataUrl, alt: att.name || 'Screenshot' });
-          img.addEventListener('click', () => window.open(att.dataUrl, '_blank', 'noopener'));
+          img.addEventListener('click', () => openSupportLightbox(att));
           wrap.appendChild(img);
           thumbs.appendChild(wrap);
         }
@@ -2775,7 +2920,7 @@
   if (supportForm) {
     supportForm.addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      if (!window.confirm(say('¿Confirmás enviar este reporte de soporte?', 'Confirm sending this support report?'))) return;
+      if (!window.confirm(say('¿Confirmas enviar este reporte de soporte?', 'Confirm sending this support report?'))) return;
       const btn = $('#support-submit-btn');
       const status = $('#support-status');
       btn.disabled = true;

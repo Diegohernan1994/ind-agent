@@ -3,7 +3,7 @@
  * Strictly isolated from internal staff `users` / `sessions` tables.
  */
 import { generateToken, hashPassword, parseCookie, sanitizeText, verifyPassword } from './_crm_security.js';
-import { createLead, ensureDefaultTenant } from './_crm_db.js';
+import { createLead, ensureDefaultTenant, notifyLeadAssigned } from './_crm_db.js';
 
 export const CLIENT_COOKIE_NAME = 'ind_client_session';
 export const CLIENT_TENANT_ID = 'ind-main';
@@ -88,7 +88,6 @@ export function formatLeadStatusLabel(status, isEs = true) {
     contacted: isEs ? 'Contactado por nuestro equipo' : 'Contacted by our team',
     qualified: isEs ? 'Proyecto calificado' : 'Project qualified',
     proposal: isEs ? 'Propuesta / presupuesto en preparación' : 'Proposal / estimate in progress',
-    scheduled: isEs ? 'Consulta agendada' : 'Consultation scheduled',
     won: isEs ? 'Proyecto aprobado / en marcha' : 'Project approved / active',
     lost: isEs ? 'Cerrado / pausado' : 'Closed / paused',
   };
@@ -174,13 +173,14 @@ export async function listClientMessages(db, accountId, limit = 40) {
       SELECT role, content, created_at
       FROM client_chat_messages
       WHERE account_id = ? AND archived = 0
-      ORDER BY created_at ASC
+      ORDER BY created_at DESC, rowid DESC
       LIMIT ?
     `)
     .bind(accountId, limit)
     .all()
     .catch(() => ({ results: [] }));
-  return Array.isArray(res?.results) ? res.results : [];
+  const rows = Array.isArray(res?.results) ? res.results : [];
+  return rows.reverse();
 }
 
 export async function listAllClientMessages(db, accountId, limit = 250) {
@@ -191,7 +191,7 @@ export async function listAllClientMessages(db, accountId, limit = 250) {
       SELECT id, role, content, archived, created_at
       FROM client_chat_messages
       WHERE account_id = ?
-      ORDER BY created_at DESC
+      ORDER BY created_at DESC, rowid DESC
       LIMIT ?
     `)
     .bind(accountId, limit)
@@ -381,7 +381,7 @@ export async function archiveClientMessages(db, accountId) {
     .run();
 }
 
-export async function registerClientAccount(db, { full_name, email, password, phone = '', city = '', initialMessages = [] }, tenantId = CLIENT_TENANT_ID) {
+export async function registerClientAccount(db, { full_name, email, password, phone = '', city = '', initialMessages = [] }, tenantId = CLIENT_TENANT_ID, env = null) {
   await ensureClientTables(db);
   await ensureDefaultTenant(db, tenantId).catch(() => {});
 
@@ -423,11 +423,15 @@ export async function registerClientAccount(db, { full_name, email, password, ph
         email: cleanEmail,
         phone: cleanPhone,
         city: cleanCity,
+        company: 'Homeowner',
         interest: 'Home Remodeling',
         source: 'ai_chat',
         message: 'Created client account in Indie AI Advisor.',
       });
-      if (created?.id) lead = created;
+      if (created?.id) {
+        lead = created;
+        if (env) await notifyLeadAssigned(db, env, tenantId, created).catch(() => {});
+      }
     } catch {
       // keep non-fatal if leads table isn't initialized yet
     }
@@ -435,7 +439,7 @@ export async function registerClientAccount(db, { full_name, email, password, ph
 
   const now = new Date().toISOString();
   const accountId = `cli_${generateToken(10)}`;
-  const passwordHash = await hashPassword(String(password));
+  const passwordHash = await hashPassword(String(password), 8);
 
   await db
     .prepare(`
@@ -451,10 +455,12 @@ export async function registerClientAccount(db, { full_name, email, password, ph
 
   const token = generateToken(32);
   const expiresAt = new Date(Date.now() + SESSION_MAX_AGE * 1000).toISOString();
-  await db
-    .prepare(`INSERT INTO client_sessions (token, account_id, tenant_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)`)
-    .bind(token, accountId, tenantId, expiresAt, now)
-    .run();
+  await db.batch([
+    db.prepare(`DELETE FROM client_sessions WHERE expires_at <= ?`).bind(now),
+    db
+      .prepare(`INSERT INTO client_sessions (token, account_id, tenant_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)`)
+      .bind(token, accountId, tenantId, expiresAt, now),
+  ]);
 
   const account = { id: accountId, tenant_id: tenantId, email: cleanEmail, full_name: cleanName, phone: cleanPhone, city: cleanCity, lead_id: lead?.id || '', updated_at: now };
   const messages = await listClientMessages(db, accountId);
@@ -492,10 +498,12 @@ export async function loginClientAccount(db, { email, password }, tenantId = CLI
   const now = new Date().toISOString();
   const token = generateToken(32);
   const expiresAt = new Date(Date.now() + SESSION_MAX_AGE * 1000).toISOString();
-  await db
-    .prepare(`INSERT INTO client_sessions (token, account_id, tenant_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)`)
-    .bind(token, account.id, tenantId, expiresAt, now)
-    .run();
+  await db.batch([
+    db.prepare(`DELETE FROM client_sessions WHERE expires_at <= ?`).bind(now),
+    db
+      .prepare(`INSERT INTO client_sessions (token, account_id, tenant_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)`)
+      .bind(token, account.id, tenantId, expiresAt, now),
+  ]);
 
   const lead = await fetchSafeLeadForClient(db, tenantId, account);
   const messages = await listClientMessages(db, account.id);

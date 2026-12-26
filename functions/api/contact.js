@@ -1,6 +1,7 @@
 import { checkRateLimit, deliverLead, getClientIp } from './_shared.js';
 
-const limits = { name: 120, email: 254, phone: 40, company: 160, message: 4000 };
+const requiredLimits = { name: 120, email: 254, phone: 40, message: 4000 };
+const optionalCompanyLimit = 160;
 const maxBytes = 32768;
 
 export async function onRequestPost({ request, env }) {
@@ -37,11 +38,21 @@ export async function onRequestPost({ request, env }) {
   }
 
   let raw = {};
+  let rawUtms = {};
   if (isJson) {
     try {
       const parsed = JSON.parse(rawText);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return reply(400, 'Invalid JSON payload.');
+      }
       for (const [k, v] of Object.entries(parsed)) {
-        raw[k] = typeof v === 'string' ? v : '';
+        if (k === 'utms' && v && typeof v === 'object' && !Array.isArray(v)) {
+          for (const [uk, uv] of Object.entries(v)) {
+            rawUtms[uk] = typeof uv === 'string' ? uv : '';
+          }
+        } else {
+          raw[k] = typeof v === 'string' ? v : '';
+        }
       }
     } catch {
       return reply(400, 'Invalid JSON payload.');
@@ -60,22 +71,29 @@ export async function onRequestPost({ request, env }) {
   }
 
   const data = {};
-  for (const [key, limit] of Object.entries(limits)) {
+  for (const [key, limit] of Object.entries(requiredLimits)) {
     const value = raw[key]?.trim();
     if (!value || value.length > limit) return reply(400, 'Please check all fields.');
     data[key] = value;
   }
 
+  const rawCompany = raw.company?.trim() || '';
+  if (rawCompany.length > optionalCompanyLimit) {
+    return reply(400, 'Please check all fields.');
+  }
+  data.company = rawCompany || 'Homeowner';
+
+  const phoneDigits = data.phone.replace(/\D/g, '');
   if (
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email) ||
     !/^[0-9+(). -]+$/.test(data.phone) ||
-    data.phone.replace(/\D/g, '').length < 6
+    phoneDigits.length < 6 ||
+    phoneDigits.length > 15
   ) {
     return reply(400, 'Please check your email address and phone number.');
   }
 
-  const isAudit = raw.source === 'ai_audit' &&
-    raw.interest === 'AI Growth Audit + Discovery Call' && Boolean(raw.ai_summary?.trim());
+  const isAudit = raw.source === 'ai_audit' && Boolean(raw.ai_summary?.trim());
   try {
     const result = await deliverLead(request, env, {
       name: data.name,
@@ -83,15 +101,15 @@ export async function onRequestPost({ request, env }) {
       phone: data.phone,
       company: data.company,
       message: data.message,
-      interest: raw.interest?.trim() || 'Discovery Call',
+      interest: raw.interest?.trim() || 'Home Remodeling',
       source: isAudit ? 'ai_audit' : 'contact_form',
       url: raw.url,
       title: raw.title,
-      utm_source: raw.utm_source,
-      utm_medium: raw.utm_medium,
-      utm_campaign: raw.utm_campaign,
-      utm_content: raw.utm_content,
-      utm_term: raw.utm_term,
+      utm_source: raw.utm_source || rawUtms.utm_source || '',
+      utm_medium: raw.utm_medium || rawUtms.utm_medium || '',
+      utm_campaign: raw.utm_campaign || rawUtms.utm_campaign || '',
+      utm_content: raw.utm_content || rawUtms.utm_content || '',
+      utm_term: raw.utm_term || rawUtms.utm_term || '',
       ai_summary: raw.ai_summary || '',
     });
 

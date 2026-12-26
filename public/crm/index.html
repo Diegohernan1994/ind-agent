@@ -166,7 +166,7 @@
         </header>
 
         <main class="content">
-          <!-- TAB: SWIFT AGENT (DEFAULT CHAT WITH MASCOT) -->
+          <!-- TAB: IND AGENT (DEFAULT CHAT WITH MASCOT) -->
           <section class="tab-panel active" id="tab-agent">
             <div class="agent-shell" id="copilot-panel" aria-label="IND Agent">
               <div class="agent-intro">
@@ -234,7 +234,7 @@
 
               <div class="agent-dock">
                 <form id="copilot-form" class="agent-composer" aria-busy="false">
-                  <textarea id="copilot-input" rows="1" name="question" required maxlength="800" autocomplete="off" data-i18n-label="copilot_ph" data-i18n-ph="copilot_ph" placeholder="Ask Swift about your CRM…"></textarea>
+                  <textarea id="copilot-input" rows="1" name="question" required maxlength="800" autocomplete="off" data-i18n-label="copilot_ph" data-i18n-ph="copilot_ph" placeholder="Ask IND Agent about your CRM…"></textarea>
                   <div class="agent-toolbar">
                     <button type="button" id="agent-add" class="agent-tool" data-i18n-label="agent_actions" aria-expanded="false" aria-controls="agent-actions"><svg class="crm-icon" aria-hidden="true"><use href="#ci-plus"/></svg></button>
                     <span class="tool-rule" aria-hidden="true"></span>
@@ -254,7 +254,7 @@
                   <button type="button" class="c-chip" data-prompt="4"><svg class="crm-icon" aria-hidden="true"><use href="#ci-clock"/></svg><span data-i18n="copilot_chip_4">Who is on shift now?</span><span class="agent-mobile-label" data-i18n="agent_shift">On shift now</span></button>
                 </div>
               </div>
-              <p class="agent-hint"><svg class="crm-icon" aria-hidden="true"><use href="#ci-shield"/></svg><span data-i18n="agent_hint">Swift asks for confirmation before saving changes.</span></p>
+              <p class="agent-hint"><svg class="crm-icon" aria-hidden="true"><use href="#ci-shield"/></svg><span data-i18n="agent_hint">IND Agent asks for confirmation before saving changes.</span></p>
               <div id="agent-actions" class="agent-popover" role="group" aria-labelledby="agent-action-title" hidden>
                 <strong id="agent-action-title" data-i18n="agent_actions">Quick actions</strong>
                 <button type="button" data-start="create_lead"><svg class="crm-icon" aria-hidden="true"><use href="#ci-newlead"/></svg><span data-i18n="flow_create_lead"></span></button>
@@ -460,9 +460,9 @@
             <div class="banner-empty" id="seed-banner" hidden>
               <div>
                 <strong data-i18n="empty_title">Your CRM is clean and ready.</strong>
-                <span data-i18n="empty_sub">Connect your site webhook or load sample Swift leads &amp; visits to explore all analytics right away.</span>
+                <span data-i18n="empty_sub">Connect your site webhook or load sample IND Construction leads &amp; visits to explore all analytics right away.</span>
               </div>
-              <button type="button" class="btn primary small" id="seed-demo-btn" data-i18n="btn_load_sample">Load Sample Swift Data</button>
+              <button type="button" class="btn primary small" id="seed-demo-btn" data-i18n="btn_load_sample">Load Sample IND Data</button>
             </div>
             <div class="two-col">
               <div class="card">
@@ -715,7 +715,7 @@
                   </div>
                 </div>
                 <div class="code-field">
-                  <label data-i18n="label_signing_secret">Signing Secret (X-Swift-Signature)</label>
+                  <label data-i18n="label_signing_secret">Signing Secret (X-IND-Signature)</label>
                   <div class="copy-row">
                     <input id="wh-leads-secret" readonly />
                     <button type="button" class="btn ghost small" data-copy="wh-leads-secret" data-i18n="btn_copy">Copy</button>
@@ -751,7 +751,7 @@
 
             <div class="card">
               <div class="card-head">
-                <h2 data-i18n="card_cf_vars">Cloudflare Pages Environment Variables (swift.gdtwo.com)</h2>
+                <h2 data-i18n="card_cf_vars">Cloudflare Pages Environment Variables (indconstruction.gdtwo.com)</h2>
                 <button type="button" class="btn ghost small" data-copy="wh-cf-snippet" data-i18n="btn_copy_all">Copy All</button>
               </div>
               <textarea id="wh-cf-snippet" class="code-block" rows="5" readonly></textarea>
@@ -781,7 +781,7 @@
             <div class="card">
               <div class="card-head"><h2 data-i18n="card_create_task">Create Follow-Up Task</h2></div>
               <form id="task-create-form" class="inline-form">
-                <input name="title" required maxlength="240" data-i18n-ph="ph_task_title" placeholder="e.g. Call roofing lead with Yelp + AI proposal" />
+                <input name="title" required maxlength="240" data-i18n-ph="ph_task_title" placeholder="e.g. Call Burbank homeowner about ADU / kitchen remodeling estimate" />
                 <select name="lead_id" id="task-lead-select">
                   <option value="" data-i18n="opt_no_lead">No specific lead</option>
                 </select>
@@ -831,8 +831,8 @@
                   <div class="field">
                     <label for="support-files" data-i18n="label_sup_files">Screenshots (up to 3 images)</label>
                     <div class="file-picker-row">
-                      <label for="support-files" class="btn ghost small file-picker-btn">Choose Files</label>
-                      <span id="support-files-label" class="muted">No files selected</span>
+                      <label for="support-files" class="btn ghost small file-picker-btn" data-i18n="sup_choose_files">Choose Files</label>
+                      <span id="support-files-label" class="muted" data-i18n="sup_no_files">No files selected</span>
                       <input id="support-files" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
                     </div>
                   </div>
@@ -972,7 +972,7 @@
           <div class="field"><label data-i18n="label_email">Email</label><input name="email" type="email" /></div>
           <div class="field"><label data-i18n="label_phone">Phone</label><input name="phone" /></div>
           <div class="field"><label data-i18n="th_company">Company</label><input name="company" /></div>
-          <div class="field"><label data-i18n="th_interest">Interest / Service</label><input name="interest" value="Discovery Call" /></div>
+          <div class="field"><label data-i18n="th_interest">Interest / Service</label><input name="interest" placeholder="ADU / Kitchen Remodeling" /></div>
           <div class="field"><label data-i18n="label_deal_val">Deal Value (USD)</label><input name="deal_value" type="number" min="0" max="10000000" step="0.01" /></div>
           <div class="field"><label data-i18n="label_city">City</label><input name="city" /></div>
           <div class="field">
@@ -987,6 +987,19 @@
         <div class="field"><label data-i18n="label_msg_notes">Message / Notes</label><textarea name="message" rows="3"></textarea></div>
         <button type="submit" class="btn primary full" data-i18n="btn_create_lead">Create Lead</button>
       </form>
+    </dialog>
+
+    <!-- SUPPORT SCREENSHOT LIGHTBOX -->
+    <dialog id="support-lightbox" class="modal sup-lightbox" aria-labelledby="support-lightbox-title">
+      <div class="modal-card sup-lightbox-card">
+        <div class="card-head">
+          <h2 id="support-lightbox-title">Screenshot</h2>
+          <button type="button" class="btn ghost small" id="support-lightbox-close" data-i18n="btn_close">Close</button>
+        </div>
+        <div class="sup-lightbox-body">
+          <img id="support-lightbox-img" alt="Screenshot preview" />
+        </div>
+      </div>
     </dialog>
 
     <script src="/crm/i18n.js" defer></script>

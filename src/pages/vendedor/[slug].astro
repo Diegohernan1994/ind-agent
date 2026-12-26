@@ -69,6 +69,66 @@ const { repName } = Astro.props;
         padding: 0 6px 18px;
         border-bottom: 1px solid rgba(255, 255, 255, 0.08);
       }
+      .rep-sidebar-close {
+        display: none;
+        margin-left: auto;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.06);
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+        align-items: center;
+        justify-content: center;
+      }
+      .rep-sidebar-close:hover {
+        background: rgba(240, 74, 35, 0.25);
+        border-color: var(--orange);
+      }
+      .rep-sidebar-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(17, 16, 20, 0.58);
+        z-index: 75;
+      }
+      .rep-sidebar-backdrop:not([hidden]) {
+        display: block;
+      }
+      .rep-toast {
+        position: fixed;
+        right: 18px;
+        bottom: 18px;
+        z-index: 120;
+        max-width: min(420px, calc(100vw - 36px));
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: #991b1b;
+        color: #ffffff;
+        border: 1px solid #fca5a5;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+        font-size: 13.5px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+      .rep-toast[hidden] { display: none; }
+      .rep-toast-close {
+        margin-left: auto;
+        border: none;
+        background: transparent;
+        color: #ffffff;
+        font-size: 15px;
+        font-weight: 800;
+        cursor: pointer;
+        padding: 0 4px;
+        line-height: 1;
+      }
       .rep-brand img { height: 28px; width: auto; }
       .rep-brand-pill {
         font-size: 10px;
@@ -545,7 +605,7 @@ const { repName } = Astro.props;
       }
       .stage-pill.new { background: #fef3c7; color: #92400e; }
       .stage-pill.contacted { background: #e0f2fe; color: #075985; }
-      .stage-pill.qualified { background: #ede9fe; color: #5b21b6; }
+      .stage-pill.qualified { background: #fff1ed; color: #c2410c; }
       .stage-pill.proposal { background: #ffedd5; color: #9a3412; }
       .stage-pill.won { background: #dcfce7; color: #166534; }
       .stage-pill.lost { background: #fee2e2; color: #991b1b; }
@@ -677,6 +737,7 @@ const { repName } = Astro.props;
           transition: transform 0.2s ease;
         }
         .rep-sidebar.open { transform: translateX(0); }
+        .rep-sidebar-close { display: inline-flex; }
         .rep-menu-btn { display: inline-flex; }
         .rep-topbar { padding: 12px 14px; }
         .rep-tab { padding: 14px; }
@@ -723,11 +784,13 @@ const { repName } = Astro.props;
     </svg>
 
     <div class="rep-shell dark-mode" id="rep-shell">
+      <div class="rep-sidebar-backdrop" id="rep-sidebar-backdrop" hidden></div>
       <!-- EXCLUSIVE SALES REP SIDEBAR (ZERO LINKS TO COMPANY CRM) -->
       <aside class="rep-sidebar" id="rep-sidebar">
         <div class="rep-brand">
           <img src="/media/ind-logo.svg" alt="IND Construction" />
           <span class="rep-brand-pill" data-t="brand_pill">MI CRM</span>
+          <button type="button" class="rep-sidebar-close" id="rep-sidebar-close" data-t-aria="btn_close" aria-label="Cerrar">✕</button>
         </div>
 
         <nav class="rep-nav" aria-label="Mi CRM">
@@ -767,12 +830,12 @@ const { repName } = Astro.props;
       <div class="rep-main">
         <header class="rep-topbar">
           <div class="rep-topbar-left">
-            <button type="button" class="rep-menu-btn" id="rep-menu-btn">☰</button>
+            <button type="button" class="rep-menu-btn" id="rep-menu-btn" aria-controls="rep-sidebar" aria-expanded="false" data-t-aria="btn_menu" aria-label="Menú">☰</button>
             <h1 id="topbar-title" data-t="nav_agent">Mi Agente IA</h1>
             <span class="shift-pill off" id="topbar-shift">--</span>
           </div>
           <div class="rep-topbar-actions">
-            <div class="lang-pill" role="group" aria-label="Idioma">
+            <div class="lang-pill" role="group" data-t-aria="lbl_language" aria-label="Idioma">
               <button type="button" data-lang="en">EN</button>
               <button type="button" class="active" data-lang="es">ES</button>
             </div>
@@ -797,8 +860,8 @@ const { repName } = Astro.props;
 
               <div class="indie-bottom">
                 <form class="indie-composer" id="chat-form">
-                  <input id="chat-input" type="text" maxlength="800" autocomplete="off" placeholder="Pregúntale a Indie o pídele actualizar un lead, agregar nota o crear tarea..." />
-                  <button type="submit" class="indie-send" id="chat-send" aria-label="Enviar">
+                  <input id="chat-input" type="text" maxlength="800" autocomplete="off" data-t-ph="ph_chat" placeholder="Pregúntale a Indie o pídele actualizar un lead, agregar nota o crear tarea..." />
+                  <button type="submit" class="indie-send" id="chat-send" data-t-aria="btn_send" aria-label="Enviar">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-7 7 7-7 7 7"/></svg>
                   </button>
                 </form>
@@ -816,15 +879,15 @@ const { repName } = Astro.props;
           <!-- TAB 2: MIS LEADS Y CONTACTOS -->
           <section class="rep-tab" id="tab-leads">
             <div class="toolbar">
-              <input id="lead-search" type="search" placeholder="Buscar por nombre, teléfono, correo o ciudad..." />
-              <select id="lead-stage-filter">
-                <option value="">Todas las etapas</option>
-                <option value="new">Nuevo</option>
-                <option value="contacted">Contactado</option>
-                <option value="qualified">Calificado</option>
-                <option value="proposal">Propuesta</option>
-                <option value="won">Ganado</option>
-                <option value="lost">Perdido</option>
+              <input id="lead-search" type="search" data-t-ph="ph_lead_search" placeholder="Buscar por nombre, teléfono, correo o ciudad..." />
+              <select id="lead-stage-filter" data-t-aria="lbl_filter_stage" aria-label="Filtrar por etapa">
+                <option value="" data-t="all_stages">Todas las etapas</option>
+                <option value="new" data-t="st_new">Nuevo</option>
+                <option value="contacted" data-t="st_contacted">Contactado</option>
+                <option value="qualified" data-t="st_qualified">Calificado</option>
+                <option value="proposal" data-t="st_proposal">Propuesta</option>
+                <option value="won" data-t="st_won">Ganado</option>
+                <option value="lost" data-t="st_lost">Perdido</option>
               </select>
               <button type="button" class="btn primary" id="btn-new-lead" data-t="btn_new_lead">+ Nuevo Lead</button>
             </div>
@@ -856,8 +919,8 @@ const { repName } = Astro.props;
           <section class="rep-tab" id="tab-tasks">
             <div class="card">
               <form id="task-form" class="toolbar" style="margin-bottom:0">
-                <input id="task-title" type="text" required maxlength="200" placeholder="Nueva tarea de seguimiento (ej. Llamar a Diego mañana 10am)..." />
-                <input id="task-due" type="date" style="flex:0 0 auto" />
+                <input id="task-title" type="text" required maxlength="200" data-t-ph="ph_task_title" placeholder="Nueva tarea de seguimiento (ej. Llamar a Diego mañana 10am)..." />
+                <input id="task-due" type="date" style="flex:0 0 auto" data-t-aria="lbl_due_date" aria-label="Fecha límite" />
                 <button type="submit" class="btn primary" data-t="btn_add_task">Agregar tarea</button>
               </form>
             </div>
@@ -883,38 +946,43 @@ const { repName } = Astro.props;
       </div>
     </div>
 
+    <div class="rep-toast" id="rep-toast" role="alert" aria-live="assertive" hidden>
+      <span id="rep-toast-msg"></span>
+      <button type="button" class="rep-toast-close" id="rep-toast-close" data-t-aria="btn_close" aria-label="Cerrar">✕</button>
+    </div>
+
     <!-- LEAD DETAIL DRAWER (NO DELETE, NO REASSIGN) -->
     <div class="drawer-backdrop" id="lead-drawer" hidden>
       <div class="drawer-panel">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <h2 id="dr-name" style="margin:0;font-size:20px">Lead</h2>
-          <button type="button" class="btn ghost" id="dr-close">✕</button>
+          <button type="button" class="btn ghost" id="dr-close" data-t-aria="btn_close" aria-label="Cerrar">✕</button>
         </div>
         <div id="dr-contact" style="font-size:13.5px;color:#5b6066"></div>
         <div id="dr-call-wrap"></div>
 
         <form id="dr-edit-form">
           <div class="field">
-            <label data-t="th_stage">Etapa</label>
+            <label for="dr-status" data-t="th_stage">Etapa</label>
             <select id="dr-status" name="status">
-              <option value="new">Nuevo</option>
-              <option value="contacted">Contactado</option>
-              <option value="qualified">Calificado</option>
-              <option value="proposal">Propuesta</option>
-              <option value="won">Ganado</option>
-              <option value="lost">Perdido</option>
+              <option value="new" data-t="st_new">Nuevo</option>
+              <option value="contacted" data-t="st_contacted">Contactado</option>
+              <option value="qualified" data-t="st_qualified">Calificado</option>
+              <option value="proposal" data-t="st_proposal">Propuesta</option>
+              <option value="won" data-t="st_won">Ganado</option>
+              <option value="lost" data-t="st_lost">Perdido</option>
             </select>
           </div>
           <div class="field">
-            <label data-t="lbl_priority">Prioridad</label>
+            <label for="dr-priority" data-t="lbl_priority">Prioridad</label>
             <select id="dr-priority" name="priority">
-              <option value="hot">Caliente</option>
-              <option value="warm">Tibio</option>
-              <option value="cold">Frío</option>
+              <option value="hot" data-t="pr_hot">Caliente</option>
+              <option value="warm" data-t="pr_warm">Tibio</option>
+              <option value="cold" data-t="pr_cold">Frío</option>
             </select>
           </div>
           <div class="field">
-            <label data-t="lbl_value">Valor estimado (USD)</label>
+            <label for="dr-value" data-t="lbl_value">Valor estimado (USD)</label>
             <input id="dr-value" name="deal_value" type="number" min="0" step="100" />
           </div>
           <button type="submit" class="btn primary" style="width:100%" data-t="btn_save">Guardar cambios</button>
@@ -924,7 +992,7 @@ const { repName } = Astro.props;
         <h3 style="margin:0;font-size:15px" data-t="lbl_notes">Notas y Avances</h3>
         <form id="dr-note-form">
           <div class="field">
-            <textarea id="dr-note-body" rows="3" required placeholder="Escribe un avance, resultado de llamada o próximo paso..."></textarea>
+            <textarea id="dr-note-body" rows="3" required data-t-ph="ph_note_body" placeholder="Escribe un avance, resultado de llamada o próximo paso..."></textarea>
           </div>
           <button type="submit" class="btn primary" style="width:100%" data-t="btn_add_note">Agregar nota</button>
         </form>
@@ -937,17 +1005,17 @@ const { repName } = Astro.props;
       <form id="new-lead-form">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
           <h3 style="margin:0" data-t="btn_new_lead">+ Nuevo Lead</h3>
-          <button type="button" class="btn ghost" id="nl-close">✕</button>
+          <button type="button" class="btn ghost" id="nl-close" data-t-aria="btn_close" aria-label="Cerrar">✕</button>
         </div>
-        <div class="field"><label>Nombre *</label><input name="name" required maxlength="120" /></div>
-        <div class="field"><label>Teléfono</label><input name="phone" maxlength="40" /></div>
-        <div class="field"><label>Correo</label><input name="email" type="email" maxlength="160" /></div>
-        <div class="field"><label>Ciudad</label><input name="city" maxlength="100" placeholder="Burbank, CA" /></div>
-        <div class="field"><label>Interés / Proyecto</label><input name="interest" maxlength="120" placeholder="ADU / Kitchen Remodeling" /></div>
-        <div class="field"><label>Nota inicial</label><textarea name="message" rows="2"></textarea></div>
+        <div class="field"><label data-t="lbl_name_req">Nombre *</label><input name="name" required maxlength="120" /></div>
+        <div class="field"><label data-t="lbl_phone">Teléfono</label><input name="phone" maxlength="40" /></div>
+        <div class="field"><label data-t="lbl_email">Correo</label><input name="email" type="email" maxlength="160" /></div>
+        <div class="field"><label data-t="lbl_city">Ciudad</label><input name="city" maxlength="100" data-t-ph="ph_city" placeholder="Burbank, CA" /></div>
+        <div class="field"><label data-t="lbl_interest">Interés / Proyecto</label><input name="interest" maxlength="120" data-t-ph="ph_interest" placeholder="ADU / Kitchen Remodeling" /></div>
+        <div class="field"><label data-t="lbl_initial_note">Nota inicial</label><textarea name="message" rows="2"></textarea></div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
-          <button type="button" class="btn ghost" id="nl-cancel">Cancelar</button>
-          <button type="submit" class="btn primary">Guardar Lead</button>
+          <button type="button" class="btn ghost" id="nl-cancel" data-t="btn_cancel">Cancelar</button>
+          <button type="submit" class="btn primary" data-t="btn_save_lead">Guardar Lead</button>
         </div>
       </form>
     </dialog>
@@ -955,13 +1023,37 @@ const { repName } = Astro.props;
     <script is:inline>
       (() => {
         const SLUG = document.body.dataset.repSlug || 'ethan';
+        const INITIAL_NAME = document.body.dataset.repName || '';
         const API_BASE = `/api/rep-desk/${encodeURIComponent(SLUG)}`;
         const $ = (s) => document.querySelector(s);
         const $$ = (s) => Array.from(document.querySelectorAll(s));
         const STAGES = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'];
 
+        function el(tag, attrs = {}, text = '') {
+          const node = document.createElement(tag);
+          for (const [k, v] of Object.entries(attrs)) {
+            if (v === undefined || v === null) continue;
+            if (k === 'class') node.className = v;
+            else node.setAttribute(k, String(v));
+          }
+          if (text) node.textContent = text;
+          return node;
+        }
+
+        function makeMascotSvg(size = 32) {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('width', String(size));
+          svg.setAttribute('height', String(size));
+          svg.setAttribute('aria-hidden', 'true');
+          const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+          use.setAttribute('href', '#indie-mascot');
+          svg.appendChild(use);
+          return svg;
+        }
+
         const DICT = {
           es: {
+            page_title_suffix: 'Mi Escritorio IA | IND Construction',
             brand_pill: 'MI CRM',
             nav_agent: 'Mi Agente IA',
             nav_leads: 'Mis Leads y Contactos',
@@ -974,6 +1066,27 @@ const { repName } = Astro.props;
             btn_add_task: 'Agregar tarea',
             btn_save: 'Guardar cambios',
             btn_add_note: 'Agregar nota',
+            btn_cancel: 'Cancelar',
+            btn_save_lead: 'Guardar Lead',
+            btn_close: 'Cerrar',
+            btn_menu: 'Menú',
+            btn_send: 'Enviar',
+            lbl_language: 'Idioma',
+            lbl_filter_stage: 'Filtrar por etapa',
+            lbl_due_date: 'Fecha límite',
+            lbl_name_req: 'Nombre *',
+            lbl_phone: 'Teléfono',
+            lbl_email: 'Correo',
+            lbl_city: 'Ciudad',
+            lbl_interest: 'Interés / Proyecto',
+            lbl_initial_note: 'Nota inicial',
+            ph_chat: 'Pregúntale a Indie o pídele actualizar un lead, agregar nota o crear tarea...',
+            ph_lead_search: 'Buscar por nombre, teléfono, correo o ciudad...',
+            ph_task_title: 'Nueva tarea de seguimiento (ej. Llamar a propietario mañana 10am)...',
+            ph_note_body: 'Escribe un avance, resultado de llamada o próximo paso...',
+            ph_city: 'Burbank, CA',
+            ph_interest: 'ADU / Remodelación de Cocina',
+            all_stages: 'Todas las etapas',
             hero_sub: 'Tu asistente personal de ventas Indie. Pregunta por tus leads, redacta mensajes o pídeme actualizar etapas, notas y tareas.',
             chip_summary: 'Resumen de mi pipeline',
             chip_call: '¿A quién llamo primero?',
@@ -1000,6 +1113,9 @@ const { repName } = Astro.props;
             st_proposal: 'Propuesta',
             st_won: 'Ganado',
             st_lost: 'Perdido',
+            pr_hot: 'Caliente',
+            pr_warm: 'Tibio',
+            pr_cold: 'Frío',
             kpi_leads: 'Mis Leads',
             kpi_open: 'Abiertos',
             kpi_calls: 'Llamadas',
@@ -1007,8 +1123,40 @@ const { repName } = Astro.props;
             empty_leads: 'Aún no tienes leads asignados.',
             empty_tasks: 'No tienes tareas pendientes.',
             empty_tl: 'Todavía no hay actividad registrada.',
+            empty_memories: 'Aún no hay aprendizajes guardados. A medida que chatees con Indie o agregues notas, recordará cada detalle.',
+            calls_count: '{n} llamadas',
+            default_interest: 'Consulta',
+            mem_client_fallback: 'Cliente',
+            mem_rep_fallback: 'Mi estilo',
+            mem_forget: 'Olvidar este dato',
+            btn_call_phone: '📞 Llamar ({phone})',
+            btn_sms: '💬 SMS',
+            btn_open_email: '✉️ Abrir en mi correo',
+            btn_send_sms: '💬 Enviar SMS',
+            btn_copy_text: '📋 Copiar texto',
+            btn_copied: '✓ Copiado',
+            email_subject_default: 'Tu proyecto con IND Construction',
+            email_subject_followup: 'Seguimiento — IND Construction',
+            outreach_email_summary: 'Abrió su correo personal para escribir a {email}',
+            outreach_email_draft_summary: 'Abrió correo personal para {email} — Asunto: {subject}',
+            outreach_sms_summary: 'Abrió SMS para {phone}',
+            action_note_saved: 'Nota guardada ({name})',
+            action_task_created: 'Tarea creada: {title}',
+            learned_prefix: 'Aprendido',
+            typing_msg: 'Indie está escribiendo...',
+            confirm_reset_chat: '¿Reiniciar la conversación con Indie?',
+            tl_lead_assigned: 'Lead asignado',
+            tl_lead_contacted: 'Primer contacto',
+            tl_lead_note: 'Nota de avance',
+            tl_call_click: 'Llamada registrada',
+            tl_task: 'Tarea de seguimiento',
+            tl_agent_chat: 'Chat con Indie',
+            err_auth: 'Tu sesión expiró o no tienes permiso para esta acción (401/403). Inicia sesión en el CRM e intenta de nuevo.',
+            err_network: 'Error de conexión. Revisa tu internet e intenta de nuevo.',
+            err_generic: 'No se pudo completar la operación. Intenta de nuevo.',
           },
           en: {
+            page_title_suffix: 'My AI Desk | IND Construction',
             brand_pill: 'MY CRM',
             nav_agent: 'My AI Agent',
             nav_leads: 'My Leads & Contacts',
@@ -1021,6 +1169,27 @@ const { repName } = Astro.props;
             btn_add_task: 'Add task',
             btn_save: 'Save changes',
             btn_add_note: 'Add note',
+            btn_cancel: 'Cancel',
+            btn_save_lead: 'Save Lead',
+            btn_close: 'Close',
+            btn_menu: 'Menu',
+            btn_send: 'Send',
+            lbl_language: 'Language',
+            lbl_filter_stage: 'Filter by stage',
+            lbl_due_date: 'Due date',
+            lbl_name_req: 'Name *',
+            lbl_phone: 'Phone',
+            lbl_email: 'Email',
+            lbl_city: 'City',
+            lbl_interest: 'Interest / Project',
+            lbl_initial_note: 'Initial note',
+            ph_chat: 'Ask Indie or tell me to update a lead, add a note, or create a task...',
+            ph_lead_search: 'Search by name, phone, email, or city...',
+            ph_task_title: 'New follow-up task (e.g. Call homeowner tomorrow 10am)...',
+            ph_note_body: 'Write an update, call outcome, or next step...',
+            ph_city: 'Burbank, CA',
+            ph_interest: 'ADU / Kitchen Remodeling',
+            all_stages: 'All stages',
             hero_sub: 'Your personal Indie sales assistant. Ask about your leads, draft messages, or ask me to update stages, add notes, and create tasks.',
             chip_summary: 'My pipeline summary',
             chip_call: 'Who should I call first?',
@@ -1047,6 +1216,9 @@ const { repName } = Astro.props;
             st_proposal: 'Proposal',
             st_won: 'Won',
             st_lost: 'Lost',
+            pr_hot: 'Hot',
+            pr_warm: 'Warm',
+            pr_cold: 'Cold',
             kpi_leads: 'My Leads',
             kpi_open: 'Open',
             kpi_calls: 'Calls',
@@ -1054,16 +1226,110 @@ const { repName } = Astro.props;
             empty_leads: 'No leads assigned to you yet.',
             empty_tasks: 'No pending tasks.',
             empty_tl: 'No recorded activity yet.',
+            empty_memories: 'No saved memories yet. As you chat with Indie or add notes, it will remember each detail.',
+            calls_count: '{n} calls',
+            default_interest: 'Inquiry',
+            mem_client_fallback: 'Client',
+            mem_rep_fallback: 'My style',
+            mem_forget: 'Forget this memory',
+            btn_call_phone: '📞 Call ({phone})',
+            btn_sms: '💬 SMS',
+            btn_open_email: '✉️ Open in my email',
+            btn_send_sms: '💬 Open SMS',
+            btn_copy_text: '📋 Copy text',
+            btn_copied: '✓ Copied',
+            email_subject_default: 'Your project with IND Construction',
+            email_subject_followup: 'Follow-up — IND Construction',
+            outreach_email_summary: 'Opened personal email to message {email}',
+            outreach_email_draft_summary: 'Opened personal email for {email} — Subject: {subject}',
+            outreach_sms_summary: 'Opened SMS for {phone}',
+            action_note_saved: 'Note saved ({name})',
+            action_task_created: 'Task created: {title}',
+            learned_prefix: 'Learned',
+            typing_msg: 'Indie is typing...',
+            confirm_reset_chat: 'Reset conversation with Indie?',
+            tl_lead_assigned: 'Lead assigned',
+            tl_lead_contacted: 'First contact',
+            tl_lead_note: 'Progress note',
+            tl_call_click: 'Call logged',
+            tl_task: 'Follow-up task',
+            tl_agent_chat: 'Chat with Indie',
+            err_auth: 'Your session expired or you do not have permission for this action (401/403). Please sign in to the CRM and try again.',
+            err_network: 'Connection error. Check your internet and try again.',
+            err_generic: 'Could not complete the request. Please try again.',
           },
         };
 
-        let lang = localStorage.getItem('ind_rep_lang') || 'es';
+        let lang = (() => {
+          try { return localStorage.getItem('ind_rep_lang') === 'en' ? 'en' : 'es'; } catch { return 'es'; }
+        })();
         let activeTab = 'agent';
-        let state = { rep: null, leads: [], tasks: [], timeline: [], agent_messages: [], memories: { client: [], rep: [], admin: [] }, selectedLeadId: '' };
+        let toastTimer = 0;
+        let state = {
+          csrfToken: '',
+          rep: null,
+          leads: [],
+          tasks: [],
+          timeline: [],
+          agent_messages: [],
+          memories: { client: [], rep: [], admin: [] },
+          selectedLeadId: '',
+        };
 
-        const t = (k) => (DICT[lang] || DICT.es)[k] || k;
+        function t(k, vars = {}) {
+          let str = (DICT[lang] || DICT.es)[k] || k;
+          for (const [vk, vv] of Object.entries(vars)) {
+            str = str.replaceAll(`{${vk}}`, String(vv));
+          }
+          return str;
+        }
+
+        function showToast(msg) {
+          const box = $('#rep-toast');
+          const text = $('#rep-toast-msg');
+          if (!box || !text) return;
+          text.textContent = String(msg || t('err_generic'));
+          box.hidden = false;
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => { box.hidden = true; }, 6500);
+        }
+
+        function showApiError(res, data) {
+          if (res?.status === 401 || res?.status === 403) {
+            showToast(data?.error ? `${t('err_auth')} (${data.error})` : t('err_auth'));
+          } else if (!res || res.status === 0) {
+            showToast(t('err_network'));
+          } else {
+            showToast(data?.error || t('err_generic'));
+          }
+        }
+
+        $('#rep-toast-close')?.addEventListener('click', () => {
+          const box = $('#rep-toast');
+          if (box) box.hidden = true;
+        });
+
+        function openSidebar() {
+          $('#rep-sidebar')?.classList.add('open');
+          const bd = $('#rep-sidebar-backdrop');
+          if (bd) bd.hidden = false;
+          $('#rep-menu-btn')?.setAttribute('aria-expanded', 'true');
+        }
+
+        function closeSidebar() {
+          $('#rep-sidebar')?.classList.remove('open');
+          const bd = $('#rep-sidebar-backdrop');
+          if (bd) bd.hidden = true;
+          $('#rep-menu-btn')?.setAttribute('aria-expanded', 'false');
+        }
+
         function applyLang() {
-          $$('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
+          document.documentElement.lang = lang === 'es' ? 'es' : 'en';
+          const repDisplay = state.rep?.name || INITIAL_NAME;
+          if (repDisplay) document.title = `${repDisplay} · ${t('page_title_suffix')}`;
+          $$('[data-t]').forEach((node) => { node.textContent = t(node.dataset.t); });
+          $$('[data-t-ph]').forEach((node) => { node.setAttribute('placeholder', t(node.dataset.tPh)); });
+          $$('[data-t-aria]').forEach((node) => { node.setAttribute('aria-label', t(node.dataset.tAria)); });
           $$('.lang-pill button').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
           $('#topbar-title').textContent = t(`nav_${activeTab}`);
           if (state.rep) renderHeader();
@@ -1071,6 +1337,9 @@ const { repName } = Astro.props;
           renderKanban();
           renderTasks();
           renderSummary();
+          if (state.selectedLeadId && !$('#lead-drawer').hidden) {
+            void openLeadDrawer(state.selectedLeadId);
+          }
         }
 
         function fmtCa(iso) {
@@ -1084,16 +1353,29 @@ const { repName } = Astro.props;
               hour: 'numeric',
               minute: '2-digit',
             }).format(d) + ' PT';
-          } catch { return iso; }
+          } catch { return String(iso); }
         }
 
         async function api(path, opts = {}) {
-          const res = await fetch(`${API_BASE}${path}`, {
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(opts.headers || {}) },
-            ...opts,
-          });
-          const data = await res.json().catch(() => null);
-          return { res, data };
+          const method = String(opts.method || 'GET').toUpperCase();
+          const headers = { Accept: 'application/json', ...(opts.headers || {}) };
+          if (opts.body && !headers['Content-Type']) {
+            headers['Content-Type'] = 'application/json';
+          }
+          if (!['GET', 'HEAD'].includes(method) && state.csrfToken) {
+            headers['X-CSRF-Token'] = state.csrfToken;
+          }
+          try {
+            const res = await fetch(`${API_BASE}${path}`, {
+              credentials: 'same-origin',
+              ...opts,
+              headers,
+            });
+            const data = await res.json().catch(() => null);
+            return { res, data };
+          } catch {
+            return { res: { ok: false, status: 0 }, data: null };
+          }
         }
 
         function switchTab(tab) {
@@ -1103,113 +1385,115 @@ const { repName } = Astro.props;
           $('#rep-shell').classList.toggle('dark-mode', tab === 'agent');
           $('#topbar-title').textContent = t(`nav_${tab}`);
           $('#btn-reset-chat').hidden = tab !== 'agent';
-          $('#rep-sidebar').classList.remove('open');
+          closeSidebar();
         }
 
         function renderHeader() {
           const r = state.rep;
           if (!r) return;
-          const first = String(r.name || '').split(/\s+/)[0] || r.name;
+          const first = String(r.name || '').split(/\s+/)[0] || String(r.name || '');
           const init = String(r.name || 'R').split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('');
+          document.title = `${r.name} · ${t('page_title_suffix')}`;
           $('#side-initials').textContent = init;
           $('#side-name').textContent = r.name;
           $('#side-sub').textContent = `${r.shift_start}:00–${r.shift_end}:00 PT`;
           const sh = $('#topbar-shift');
           sh.className = `shift-pill${r.on_shift_now ? '' : ' off'}`;
           sh.textContent = `${r.on_shift_now ? t('on_shift') : t('off_shift')} · ${r.shift_start}:00–${r.shift_end}:00 PT`;
-          $('#hero-greeting').innerHTML = lang === 'en'
-            ? `Hi ${first}, what shall we review <em>today?</em>`
-            : `Hola ${first}, ¿qué revisamos <em>hoy?</em>`;
+          const greeting = $('#hero-greeting');
+          if (greeting) {
+            greeting.replaceChildren(
+              document.createTextNode(lang === 'en' ? `Hi ${first}, what shall we review ` : `Hola ${first}, ¿qué revisamos `),
+              el('em', {}, lang === 'en' ? 'today?' : 'hoy?')
+            );
+          }
         }
 
         function appendMsg(role, body, meta, actions = [], draft = null, learned = []) {
           const thread = $('#chat-thread');
           $('#indie-desk').classList.add('has-messages');
-          const row = document.createElement('div');
-          row.className = `msg-row ${role === 'user' ? 'user' : 'assistant'}`;
+          const row = el('div', { class: `msg-row ${role === 'user' ? 'user' : 'assistant'}` });
           if (role !== 'user') {
-            const av = document.createElement('div');
-            av.className = 'msg-av';
-            av.innerHTML = '<svg width="32" height="32" aria-hidden="true"><use href="#indie-mascot"/></svg>';
+            const av = el('div', { class: 'msg-av' });
+            av.appendChild(makeMascotSvg(32));
             row.appendChild(av);
           }
-          const bubble = document.createElement('div');
-          bubble.className = 'msg-bubble';
-          bubble.textContent = body;
+          const bubble = el('div', { class: 'msg-bubble' });
+          bubble.appendChild(document.createTextNode(String(body || '')));
           if ((actions && actions.length) || (learned && learned.length)) {
-            const wrap = document.createElement('div');
+            const wrap = el('div');
             for (const a of actions || []) {
-              const b = document.createElement('span');
-              b.className = 'action-badge';
-              if (a.type === 'update_lead_stage') b.textContent = `✓ ${a.lead_name}: ${t('st_' + a.status)}`;
-              else if (a.type === 'add_lead_note') b.textContent = `✓ Nota guardada (${a.lead_name})`;
-              else if (a.type === 'create_task') b.textContent = `✓ Tarea creada: ${a.title}`;
-              wrap.appendChild(b);
+              let label = '';
+              if (a.type === 'update_lead_stage') label = `✓ ${a.lead_name || ''}: ${t('st_' + (a.status || 'new'))}`;
+              else if (a.type === 'add_lead_note') label = `✓ ${t('action_note_saved', { name: a.lead_name || '' })}`;
+              else if (a.type === 'create_task') label = `✓ ${t('action_task_created', { title: a.title || '' })}`;
+              else if (a.title || a.summary) label = `✓ ${a.title || a.summary}`;
+              if (label) wrap.appendChild(el('span', { class: 'action-badge' }, label));
             }
             for (const m of learned || []) {
-              const b = document.createElement('span');
-              b.className = 'action-badge';
-              b.textContent = `🧠 ${lang === 'es' ? 'Aprendido' : 'Learned'}: ${String(m.fact || '').slice(0, 64)}`;
-              wrap.appendChild(b);
+              const fact = typeof m === 'string' ? m : String(m?.fact || '');
+              if (!fact) continue;
+              wrap.appendChild(el('span', { class: 'action-badge' }, `🧠 ${t('learned_prefix')}: ${fact.slice(0, 64)}`));
             }
-            bubble.appendChild(wrap);
+            if (wrap.childElementCount) bubble.appendChild(wrap);
           }
           if (draft && draft.body) {
-            const dWrap = document.createElement('div');
-            dWrap.className = 'draft-actions';
+            const dWrap = el('div', { class: 'draft-actions' });
             if (draft.to_email) {
-              const subj = draft.subject || (lang === 'es' ? 'Seguimiento — IND Construction' : 'Follow-up — IND Construction');
+              const subj = draft.subject || t('email_subject_followup');
               const mailHref = `mailto:${encodeURIComponent(draft.to_email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(draft.body)}`;
-              const aMail = document.createElement('a');
-              aMail.className = 'draft-btn';
-              aMail.href = mailHref;
-              aMail.textContent = lang === 'es' ? '✉️ Abrir en mi correo' : '✉️ Open in my email';
+              const aMail = el('a', { class: 'draft-btn', href: mailHref }, t('btn_open_email'));
               aMail.addEventListener('click', () => {
                 if (draft.lead_id) {
                   api(`/leads/${encodeURIComponent(draft.lead_id)}/outreach`, {
                     method: 'POST',
-                    body: JSON.stringify({ channel: 'email', summary: `Abrió correo personal para ${draft.to_email} — Asunto: ${subj}` }),
-                  }).then(loadAll);
+                    body: JSON.stringify({
+                      channel: 'email',
+                      summary: t('outreach_email_draft_summary', { email: draft.to_email, subject: subj }),
+                    }),
+                  }).then(({ res, data }) => {
+                    if (!res.ok || !data?.ok) showApiError(res, data);
+                    else void loadAll({ preserveChat: true });
+                  });
                 }
               });
               dWrap.appendChild(aMail);
             }
             if (draft.to_phone) {
-              const cleanTel = draft.to_phone.replace(/[^+\d]/g, '');
-              const smsHref = `sms:${cleanTel}?&body=${encodeURIComponent(draft.body)}`;
-              const aSms = document.createElement('a');
-              aSms.className = 'draft-btn';
-              aSms.href = smsHref;
-              aSms.textContent = lang === 'es' ? '💬 Enviar SMS' : '💬 Open SMS';
-              aSms.addEventListener('click', () => {
-                if (draft.lead_id) {
-                  api(`/leads/${encodeURIComponent(draft.lead_id)}/outreach`, {
-                    method: 'POST',
-                    body: JSON.stringify({ channel: 'sms', summary: `Abrió SMS para ${draft.to_phone}` }),
-                  }).then(loadAll);
-                }
-              });
-              dWrap.appendChild(aSms);
+              const cleanTel = String(draft.to_phone).replace(/[^+\d]/g, '');
+              if (cleanTel) {
+                const smsHref = `sms:${cleanTel}?&body=${encodeURIComponent(draft.body)}`;
+                const aSms = el('a', { class: 'draft-btn', href: smsHref }, t('btn_send_sms'));
+                aSms.addEventListener('click', () => {
+                  if (draft.lead_id) {
+                    api(`/leads/${encodeURIComponent(draft.lead_id)}/outreach`, {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        channel: 'sms',
+                        summary: t('outreach_sms_summary', { phone: draft.to_phone }),
+                      }),
+                    }).then(({ res, data }) => {
+                      if (!res.ok || !data?.ok) showApiError(res, data);
+                      else void loadAll({ preserveChat: true });
+                    });
+                  }
+                });
+                dWrap.appendChild(aSms);
+              }
             }
-            const copyBtn = document.createElement('button');
-            copyBtn.type = 'button';
-            copyBtn.className = 'draft-btn secondary';
-            copyBtn.textContent = lang === 'es' ? '📋 Copiar texto' : '📋 Copy text';
+            const copyBtn = el('button', { type: 'button', class: 'draft-btn secondary' }, t('btn_copy_text'));
             copyBtn.addEventListener('click', async () => {
               try {
                 await navigator.clipboard.writeText(draft.body);
-                copyBtn.textContent = lang === 'es' ? '✓ Copiado' : '✓ Copied';
-                setTimeout(() => { copyBtn.textContent = lang === 'es' ? '📋 Copiar texto' : '📋 Copy text'; }, 1600);
+                copyBtn.textContent = t('btn_copied');
+                setTimeout(() => { copyBtn.textContent = t('btn_copy_text'); }, 1600);
               } catch {}
             });
             dWrap.appendChild(copyBtn);
             bubble.appendChild(dWrap);
           }
           if (meta) {
-            const m = document.createElement('span');
-            m.className = 'msg-meta';
-            m.textContent = meta;
-            bubble.appendChild(m);
+            bubble.appendChild(el('span', { class: 'msg-meta' }, meta));
           }
           row.appendChild(bubble);
           thread.appendChild(row);
@@ -1218,7 +1502,7 @@ const { repName } = Astro.props;
 
         function renderChat() {
           const thread = $('#chat-thread');
-          thread.innerHTML = '';
+          thread.replaceChildren();
           const msgs = state.agent_messages || [];
           $('#indie-desk').classList.toggle('has-messages', msgs.length > 0);
           for (const m of msgs) {
@@ -1228,7 +1512,7 @@ const { repName } = Astro.props;
 
         function renderLeads() {
           const tbody = $('#leads-tbody');
-          tbody.innerHTML = '';
+          tbody.replaceChildren();
           const q = ($('#lead-search')?.value || '').trim().toLowerCase();
           const st = $('#lead-stage-filter')?.value || '';
           const filtered = (state.leads || []).filter((l) => {
@@ -1237,26 +1521,63 @@ const { repName } = Astro.props;
             return [l.name, l.phone, l.email, l.city, l.interest].filter(Boolean).join(' ').toLowerCase().includes(q);
           });
           if (!filtered.length) {
-            tbody.innerHTML = `<tr><td colspan="6" style="color:#6b7280;padding:24px;text-align:center">${t('empty_leads')}</td></tr>`;
+            const tr = el('tr');
+            const td = el('td', { colspan: '6' }, t('empty_leads'));
+            td.style.color = '#6b7280';
+            td.style.padding = '24px';
+            td.style.textAlign = 'center';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
             return;
           }
           for (const l of filtered) {
-            const tr = document.createElement('tr');
-            const progress = l.latest_note ? l.latest_note.body : (l.call_clicks ? `${l.call_clicks} llamadas` : '—');
-            tr.innerHTML = `
-              <td><strong>${l.name}</strong>${l.city ? `<br><small style="color:#6b7280">${l.city}</small>` : ''}</td>
-              <td>${l.phone ? `<a class="call-link" href="tel:${l.phone.replace(/[^+\d]/g,'')}" data-call-lead="${l.id}">📞 ${l.phone}</a><br>` : ''}<small>${l.email || ''}</small></td>
-              <td>${l.interest || '—'}</td>
-              <td><span class="stage-pill ${l.status}">${t('st_' + l.status)}</span></td>
-              <td>${fmtCa(l.created_at)}</td>
-              <td style="max-width:240px">${progress}</td>
-            `;
+            const tr = el('tr');
+            const progress = l.latest_note?.body
+              ? l.latest_note.body
+              : l.call_clicks
+                ? t('calls_count', { n: l.call_clicks })
+                : '—';
+
+            const tdName = el('td');
+            tdName.appendChild(el('strong', {}, l.name || '—'));
+            if (l.city) {
+              tdName.appendChild(el('br'));
+              const citySmall = el('small', {}, l.city);
+              citySmall.style.color = '#6b7280';
+              tdName.appendChild(citySmall);
+            }
+
+            const tdContact = el('td');
+            const cleanTel = String(l.phone || '').replace(/[^+\d]/g, '');
+            if (l.phone && cleanTel) {
+              const callLink = el('a', { class: 'call-link', href: `tel:${cleanTel}`, 'data-call-lead': l.id }, `📞 ${l.phone}`);
+              tdContact.append(callLink, el('br'));
+            } else if (l.phone) {
+              tdContact.append(el('span', {}, l.phone), el('br'));
+            }
+            tdContact.appendChild(el('small', {}, l.email || ''));
+
+            const tdInterest = el('td', {}, l.interest || '—');
+
+            const tdStage = el('td');
+            const safeStage = STAGES.includes(l.status) ? l.status : 'new';
+            tdStage.appendChild(el('span', { class: `stage-pill ${safeStage}` }, t('st_' + safeStage)));
+
+            const tdSent = el('td', {}, fmtCa(l.created_at));
+
+            const tdProg = el('td', {}, progress);
+            tdProg.style.maxWidth = '240px';
+
+            tr.append(tdName, tdContact, tdInterest, tdStage, tdSent, tdProg);
             tr.addEventListener('click', (e) => {
               if (e.target.closest('[data-call-lead]')) {
-                api(`/leads/${encodeURIComponent(l.id)}/call-click`, { method: 'POST' }).then(loadAll);
+                api(`/leads/${encodeURIComponent(l.id)}/call-click`, { method: 'POST' }).then(({ res, data }) => {
+                  if (!res.ok || !data?.ok) showApiError(res, data);
+                  else void loadAll({ preserveChat: true });
+                });
                 return;
               }
-              openLeadDrawer(l.id);
+              void openLeadDrawer(l.id);
             });
             tbody.appendChild(tr);
           }
@@ -1264,16 +1585,17 @@ const { repName } = Astro.props;
 
         function renderKanban() {
           const grid = $('#kanban-grid');
-          grid.innerHTML = '';
+          grid.replaceChildren();
           for (const st of STAGES) {
             const items = (state.leads || []).filter((l) => l.status === st);
-            const col = document.createElement('div');
-            col.className = 'kanban-col';
-            col.innerHTML = `<div class="kanban-col-head"><span>${t('st_' + st)}</span><span>${items.length}</span></div>`;
+            const col = el('div', { class: 'kanban-col' });
+            const head = el('div', { class: 'kanban-col-head' });
+            head.append(el('span', {}, t('st_' + st)), el('span', {}, String(items.length)));
+            col.appendChild(head);
             for (const l of items) {
-              const card = document.createElement('div');
-              card.className = 'kanban-card';
-              card.innerHTML = `<strong>${l.name}</strong><small>${l.interest || 'Consulta'} · ${l.phone || l.email || ''}</small>`;
+              const card = el('div', { class: 'kanban-card' });
+              const subText = `${l.interest || t('default_interest')} · ${l.phone || l.email || ''}`;
+              card.append(el('strong', {}, l.name || '—'), el('small', {}, subText));
               card.addEventListener('click', () => openLeadDrawer(l.id));
               col.appendChild(card);
             }
@@ -1283,34 +1605,38 @@ const { repName } = Astro.props;
 
         function renderTasks() {
           const box = $('#tasks-list');
-          box.innerHTML = '';
+          box.replaceChildren();
           const tasks = state.tasks || [];
           if (!tasks.length) {
-            box.innerHTML = `<p style="color:#6b7280">${t('empty_tasks')}</p>`;
+            const p = el('p', {}, t('empty_tasks'));
+            p.style.color = '#6b7280';
+            box.appendChild(p);
             return;
           }
           for (const tk of tasks) {
-            const row = document.createElement('div');
-            row.className = `task-item${tk.status === 'done' ? ' done' : ''}`;
-            const left = document.createElement('label');
+            const row = el('div', { class: `task-item${tk.status === 'done' ? ' done' : ''}` });
+            const left = el('label');
             left.style.display = 'flex';
             left.style.gap = '10px';
             left.style.alignItems = 'center';
             left.style.cursor = 'pointer';
-            const cb = document.createElement('input');
-            cb.type = 'checkbox';
+            const cb = el('input', { type: 'checkbox' });
             cb.checked = tk.status === 'done';
             cb.addEventListener('change', async () => {
-              await api(`/tasks/${encodeURIComponent(tk.id)}`, {
+              const { res, data } = await api(`/tasks/${encodeURIComponent(tk.id)}`, {
                 method: 'PATCH',
                 body: JSON.stringify({ status: cb.checked ? 'done' : 'open' }),
               });
-              await loadAll();
+              if (!res.ok || !data?.ok) {
+                cb.checked = tk.status === 'done';
+                showApiError(res, data);
+                return;
+              }
+              await loadAll({ preserveChat: true });
             });
-            left.append(cb, document.createTextNode(tk.title));
-            const right = document.createElement('small');
+            left.append(cb, document.createTextNode(tk.title || ''));
+            const right = el('small', {}, tk.due_date || '');
             right.style.color = '#6b7280';
-            right.textContent = tk.due_date || '';
             row.append(left, right);
             box.appendChild(row);
           }
@@ -1318,39 +1644,54 @@ const { repName } = Astro.props;
 
         function renderSummary() {
           const kpis = $('#summary-kpis');
+          kpis.replaceChildren();
           const openLeads = (state.leads || []).filter((l) => !['won', 'lost'].includes(l.status)).length;
           const openTasks = (state.tasks || []).filter((tk) => tk.status === 'open').length;
-          kpis.innerHTML = `
-            <div class="kpi-card"><span>${t('kpi_leads')}</span><strong>${(state.leads || []).length}</strong></div>
-            <div class="kpi-card"><span>${t('kpi_open')}</span><strong>${openLeads}</strong></div>
-            <div class="kpi-card"><span>${t('kpi_calls')}</span><strong>${state.rep?.call_clicks || 0}</strong></div>
-            <div class="kpi-card"><span>${t('kpi_tasks')}</span><strong>${openTasks}</strong></div>
-          `;
+          for (const [label, val] of [
+            [t('kpi_leads'), (state.leads || []).length],
+            [t('kpi_open'), openLeads],
+            [t('kpi_calls'), state.rep?.call_clicks || 0],
+            [t('kpi_tasks'), openTasks],
+          ]) {
+            const card = el('div', { class: 'kpi-card' });
+            card.append(el('span', {}, label), el('strong', {}, String(val)));
+            kpis.appendChild(card);
+          }
+
           const memBox = $('#summary-memories');
           if (memBox) {
-            memBox.innerHTML = '';
+            memBox.replaceChildren();
             const leadMap = Object.fromEntries((state.leads || []).map((l) => [l.id, l.name]));
             const allMems = [
-              ...(state.memories?.client || []).map((m) => ({ ...m, label: leadMap[m.scope_id] || 'Cliente' })),
-              ...(state.memories?.rep || []).map((m) => ({ ...m, label: state.rep?.name || 'Mi estilo' })),
+              ...(state.memories?.client || []).map((m) => ({ ...m, label: leadMap[m.scope_id] || t('mem_client_fallback') })),
+              ...(state.memories?.rep || []).map((m) => ({ ...m, label: state.rep?.name || t('mem_rep_fallback') })),
             ];
             if (!allMems.length) {
-              memBox.innerHTML = `<p style="color:#6b7280">${lang === 'es' ? 'Aún no hay aprendizajes guardados. A medida que chatees con Indie o agregues notas, recordará cada detalle.' : 'No saved memories yet. As you chat with Indie or add notes, it will remember each detail.'}</p>`;
+              const p = el('p', {}, t('empty_memories'));
+              p.style.color = '#6b7280';
+              memBox.appendChild(p);
             } else {
               for (const m of allMems) {
-                const row = document.createElement('div');
-                row.className = 'task-item';
-                const left = document.createElement('div');
-                left.innerHTML = `<div style="font-size:11px;font-weight:800;color:#f04a23;text-transform:uppercase">${m.label} · ${m.category}</div><div style="font-size:13.5px">${m.fact}</div>`;
-                const del = document.createElement('button');
-                del.type = 'button';
-                del.className = 'btn ghost';
+                const row = el('div', { class: 'task-item' });
+                const left = el('div');
+                const metaDiv = el('div', {}, `${m.label} · ${m.category || ''}`);
+                metaDiv.style.fontSize = '11px';
+                metaDiv.style.fontWeight = '800';
+                metaDiv.style.color = '#f04a23';
+                metaDiv.style.textTransform = 'uppercase';
+                const factDiv = el('div', {}, m.fact || '');
+                factDiv.style.fontSize = '13.5px';
+                left.append(metaDiv, factDiv);
+
+                const del = el('button', { type: 'button', class: 'btn ghost', title: t('mem_forget'), 'aria-label': t('mem_forget') }, '✕');
                 del.style.padding = '4px 9px';
-                del.textContent = '✕';
-                del.title = lang === 'es' ? 'Olvidar este dato' : 'Forget this memory';
                 del.addEventListener('click', async () => {
-                  await api(`/memories/${encodeURIComponent(m.id)}`, { method: 'DELETE' });
-                  await loadAll();
+                  const { res, data } = await api(`/memories/${encodeURIComponent(m.id)}`, { method: 'DELETE' });
+                  if (!res.ok || !data?.ok) {
+                    showApiError(res, data);
+                    return;
+                  }
+                  await loadAll({ preserveChat: true });
                 });
                 row.append(left, del);
                 memBox.appendChild(row);
@@ -1359,16 +1700,29 @@ const { repName } = Astro.props;
           }
 
           const tl = $('#summary-timeline');
-          tl.innerHTML = '';
+          tl.replaceChildren();
           const items = state.timeline || [];
           if (!items.length) {
-            tl.innerHTML = `<p style="color:#6b7280">${t('empty_tl')}</p>`;
+            const p = el('p', {}, t('empty_tl'));
+            p.style.color = '#6b7280';
+            tl.appendChild(p);
             return;
           }
           for (const item of items.slice(0, 40)) {
-            const row = document.createElement('div');
-            row.className = 'tl-item';
-            row.innerHTML = `<span class="tl-dot"></span><div><div style="font-size:11.5px;color:#6b7280">${fmtCa(item.at)} · ${item.type}</div><strong>${item.title || ''}</strong><div style="font-size:13px;color:#4b5563">${item.detail || ''}</div></div>`;
+            const row = el('div', { class: 'tl-item' });
+            const dot = el('span', { class: 'tl-dot' });
+            const body = el('div');
+            const typeKey = `tl_${item.type || ''}`;
+            const typeLabel = DICT[lang]?.[typeKey] ? t(typeKey) : (item.type || '');
+            const metaLine = el('div', {}, `${fmtCa(item.at)} · ${typeLabel}`);
+            metaLine.style.fontSize = '11.5px';
+            metaLine.style.color = '#6b7280';
+            const titleEl = el('strong', {}, item.title || '');
+            const detailEl = el('div', {}, item.detail || '');
+            detailEl.style.fontSize = '13px';
+            detailEl.style.color = '#4b5563';
+            body.append(metaLine, titleEl, detailEl);
+            row.append(dot, body);
             if (item.lead_id) {
               row.style.cursor = 'pointer';
               row.addEventListener('click', () => openLeadDrawer(item.lead_id));
@@ -1380,53 +1734,86 @@ const { repName } = Astro.props;
         async function openLeadDrawer(leadId) {
           state.selectedLeadId = leadId;
           const { res, data } = await api(`/leads/${encodeURIComponent(leadId)}`);
-          if (!res.ok || !data?.lead) return;
+          if (!res.ok || !data?.lead) {
+            showApiError(res, data);
+            return;
+          }
           const l = data.lead;
-          $('#dr-name').textContent = l.name;
+          $('#dr-name').textContent = l.name || '—';
           $('#dr-contact').textContent = [l.email, l.phone, l.city, l.interest].filter(Boolean).join(' · ');
-          const quickBtns = [];
-          if (l.phone) {
-            const telClean = l.phone.replace(/[^+\d]/g, '');
-            quickBtns.push(`<a class="call-link" id="dr-call-btn" href="tel:${telClean}">📞 Llamar (${l.phone})</a>`);
-            quickBtns.push(`<a class="call-link" id="dr-sms-btn" href="sms:${telClean}">💬 SMS</a>`);
+
+          const callWrap = $('#dr-call-wrap');
+          callWrap.replaceChildren();
+          const btnRow = el('div');
+          btnRow.style.display = 'flex';
+          btnRow.style.flexWrap = 'wrap';
+          btnRow.style.gap = '8px';
+
+          const telClean = String(l.phone || '').replace(/[^+\d]/g, '');
+          if (l.phone && telClean) {
+            const callBtn = el('a', { class: 'call-link', id: 'dr-call-btn', href: `tel:${telClean}` }, t('btn_call_phone', { phone: l.phone }));
+            callBtn.addEventListener('click', () => {
+              api(`/leads/${encodeURIComponent(l.id)}/call-click`, { method: 'POST' }).then(({ res: r, data: d }) => {
+                if (!r.ok || !d?.ok) showApiError(r, d);
+                else void loadAll({ preserveChat: true });
+              });
+            });
+            const smsBtn = el('a', { class: 'call-link', id: 'dr-sms-btn', href: `sms:${telClean}` }, t('btn_sms'));
+            smsBtn.addEventListener('click', () => {
+              api(`/leads/${encodeURIComponent(l.id)}/outreach`, {
+                method: 'POST',
+                body: JSON.stringify({ channel: 'sms', summary: t('outreach_sms_summary', { phone: l.phone }) }),
+              }).then(({ res: r, data: d }) => {
+                if (!r.ok || !d?.ok) showApiError(r, d);
+                else void loadAll({ preserveChat: true });
+              });
+            });
+            btnRow.append(callBtn, smsBtn);
           }
           if (l.email) {
-            const subj = encodeURIComponent(`Tu proyecto con IND Construction`);
-            quickBtns.push(`<a class="call-link" id="dr-mail-btn" href="mailto:${encodeURIComponent(l.email)}?subject=${subj}">✉️ Abrir en mi correo</a>`);
+            const subj = encodeURIComponent(t('email_subject_default'));
+            const mailBtn = el('a', { class: 'call-link', id: 'dr-mail-btn', href: `mailto:${encodeURIComponent(l.email)}?subject=${subj}` }, t('btn_open_email'));
+            mailBtn.addEventListener('click', () => {
+              api(`/leads/${encodeURIComponent(l.id)}/outreach`, {
+                method: 'POST',
+                body: JSON.stringify({ channel: 'email', summary: t('outreach_email_summary', { email: l.email }) }),
+              }).then(({ res: r, data: d }) => {
+                if (!r.ok || !d?.ok) showApiError(r, d);
+                else void loadAll({ preserveChat: true });
+              });
+            });
+            btnRow.appendChild(mailBtn);
           }
-          $('#dr-call-wrap').innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:8px">${quickBtns.join('')}</div>`;
-          $('#dr-call-btn')?.addEventListener('click', () => {
-            api(`/leads/${encodeURIComponent(l.id)}/call-click`, { method: 'POST' }).then(loadAll);
-          });
-          $('#dr-sms-btn')?.addEventListener('click', () => {
-            api(`/leads/${encodeURIComponent(l.id)}/outreach`, {
-              method: 'POST',
-              body: JSON.stringify({ channel: 'sms', summary: `Abrió SMS para ${l.phone}` }),
-            }).then(loadAll);
-          });
-          $('#dr-mail-btn')?.addEventListener('click', () => {
-            api(`/leads/${encodeURIComponent(l.id)}/outreach`, {
-              method: 'POST',
-              body: JSON.stringify({ channel: 'email', summary: `Abrió su correo personal para escribir a ${l.email}` }),
-            }).then(loadAll);
-          });
+          callWrap.appendChild(btnRow);
+
           $('#dr-status').value = l.status || 'new';
           $('#dr-priority').value = l.priority || 'warm';
           $('#dr-value').value = l.deal_value || 0;
+
           const notesBox = $('#dr-notes-list');
-          notesBox.innerHTML = '';
+          notesBox.replaceChildren();
           for (const n of l.notes || []) {
-            const div = document.createElement('div');
-            div.className = 'note-box';
-            div.innerHTML = `<div style="font-size:11px;color:#6b7280;margin-bottom:3px"><strong>${n.author}</strong> · ${fmtCa(n.created_at)}</div>${n.body}`;
+            const div = el('div', { class: 'note-box' });
+            const metaDiv = el('div');
+            metaDiv.style.fontSize = '11px';
+            metaDiv.style.color = '#6b7280';
+            metaDiv.style.marginBottom = '3px';
+            metaDiv.append(el('strong', {}, n.author || ''), document.createTextNode(` · ${fmtCa(n.created_at)}`));
+            const bodyDiv = el('div', {}, n.body || '');
+            div.append(metaDiv, bodyDiv);
             notesBox.appendChild(div);
           }
           $('#lead-drawer').hidden = false;
         }
 
-        async function loadAll() {
+        async function loadAll(opts = {}) {
+          const { preserveChat = false } = opts || {};
           const { res, data } = await api('/bootstrap');
-          if (!res.ok || !data?.ok) return;
+          if (!res.ok || !data?.ok) {
+            showApiError(res, data);
+            return false;
+          }
+          if (data.csrfToken) state.csrfToken = data.csrfToken;
           state.rep = data.rep;
           state.leads = data.leads || [];
           state.tasks = data.tasks || [];
@@ -1434,11 +1821,12 @@ const { repName } = Astro.props;
           state.agent_messages = data.agent_messages || [];
           state.memories = data.memories || { client: [], rep: [], admin: [] };
           renderHeader();
-          renderChat();
+          if (!preserveChat) renderChat();
           renderLeads();
           renderKanban();
           renderTasks();
           renderSummary();
+          return true;
         }
 
         async function sendChat(text) {
@@ -1448,12 +1836,13 @@ const { repName } = Astro.props;
           $('#chat-send').disabled = true;
           appendMsg('user', clean, state.rep?.name || '');
 
-          // Typing indicator so the rep sees Indie working immediately
           const thread = $('#chat-thread');
-          const typing = document.createElement('div');
-          typing.className = 'msg-row assistant';
-          typing.id = 'indie-typing-row';
-          typing.innerHTML = '<div class="msg-av"><svg width="32" height="32" aria-hidden="true"><use href="#indie-mascot"/></svg></div><div class="msg-bubble" style="opacity:.75">' + (lang === 'es' ? 'Indie está escribiendo...' : 'Indie is typing...') + '</div>';
+          const typing = el('div', { class: 'msg-row assistant', id: 'indie-typing-row' });
+          const typingAv = el('div', { class: 'msg-av' });
+          typingAv.appendChild(makeMascotSvg(32));
+          const typingBubble = el('div', { class: 'msg-bubble' }, t('typing_msg'));
+          typingBubble.style.opacity = '0.75';
+          typing.append(typingAv, typingBubble);
           thread.appendChild(typing);
           thread.scrollTop = thread.scrollHeight;
 
@@ -1465,13 +1854,17 @@ const { repName } = Astro.props;
             typing.remove();
             if (res.ok && data?.ok) {
               appendMsg('assistant', data.assistant_message?.body || '', 'Indie · IND Construction', data.executed_actions || [], data.draft || null, data.learned_memories || []);
-              if (data.executed_actions?.length || data.learned_memories?.length) await loadAll();
+              if (data.executed_actions?.length || data.learned_memories?.length) {
+                await loadAll({ preserveChat: true });
+              }
             } else {
-              appendMsg('assistant', data?.error || 'Error', 'Indie');
+              showApiError(res, data);
+              appendMsg('assistant', data?.error || t('err_generic'), 'Indie');
             }
           } catch {
             typing.remove();
-            appendMsg('assistant', lang === 'es' ? 'No pude conectar con Indie. Intenta de nuevo.' : 'Could not reach Indie. Please try again.', 'Indie');
+            showToast(t('err_network'));
+            appendMsg('assistant', t('err_network'), 'Indie');
           } finally {
             $('#chat-send').disabled = false;
             $('#chat-input').focus();
@@ -1482,16 +1875,37 @@ const { repName } = Astro.props;
         $$('.rep-nav-btn').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
         $$('.lang-pill button').forEach((b) => {
           b.addEventListener('click', () => {
-            lang = b.dataset.lang;
-            localStorage.setItem('ind_rep_lang', lang);
+            lang = b.dataset.lang === 'en' ? 'en' : 'es';
+            try { localStorage.setItem('ind_rep_lang', lang); } catch {}
             applyLang();
           });
         });
-        $('#rep-menu-btn').addEventListener('click', () => $('#rep-sidebar').classList.toggle('open'));
-        $('#btn-refresh').addEventListener('click', loadAll);
+        $('#rep-menu-btn').addEventListener('click', () => {
+          if ($('#rep-sidebar').classList.contains('open')) closeSidebar();
+          else openSidebar();
+        });
+        $('#rep-sidebar-close')?.addEventListener('click', closeSidebar);
+        $('#rep-sidebar-backdrop')?.addEventListener('click', closeSidebar);
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            if ($('#rep-sidebar')?.classList.contains('open')) {
+              closeSidebar();
+              $('#rep-menu-btn')?.focus();
+            }
+            if (!$('#lead-drawer').hidden) {
+              $('#lead-drawer').hidden = true;
+            }
+          }
+        });
+
+        $('#btn-refresh').addEventListener('click', () => loadAll());
         $('#btn-reset-chat').addEventListener('click', async () => {
-          if (!window.confirm(lang === 'es' ? '¿Reiniciar la conversación con Indie?' : 'Reset conversation with Indie?')) return;
-          await api('/messages', { method: 'DELETE' });
+          if (!window.confirm(t('confirm_reset_chat'))) return;
+          const { res, data } = await api('/messages', { method: 'DELETE' });
+          if (!res.ok || !data?.ok) {
+            showApiError(res, data);
+            return;
+          }
           await loadAll();
         });
         $('#chat-form').addEventListener('submit', (e) => {
@@ -1507,7 +1921,7 @@ const { repName } = Astro.props;
         $('#dr-edit-form').addEventListener('submit', async (e) => {
           e.preventDefault();
           if (!state.selectedLeadId) return;
-          await api(`/leads/${encodeURIComponent(state.selectedLeadId)}`, {
+          const { res, data } = await api(`/leads/${encodeURIComponent(state.selectedLeadId)}`, {
             method: 'PATCH',
             body: JSON.stringify({
               status: $('#dr-status').value,
@@ -1515,19 +1929,27 @@ const { repName } = Astro.props;
               deal_value: Number($('#dr-value').value || 0),
             }),
           });
-          await loadAll();
+          if (!res.ok || !data?.ok) {
+            showApiError(res, data);
+            return;
+          }
+          await loadAll({ preserveChat: true });
           await openLeadDrawer(state.selectedLeadId);
         });
         $('#dr-note-form').addEventListener('submit', async (e) => {
           e.preventDefault();
           const body = $('#dr-note-body').value.trim();
           if (!body || !state.selectedLeadId) return;
-          await api(`/leads/${encodeURIComponent(state.selectedLeadId)}/notes`, {
+          const { res, data } = await api(`/leads/${encodeURIComponent(state.selectedLeadId)}/notes`, {
             method: 'POST',
             body: JSON.stringify({ body }),
           });
+          if (!res.ok || !data?.ok) {
+            showApiError(res, data);
+            return;
+          }
           $('#dr-note-body').value = '';
-          await loadAll();
+          await loadAll({ preserveChat: true });
           await openLeadDrawer(state.selectedLeadId);
         });
 
@@ -1535,12 +1957,16 @@ const { repName } = Astro.props;
           e.preventDefault();
           const title = $('#task-title').value.trim();
           if (!title) return;
-          await api('/tasks', {
+          const { res, data } = await api('/tasks', {
             method: 'POST',
             body: JSON.stringify({ title, due_date: $('#task-due').value || '' }),
           });
+          if (!res.ok || !data?.ok) {
+            showApiError(res, data);
+            return;
+          }
           $('#task-title').value = '';
-          await loadAll();
+          await loadAll({ preserveChat: true });
         });
 
         const nlDlg = $('#new-lead-dlg');
@@ -1549,16 +1975,19 @@ const { repName } = Astro.props;
         $('#nl-cancel').addEventListener('click', () => nlDlg.close());
         $('#new-lead-form').addEventListener('submit', async (e) => {
           e.preventDefault();
-          const fd = new FormData(e.currentTarget);
-          const { res } = await api('/leads', {
+          const form = e.currentTarget;
+          const fd = new FormData(form);
+          const { res, data } = await api('/leads', {
             method: 'POST',
             body: JSON.stringify(Object.fromEntries(fd)),
           });
-          if (res.ok) {
-            e.currentTarget.reset();
-            nlDlg.close();
-            await loadAll();
+          if (!res.ok || !data?.ok) {
+            showApiError(res, data);
+            return;
           }
+          form.reset();
+          nlDlg.close();
+          await loadAll({ preserveChat: true });
         });
 
         applyLang();

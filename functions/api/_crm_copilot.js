@@ -3,9 +3,76 @@
  */
 
 import { listAllMemoriesForAdmin, listMemoriesForRep, saveMemoriesBatch } from './_ai_memory.js';
-import { listLeads, listSalesReps, recordAiTokens, reserveAiQuota } from './_crm_db.js';
+import {
+  addLeadNote,
+  createTask,
+  getLead,
+  listLeads,
+  listSalesReps,
+  recordAiTokens,
+  reserveAiQuota,
+  updateLead,
+  VALID_LEAD_STATUSES,
+  VALID_PRIORITIES,
+} from './_crm_db.js';
+import { validDate } from './_crm_identity.js';
 import { sanitizeText } from './_crm_security.js';
 import { getEnv } from './_shared.js';
+
+export async function executeRepAiActions(db, tid, rep, actions = []) {
+  const executed = [];
+  if (!Array.isArray(actions) || !actions.length) return executed;
+
+  for (const act of actions.slice(0, 5)) {
+    try {
+      const type = String(act?.type || '');
+      if (type === 'update_lead_stage' && act.lead_id) {
+        const lead = await getLead(db, tid, String(act.lead_id));
+        if (!lead || lead.assigned_to !== rep.name) continue;
+        const patch = {};
+        if (act.status && VALID_LEAD_STATUSES.includes(act.status)) patch.status = act.status;
+        if (act.priority && VALID_PRIORITIES.includes(act.priority)) patch.priority = act.priority;
+        if (Object.keys(patch).length > 0) {
+          const updated = await updateLead(db, tid, lead.id, patch);
+          if (updated) {
+            executed.push({ type, lead_id: lead.id, lead_name: lead.name, ...patch });
+          }
+        }
+      } else if (type === 'add_lead_note' && act.lead_id && act.body) {
+        const lead = await getLead(db, tid, String(act.lead_id));
+        if (!lead || lead.assigned_to !== rep.name) continue;
+        const body = sanitizeText(String(act.body), 1500);
+        if (!body) continue;
+        const note = await addLeadNote(db, tid, lead.id, `${rep.name} (via Indie IA)`, body);
+        if (note) {
+          executed.push({ type, lead_id: lead.id, lead_name: lead.name, body });
+        }
+      } else if (type === 'create_task' && act.title) {
+        const title = sanitizeText(String(act.title), 200);
+        if (!title) continue;
+        let leadId = '';
+        if (act.lead_id) {
+          const lead = await getLead(db, tid, String(act.lead_id));
+          if (lead && lead.assigned_to === rep.name) leadId = lead.id;
+        }
+        const rawDue = sanitizeText(String(act.due_date || ''), 20);
+        const safeDue = rawDue && validDate(rawDue) ? rawDue : '';
+        const task = await createTask(db, tid, {
+          lead_id: leadId || null,
+          title,
+          due_date: safeDue,
+          assignee: rep.name,
+        });
+        if (task) {
+          executed.push({ type, task_id: task.id, title: task.title });
+        }
+      }
+    } catch {
+      // Skip invalid individual AI action without crashing the chat response
+    }
+  }
+  return executed;
+}
 
 export async function askRepIndieAgent(db, env, tenantId, rep, question, history = [], lang = 'es') {
   const isEs = lang !== 'en';
@@ -20,7 +87,7 @@ export async function askRepIndieAgent(db, env, tenantId, rep, question, history
          FROM leads
          WHERE tenant_id = ? AND assigned_to = ?
          ORDER BY updated_at DESC
-         LIMIT 25`
+         LIMIT 100`
       )
       .bind(tenantId, repName)
       .all(),
@@ -287,21 +354,45 @@ export async function askAdminMemoryCopilot(db, env, tenantId, question, lang = 
     const answer = sanitizeText(String(parsed?.reply || '').replace(/\*\*([^*]+)\*\*/g, '$1'), 3000);
     if (!answer) return null;
     const rawMems = Array.isArray(parsed?.learned_memories) ? parsed.learned_memories : [];
-    const toSave = rawMems
-      .filter((m) => m && typeof m.fact === 'string' && m.fact.trim().length >= 6)
-      .slice(0, 4)
-      .map((m) => ({
-        scope_type: ['admin', 'rep', 'client'].includes(m.scope_type) ? m.scope_type : 'admin',
-        scope_id: m.scope_type === 'admin' ? tenantId : sanitizeText(m.scope_id || '', 120),
+    const validLeadIds = new Set(leads.map((l) => l.id));
+    const validRepIds = new Set(reps.map((r) => r.id));
+    const toSave = [];
+    for (const m of rawMems.slice(0, 4)) {
+      if (!m || typeof m.fact !== 'string' || m.fact.trim().length < 6) continue;
+      const scopeType = ['admin', 'rep', 'client'].includes(m.scope_type) ? m.scope_type : 'admin';
+      let scopeId = tenantId;
+      if (scopeType === 'rep') {
+        const cand = sanitizeText(m.scope_id || '', 120);
+        if (!cand || !validRepIds.has(cand)) continue;
+        scopeId = cand;
+      } else if (scopeType === 'client') {
+        const cand = sanitizeText(m.scope_id || '', 120);
+        if (!cand) continue;
+        if (!validLeadIds.has(cand)) {
+          const exists = await db
+            .prepare('SELECT id FROM leads WHERE id = ? AND tenant_id = ? LIMIT 1')
+            .bind(cand, tenantId)
+            .first()
+            .catch(() => null);
+          if (!exists) continue;
+        }
+        scopeId = cand;
+      }
+      toSave.push({
+        scope_type: scopeType,
+        scope_id: scopeId,
         category: m.category || 'strategy',
         fact: m.fact,
         source: 'admin_chat',
-      }));
+      });
+    }
     const saved = toSave.length ? await saveMemoriesBatch(db, tenantId, toSave).catch(() => []) : [];
     return {
+      reply: answer,
       answer,
       mode: 'gpt_memory',
       learned_memories: saved,
+      suggestedTab: 'overview',
       suggested_tab: 'overview',
     };
   } catch {
@@ -314,7 +405,7 @@ export async function draftFirstResponse(db, env, tenantId, lead, channel = 'ema
   const isEs = lang === 'es';
   const firstName = sanitizeText(String(lead?.name || '').split(/\s+/)[0] || (isEs ? 'Hola' : 'there'), 60);
   const company = sanitizeText(lead?.company || '', 100);
-  const interest = sanitizeText(lead?.interest || (isEs ? 'crecimiento digital' : 'digital growth'), 120);
+  const interest = sanitizeText(lead?.interest || (isEs ? 'remodelación del hogar' : 'home remodeling'), 120);
   const contextText = sanitizeText([lead?.message, lead?.ai_summary].filter(Boolean).join('\n'), 800);
 
   const fallbackDraft = () => {
@@ -323,7 +414,7 @@ export async function draftFirstResponse(db, env, tenantId, lead, channel = 'ema
         channel: 'sms',
         subject: '',
         body: isEs
-          ? `Hola ${firstName}, soy de IND Construction. Recibimos tu consulta sobre ${interest}${company ? ` para ${company}` : ''}. ¿Tenés 10 minutos hoy o mañana para una llamada rápida?`
+          ? `Hola ${firstName}, soy de IND Construction. Recibimos tu consulta sobre ${interest}${company ? ` para ${company}` : ''}. ¿Tienes 10 minutos hoy o mañana para una llamada rápida?`
           : `Hi ${firstName}, this is IND Construction. Thanks for reaching out about ${interest}${company ? ` for ${company}` : ''}. Do you have 10 minutes today or tomorrow for a quick call?`,
         mode: 'local',
       };

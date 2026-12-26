@@ -16,8 +16,17 @@ function utcNowIso() {
   return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
-function utcToday() {
-  return new Date().toISOString().slice(0, 10);
+function ptToday(date = new Date()) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Los_Angeles',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
 }
 
 function requireTenant(tenantId) {
@@ -32,24 +41,32 @@ export const VALID_SHIFTS = ['morning', 'afternoon'];
 const DEFAULT_SALES_REPS = [
   { key: 'rep_camila', name: 'Ethan Parker', email: 'ethan@indconstruction.com', phone: '+1 (818) 555-0101', shift: 'morning', shift_start: 8, shift_end: 14 },
   { key: 'rep_lucas', name: 'Noah Brooks', email: 'noah@indconstruction.com', phone: '+1 (818) 555-0102', shift: 'morning', shift_start: 8, shift_end: 14 },
-  { key: 'rep_valentina', name: 'Liam Carter', email: 'liam@indconstruction.com', phone: '+1 (818) 555-0103', shift: 'afternoon', shift_start: 14, shift_end: 21 },
-  { key: 'rep_mateo', name: 'Mason Hayes', email: 'mason@indconstruction.com', phone: '+1 (818) 555-0104', shift: 'afternoon', shift_start: 14, shift_end: 21 },
+  { key: 'rep_valentina', name: 'Liam Carter', email: 'liam@indconstruction.com', phone: '+1 (818) 555-0103', shift: 'afternoon', shift_start: 14, shift_end: 18 },
+  { key: 'rep_mateo', name: 'Mason Hayes', email: 'mason@indconstruction.com', phone: '+1 (818) 555-0104', shift: 'afternoon', shift_start: 14, shift_end: 18 },
 ];
 
-export function getCaliforniaHour(isoString) {
+export function getCaliforniaTimeInfo(isoString) {
   try {
     const dt = isoString ? new Date(isoString) : new Date();
     const d = Number.isNaN(dt.getTime()) ? new Date() : dt;
     const parts = new Intl.DateTimeFormat('en-US', {
       timeZone: 'America/Los_Angeles',
+      weekday: 'short',
       hour: 'numeric',
       hour12: false,
     }).formatToParts(d);
-    const h = Number(parts.find((p) => p.type === 'hour')?.value ?? '12');
-    return h === 24 ? 0 : h;
+    const hRaw = Number(parts.find((p) => p.type === 'hour')?.value ?? '12');
+    const hour = hRaw === 24 ? 0 : hRaw;
+    const weekday = parts.find((p) => p.type === 'weekday')?.value || 'Mon';
+    const isWeekday = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(weekday);
+    return { hour, weekday, isWeekday };
   } catch {
-    return new Date().getUTCHours();
+    return { hour: new Date().getUTCHours(), weekday: 'Mon', isWeekday: true };
   }
+}
+
+export function getCaliforniaHour(isoString) {
+  return getCaliforniaTimeInfo(isoString).hour;
 }
 
 export async function ensureSalesTables(db, tenantId) {
@@ -112,7 +129,7 @@ async function checkRep(db, tid, patch, existing = {}) {
   const morning = (patch.shift ?? existing.shift ?? 'morning') === 'morning';
   const reset = patch.shift && patch.shift !== existing.shift;
   const start = Number(patch.shift_start ?? (!reset ? existing.shift_start : null) ?? (morning ? 8 : 14));
-  const end = Number(patch.shift_end ?? (!reset ? existing.shift_end : null) ?? (morning ? 14 : 21));
+  const end = Number(patch.shift_end ?? (!reset ? existing.shift_end : null) ?? (morning ? 14 : 18));
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > 24 || start >= end) {
     throw new Error('Invalid shift hours.');
   }
@@ -148,7 +165,7 @@ export async function createSalesRep(db, tenantId, data) {
     : shift === 'morning' ? 8 : 14;
   const shiftEnd = Number.isFinite(Number(data.shift_end))
     ? Math.max(1, Math.min(24, Math.trunc(Number(data.shift_end))))
-    : shift === 'morning' ? 14 : 21;
+    : shift === 'morning' ? 14 : 18;
   const id = `${tid}_rep_${generateToken(8)}`;
   const now = utcNowIso();
   const phone = sanitizeText(data.phone || '', 40);
@@ -167,7 +184,7 @@ export async function createSalesRep(db, tenantId, data) {
 export async function listSalesReps(db, tenantId) {
   const tid = requireTenant(tenantId);
   await ensureSalesTables(db, tid);
-  const nowHour = getCaliforniaHour();
+  const { hour: nowHour, isWeekday } = getCaliforniaTimeInfo();
   const [{ results: reps }, { results: assignedRows }, { results: clickRows }] = await Promise.all([
     db
       .prepare('SELECT * FROM sales_reps WHERE tenant_id = ? ORDER BY shift DESC, shift_start ASC, name ASC')
@@ -179,24 +196,25 @@ export async function listSalesReps(db, tenantId) {
       .all(),
     db
       .prepare(
-        `SELECT rep_id, rep_name, COUNT(*) AS clicks, COUNT(DISTINCT lead_id) AS leads_called, MAX(clicked_at) AS last_click_at
-         FROM lead_call_clicks WHERE tenant_id = ? GROUP BY rep_id, rep_name`
+        `SELECT COALESCE(NULLIF(c.rep_id, ''), r.id, '') AS eff_rep_id,
+                COUNT(*) AS clicks,
+                COUNT(DISTINCT c.lead_id) AS leads_called,
+                MAX(c.clicked_at) AS last_click_at
+         FROM lead_call_clicks c
+         LEFT JOIN sales_reps r ON c.rep_id = '' AND r.tenant_id = c.tenant_id AND lower(r.name) = lower(c.rep_name)
+         WHERE c.tenant_id = ?
+         GROUP BY eff_rep_id`
       )
       .bind(tid)
       .all(),
   ]);
 
   const assignedMap = Object.fromEntries((assignedRows || []).map((r) => [r.assigned_to, Number(r.c || 0)]));
-  const clickById = {};
-  const clickByName = {};
-  for (const c of clickRows || []) {
-    if (c.rep_id) clickById[c.rep_id] = c;
-    if (!c.rep_id && c.rep_name) clickByName[c.rep_name] = c;
-  }
+  const clickByRepId = Object.fromEntries((clickRows || []).filter((c) => c.eff_rep_id).map((c) => [c.eff_rep_id, c]));
 
   return (reps || []).map((rep) => {
-    const c = clickById[rep.id] || clickByName[rep.name] || {};
-    const onShift = Boolean(rep.active) && nowHour >= Number(rep.shift_start) && nowHour < Number(rep.shift_end);
+    const c = clickByRepId[rep.id] || {};
+    const onShift = Boolean(rep.active) && isWeekday && nowHour >= Number(rep.shift_start) && nowHour < Number(rep.shift_end);
     return {
       ...rep,
       active: Boolean(rep.active),
@@ -245,7 +263,7 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
     updates.push('shift = ?');
     params.push(sh);
     if (!('shift_start' in patch)) { updates.push('shift_start = ?'); params.push(sh === 'morning' ? 8 : 14); }
-    if (!('shift_end' in patch)) { updates.push('shift_end = ?'); params.push(sh === 'morning' ? 14 : 21); }
+    if (!('shift_end' in patch)) { updates.push('shift_end = ?'); params.push(sh === 'morning' ? 14 : 18); }
   }
   if ('shift_start' in patch) {
     updates.push('shift_start = ?');
@@ -266,6 +284,7 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
     statements.push(
       db.prepare('UPDATE leads SET assigned_to = ? WHERE tenant_id = ? AND assigned_to = ?').bind(renamedTo, tid, renamedFrom),
       db.prepare('UPDATE lead_call_clicks SET rep_name = ? WHERE tenant_id = ? AND rep_id = ?').bind(renamedTo, tid, repId),
+      db.prepare('UPDATE tasks SET assignee = ? WHERE tenant_id = ? AND assignee = ?').bind(renamedTo, tid, renamedFrom),
     );
   }
   await db.batch(statements);
@@ -282,13 +301,21 @@ async function pickRepForTime(db, tenantId, isoTimestamp) {
   }
   const active = reps.filter(r => r.active && names.get(normalize(r.name)) === 1);
   if (!active.length) return null;
-  const hour = getCaliforniaHour(isoTimestamp);
-  let pool = active.filter((r) => hour >= Number(r.shift_start) && hour < Number(r.shift_end));
+  const { hour, isWeekday } = getCaliforniaTimeInfo(isoTimestamp);
+  let pool = isWeekday
+    ? active.filter((r) => hour >= Number(r.shift_start) && hour < Number(r.shift_end))
+    : [];
   if (!pool.length) {
-    // Use the next actual shift, including custom schedules and the next day.
-    const wait = r => (Number(r.shift_start) - hour + 24) % 24;
-    const next = Math.min(...active.map(wait));
-    pool = active.filter(r => wait(r) === next);
+    if (!isWeekday) {
+      // On weekends, route to the earliest weekday shift (morning crew).
+      const earliest = Math.min(...active.map((r) => Number(r.shift_start)));
+      pool = active.filter((r) => Number(r.shift_start) === earliest);
+    } else {
+      // Use the next actual shift, including custom schedules and the next day.
+      const wait = r => (Number(r.shift_start) - hour + 24) % 24;
+      const next = Math.min(...active.map(wait));
+      pool = active.filter(r => wait(r) === next);
+    }
   }
   // Round-robin by fewest assigned leads
   pool.sort((a, b) => a.assigned_leads - b.assigned_leads || a.name.localeCompare(b.name));
@@ -385,12 +412,12 @@ export async function countUsers(db) {
   return Number(row?.c || 0);
 }
 
-export async function createUser(db, tenantId, username, password, role = 'superadmin', fullName = '', repId = '') {
+export async function createUser(db, tenantId, username, password, role = 'superadmin', fullName = '', repId = '', minPasswordLength) {
   const tid = requireTenant(tenantId);
   await ensureRepPanelTables(db);
   const uname = sanitizeText(username, 80).toLowerCase();
   if (!uname) throw new Error('Username is required.');
-  const pwHash = await hashPassword(password);
+  const pwHash = await hashPassword(password, minPasswordLength);
   const id = generateToken(12);
   const now = utcNowIso();
   const cleanRepId = sanitizeText(repId || '', 120);
@@ -414,13 +441,16 @@ export async function createSession(db, userId, tenantId, ttlSeconds = 86400) {
   const tid = requireTenant(tenantId);
   const token = generateToken(32);
   const csrf = generateToken(24);
-  const expires = Math.floor(Date.now() / 1000) + ttlSeconds;
-  await db
-    .prepare(
-      'INSERT INTO sessions (token, user_id, tenant_id, csrf_token, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-    )
-    .bind(token, userId, tid, csrf, expires, utcNowIso())
-    .run();
+  const nowEpoch = Math.floor(Date.now() / 1000);
+  const expires = nowEpoch + ttlSeconds;
+  await db.batch([
+    db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(nowEpoch),
+    db
+      .prepare(
+        'INSERT INTO sessions (token, user_id, tenant_id, csrf_token, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      .bind(token, userId, tid, csrf, expires, utcNowIso()),
+  ]);
   return { token, csrf_token: csrf, expires_at: expires };
 }
 
@@ -838,7 +868,15 @@ export async function updateLead(db, tenantId, leadId, patch) {
 export async function deleteLead(db, tenantId, leadId) {
   const tid = requireTenant(tenantId);
   const res = await db.prepare('DELETE FROM leads WHERE id = ? AND tenant_id = ?').bind(leadId, tid).run();
-  return Number(res?.meta?.changes || 0) > 0;
+  const deleted = Number(res?.meta?.changes || 0) > 0;
+  if (deleted) {
+    await db
+      .prepare("DELETE FROM ai_memories WHERE tenant_id = ? AND scope_type = 'client' AND scope_id = ?")
+      .bind(tid, leadId)
+      .run()
+      .catch(() => {});
+  }
+  return deleted;
 }
 
 export async function addLeadNote(db, tenantId, leadId, author, body) {
@@ -1111,11 +1149,35 @@ export async function getWebAnalytics(db, tenantId, days = 30) {
 
 export async function reserveAiQuota(db, tenantId, env) {
   const tid = requireTenant(tenantId);
-  const today = utcToday();
+  const today = ptToday();
   const tenant = await getTenant(db, tid);
   const tCap = Number(tenant?.daily_ai_limit || 250);
   const tokCap = Number(tenant?.daily_token_limit || 300000);
   const gCap = Number(env?.AI_GLOBAL_DAILY_LIMIT || 1000);
+
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO ai_usage (usage_date, tenant_id, calls_count, tokens_count)
+       VALUES (?, ?, 0, 0)`
+    )
+    .bind(today, tid)
+    .run();
+
+  const upd = await db
+    .prepare(
+      `UPDATE ai_usage
+       SET calls_count = calls_count + 1
+       WHERE usage_date = ? AND tenant_id = ?
+         AND calls_count < ?
+         AND tokens_count < ?
+         AND (SELECT COALESCE(SUM(calls_count), 0) FROM ai_usage WHERE usage_date = ?) < ?`
+    )
+    .bind(today, tid, tCap, tokCap, today, gCap)
+    .run();
+
+  if (Number(upd?.meta?.changes || 0) > 0) {
+    return { allowed: true, reason: 'ok' };
+  }
 
   const [uRow, gRow] = await Promise.all([
     db.prepare('SELECT calls_count, tokens_count FROM ai_usage WHERE usage_date = ? AND tenant_id = ?').bind(today, tid).first(),
@@ -1124,25 +1186,14 @@ export async function reserveAiQuota(db, tenantId, env) {
 
   if (Number(uRow?.calls_count || 0) >= tCap) return { allowed: false, reason: 'Tenant daily AI call quota reached.' };
   if (Number(gRow?.total || 0) >= gCap) return { allowed: false, reason: 'Global daily AI call quota reached.' };
-  if (Number(uRow?.tokens_count || 0) >= tokCap) return { allowed: false, reason: 'Tenant daily AI token quota reached.' };
-
-  await db
-    .prepare(
-      `INSERT INTO ai_usage (usage_date, tenant_id, calls_count, tokens_count)
-       VALUES (?, ?, 1, 0)
-       ON CONFLICT(usage_date, tenant_id) DO UPDATE SET calls_count = calls_count + 1`
-    )
-    .bind(today, tid)
-    .run();
-
-  return { allowed: true, reason: 'ok' };
+  return { allowed: false, reason: 'Tenant daily AI token quota reached.' };
 }
 
 export async function recordAiTokens(db, tenantId, totalTokens) {
   const tid = requireTenant(tenantId);
   const tokens = Math.max(0, Math.round(Number(totalTokens || 0)));
   if (!tokens) return;
-  const today = utcToday();
+  const today = ptToday();
   await db
     .prepare(
       `INSERT INTO ai_usage (usage_date, tenant_id, calls_count, tokens_count)
@@ -1256,17 +1307,21 @@ export async function notifyLeadAssigned(db, env, tenantId, lead) {
     const ownerEmail =
       (typeof env?.OWNER_EMAIL === 'string' && env.OWNER_EMAIL.trim()) ||
       (typeof env?.SUPPORT_EMAIL === 'string' && env.SUPPORT_EMAIL.trim()) ||
-      'ctapls2021@gmail.com';
-    const fromEmail =
-      (typeof env?.SUPPORT_FROM_EMAIL === 'string' && env.SUPPORT_FROM_EMAIL.trim()) ||
-      'IND AI Desk <onboarding@resend.dev>';
+      '';
+    const verifiedFrom = typeof env?.SUPPORT_FROM_EMAIL === 'string' ? env.SUPPORT_FROM_EMAIL.trim() : '';
+    const fromEmail = verifiedFrom || 'IND AI Desk <onboarding@resend.dev>';
+    const crmUrl =
+      (typeof env?.CRM_URL === 'string' && env.CRM_URL.trim()) ||
+      'https://indconstruction.gdtwo.com/crm/';
 
     const reps = await listSalesReps(db, tenantId);
     const rep = reps.find((r) => normalize(r.name) === normalize(lead.assigned_to)) || null;
+    // Resend's sandbox sender (onboarding@resend.dev) can only deliver to the account owner email.
+    const rawRecipients = verifiedFrom ? [ownerEmail, rep?.email || ''] : [ownerEmail];
     const recipients = Array.from(
-      new Set([ownerEmail, rep?.email || ''].map((e) => e.trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))
+      new Set(rawRecipients.map((e) => e.trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))
     );
-    if (!recipients.length) return { sent: false, reason: 'No valid recipients.' };
+    if (!recipients.length) return { sent: false, reason: 'No valid recipients configured.' };
 
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const caTime = new Intl.DateTimeFormat('en-US', {
@@ -1280,7 +1335,10 @@ export async function notifyLeadAssigned(db, env, tenantId, lead) {
       timeZoneName: 'short',
     }).format(new Date());
     const utcTime = new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
-    const shiftText = rep ? `${rep.shift === 'morning' ? 'Morning (08:00–14:00 PT)' : 'Afternoon (14:00–21:00 PT)'}` : '—';
+    const fmtHour = (n) => `${String(Number(n ?? 0)).padStart(2, '0')}:00`;
+    const shiftText = rep
+      ? `${rep.shift === 'morning' ? 'Morning' : 'Afternoon'} (${fmtHour(rep.shift_start)}–${fmtHour(rep.shift_end)} PT)`
+      : '—';
 
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -1294,15 +1352,15 @@ export async function notifyLeadAssigned(db, env, tenantId, lead) {
         subject: `[IND AI Desk] Lead assigned: ${lead.name} → ${lead.assigned_to}`,
         html:
           `<div style="font-family:Arial,sans-serif;max-width:600px;color:#14131a">` +
-          `<h2 style="background:#0d0d11;color:#fff;padding:14px 18px;border-bottom:3px solid #7436bb;margin:0">New Lead Assigned</h2>` +
-          `<div style="padding:16px 18px;border:1px solid #e3deee">` +
+          `<h2 style="background:#0d0d11;color:#fff;padding:14px 18px;border-bottom:3px solid #f04a23;margin:0">New Lead Assigned</h2>` +
+          `<div style="padding:16px 18px;border:1px solid #e6e2dc">` +
           `<p><strong>Lead:</strong> ${esc(lead.name)}</p>` +
           `<p><strong>Phone:</strong> ${esc(lead.phone || '—')} &nbsp;|&nbsp; <strong>Email:</strong> ${esc(lead.email || '—')}</p>` +
           `<p><strong>Company:</strong> ${esc(lead.company || '—')} &nbsp;|&nbsp; <strong>Interest:</strong> ${esc(lead.interest || '—')}</p>` +
           `<p><strong>Score / Priority:</strong> ${esc(lead.lead_score ?? '—')}/100 (${esc(String(lead.priority || '').toUpperCase())})</p>` +
           `<p><strong>Assigned Rep:</strong> ${esc(lead.assigned_to)} (${esc(shiftText)})</p>` +
           `<p><strong>Time:</strong> ${esc(caTime)} (${esc(utcTime)})</p>` +
-          `<p style="margin-top:14px"><a href="https://ai.indconstruction.com/crm/" style="background:#f04a23;color:#fff;padding:10px 16px;text-decoration:none;border-radius:6px;font-weight:bold">Open IND AI Desk</a></p>` +
+          `<p style="margin-top:14px"><a href="${esc(crmUrl)}" style="background:#f04a23;color:#fff;padding:10px 16px;text-decoration:none;border-radius:6px;font-weight:bold">Open IND AI Desk</a></p>` +
           `</div></div>`,
       }),
       signal: AbortSignal.timeout(10000),
@@ -1329,14 +1387,22 @@ let repPanelSchemaReady = false;
 
 export async function ensureRepPanelTables(db) {
   if (repPanelSchemaReady) return;
-  try {
-    const info = await db.prepare('PRAGMA table_info(users)').all();
-    const cols = new Set((info?.results || []).map((r) => r.name));
-    if (!cols.has('rep_id')) {
-      await db.prepare("ALTER TABLE users ADD COLUMN rep_id TEXT NOT NULL DEFAULT ''").run();
+  let usersColReady = false;
+  const info = await db.prepare('PRAGMA table_info(users)').all().catch(() => null);
+  const cols = new Set((info?.results || []).map((r) => r.name));
+  if (cols.size > 0) {
+    if (cols.has('rep_id')) {
+      usersColReady = true;
+    } else {
+      try {
+        await db.prepare("ALTER TABLE users ADD COLUMN rep_id TEXT NOT NULL DEFAULT ''").run();
+        usersColReady = true;
+      } catch (err) {
+        if (/duplicate column/i.test(String(err?.message || ''))) {
+          usersColReady = true;
+        }
+      }
     }
-  } catch {
-    // users table may already have column or be initializing
   }
   await db.batch([
     db.prepare(
@@ -1352,7 +1418,9 @@ export async function ensureRepPanelTables(db) {
     ),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_rep_msg_tenant_rep ON rep_agent_messages(tenant_id, rep_id, created_at ASC)'),
   ]);
-  repPanelSchemaReady = true;
+  if (usersColReady) {
+    repPanelSchemaReady = true;
+  }
 }
 
 export async function getSalesRepById(db, tenantId, repId) {
@@ -1386,7 +1454,10 @@ export async function upsertRepUserAccount(db, tenantId, repId, username, passwo
   const label = sanitizeText(fullName || rep.name, 120);
   if (existingForRep) {
     if (cleanPass) {
-      const pwHash = await hashPassword(cleanPass);
+      if (cleanPass.length < 8) {
+        throw new Error('Password must be at least 8 characters.');
+      }
+      const pwHash = await hashPassword(cleanPass, 8);
       await db
         .prepare('UPDATE users SET username = ?, full_name = ?, password_hash = ? WHERE id = ? AND tenant_id = ?')
         .bind(uname, label, pwHash, existingForRep.id, tid)
@@ -1403,7 +1474,7 @@ export async function upsertRepUserAccount(db, tenantId, repId, username, passwo
   if (cleanPass.length < 8) {
     throw new Error('Password must be at least 8 characters.');
   }
-  const created = await createUser(db, tid, uname, cleanPass, 'agent', label, repId);
+  const created = await createUser(db, tid, uname, cleanPass, 'agent', label, repId, 8);
   return { ...created, updated: false };
 }
 
@@ -1476,12 +1547,12 @@ export async function listRepPanelMessages(db, tenantId, repId, limit = 120) {
       `SELECT id, rep_id, role, body, author_username, created_at
        FROM rep_agent_messages
        WHERE tenant_id = ? AND rep_id = ?
-       ORDER BY created_at ASC, rowid ASC
+       ORDER BY created_at DESC, rowid DESC
        LIMIT ?`
     )
     .bind(tid, repId, safeLimit)
     .all();
-  return results || [];
+  return (results || []).reverse();
 }
 
 export async function addRepPanelMessage(db, tenantId, repId, role, body, authorUsername = '') {
@@ -1565,7 +1636,7 @@ export async function getRepActivitySnapshot(db, tenantId, repId) {
       .prepare(
         `SELECT c.id, c.lead_id, c.lead_phone, c.rep_phone, c.clicked_by, c.clicked_at, l.name AS lead_name
          FROM lead_call_clicks c
-         LEFT JOIN leads l ON l.id = c.lead_id
+         LEFT JOIN leads l ON l.id = c.lead_id AND l.tenant_id = c.tenant_id
          WHERE c.tenant_id = ? AND (c.rep_id = ? OR c.rep_name = ?)
          ORDER BY c.clicked_at DESC
          LIMIT 80`

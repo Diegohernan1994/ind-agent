@@ -118,7 +118,7 @@
     </span>
   </button>
 
-  <!-- Indie AskBar Dialog (Adapted 1:1 from AskBar to Swift Visual Identity) -->
+  <!-- Indie AskBar Dialog (IND Construction Visual Identity) -->
   <section
     class="askb askb--light"
     id="swift-ai-panel"
@@ -289,8 +289,8 @@
       <ul class="why-ai-list" id="why-ai-list">
         <li><strong>Instant answers 24/7:</strong> No waiting for business hours—get clarity on kitchens, ADUs, additions, exteriors, permits, and HFS financing in seconds.</li>
         <li><strong>Zero guesswork:</strong> Indie stays strictly inside IND Construction’s official info so every answer is accurate and on-topic.</li>
-        <li><strong>Skip repeating yourself:</strong> When you book a call, our team receives a clean summary so the call starts straight on strategy.</li>
-        <li><strong>Live proof:</strong> This is the exact Speed-to-Lead experience IND Construction offers to Los Angeles homeowners.</li>
+        <li><strong>Skip repeating yourself:</strong> When you book a consultation, our team receives a clean summary so we can focus right away on your project scope and options.</li>
+        <li><strong>Fast homeowner support:</strong> Get immediate clarity on timelines, permits, and next steps from IND Construction in Los Angeles.</li>
       </ul>
       <button type="button" class="why-ai-cta" id="why-ai-cta-btn">Open Consultation Form</button>
     </section>
@@ -302,7 +302,7 @@
       </div>
       <div class="handoff-grid">
         <input name="name" required maxlength="120" placeholder="Your Name *" aria-label="Your Name" />
-        <input name="email" type="email" required maxlength="254" placeholder="Work Email *" aria-label="Work Email" />
+        <input name="email" type="email" required maxlength="254" placeholder="Email *" aria-label="Email" />
         <input name="phone" type="tel" maxlength="40" placeholder="Phone (optional)" aria-label="Phone" />
         <button type="submit" class="handoff-submit">Send to IND Team</button>
       </div>
@@ -384,14 +384,14 @@
                 <path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8Z" />
                 <path d="M14 3.5V8h4.5" />
               </svg>
-              Import text (.txt, .md)
+              <span data-plus-label="file">Import text (.txt, .md)</span>
             </button>
             <button type="button" role="menuitem" tabindex="-1" data-plus-action="template">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="4" y="4" width="16" height="16" rx="3" />
                 <path d="M8 9h8M8 12.5h8M8 16h5" />
               </svg>
-              Start from a growth brief
+              <span data-plus-label="template">Start from a project brief</span>
             </button>
           </div>
         </div>
@@ -516,7 +516,7 @@
   const copy = (en: string, es: string) => spanish ? es : en;
   const langBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mascot-lang]'));
 
-  function applyMascotLanguage(lang: 'en' | 'es') {
+  function applyMascotLanguage(lang: 'en' | 'es', opts?: { broadcast?: boolean }) {
     spanish = lang === 'es';
     try { localStorage.setItem(MASCOT_LANG_KEY, lang); } catch {}
     langBtns.forEach((b) => {
@@ -549,15 +549,25 @@
     const chipEls = Array.from(document.querySelectorAll<HTMLButtonElement>('#swift-ai-chips .askb__chip'));
     if (chipEls[0]) chipEls[0].textContent = copy('Kitchen & bathroom remodeling', 'Remodelación de cocina y baño');
     if (chipEls[1]) chipEls[1].textContent = copy('ADU plans, permits & financing', 'Planos, permisos y financiamiento ADU');
+    const plusFileLabel = document.querySelector<HTMLElement>('[data-plus-label="file"]');
+    if (plusFileLabel) plusFileLabel.textContent = copy('Import text (.txt, .md)', 'Importar texto (.txt, .md)');
+    const plusTplLabel = document.querySelector<HTMLElement>('[data-plus-label="template"]');
+    if (plusTplLabel) plusTplLabel.textContent = copy('Start from a project brief', 'Empezar con un resumen de proyecto');
     if (handoffOpenBtn) handoffOpenBtn.textContent = copy('Schedule a Consultation', 'Solicitar consulta');
     if (area) area.placeholder = copy('Ask Indie', 'Pregúntale a Indie');
     setHandoffLanguage();
+    if (opts?.broadcast) {
+      window.dispatchEvent(new CustomEvent('ind-lang-change', { detail: { lang, source: 'mascot' } }));
+    }
   }
 
   langBtns.forEach((b) => {
-    b.addEventListener('click', () => applyMascotLanguage(b.dataset.mascotLang === 'es' ? 'es' : 'en'));
+    b.addEventListener('click', () => {
+      applyMascotLanguage(b.dataset.mascotLang === 'es' ? 'es' : 'en', { broadcast: true });
+      syncAccountCopy();
+    });
   });
-  queueMicrotask(() => applyMascotLanguage(spanish ? 'es' : 'en'));
+  queueMicrotask(() => applyMascotLanguage(spanish ? 'es' : 'en', { broadcast: false }));
 
   function setHandoffLanguage() {
     if (!handoffForm) return;
@@ -567,7 +577,7 @@
     handoffHideBtn?.setAttribute('aria-label', copy('Hide form', 'Ocultar formulario'));
     for (const [key, en, es] of [
       ['name', 'Your Name *', 'Tu nombre *'],
-      ['email', 'Work Email *', 'Correo de trabajo *'],
+      ['email', 'Email *', 'Correo electrónico *'],
       ['phone', 'Phone (optional)', 'Teléfono (opcional)'],
     ]) {
       const field = handoffForm.querySelector<HTMLInputElement>(`[name="${key}"]`)!;
@@ -584,20 +594,20 @@
       );
     }
     if (whyAiHideBtn) whyAiHideBtn.setAttribute('aria-label', copy('Hide panel', 'Ocultar panel'));
-    if (whyAiCtaBtn) whyAiCtaBtn.textContent = copy('Open Consultation Form', 'Abrir formulario de llamada');
+    if (whyAiCtaBtn) whyAiCtaBtn.textContent = copy('Open Consultation Form', 'Abrir formulario de consulta');
     if (whyAiList) {
       const items = spanish
         ? [
             ['Respuesta inmediata 24/7:', ' Sin esperar horario comercial—conoce nuestros servicios de cocinas, ADUs, ampliaciones, exteriores, permisos y financiamiento HFS en segundos.'],
             ['Sin inventos:', ' Indie responde únicamente con información oficial de IND Construction, precisa y directa al tema.'],
-            ['Sin repetir tu historia:', ' Al agendar la llamada, nuestro equipo recibe un resumen claro para ir directo a la estrategia.'],
-            ['Demo real en vivo:', ' Esta es exactamente la experiencia Speed-to-Lead de IND Construction en tu sitio web.'],
+            ['Sin repetir tu historia:', ' Al agendar tu consulta, nuestro equipo recibe un resumen claro para enfocarnos de inmediato en tu proyecto y opciones.'],
+            ['Atención rápida para propietarios:', ' Obtén claridad inmediata sobre alcances, tiempos y próximos pasos con IND Construction en Los Ángeles.'],
           ]
         : [
             ['Instant answers 24/7:', ' No waiting for business hours—get clarity on kitchens, ADUs, additions, exteriors, permits, and HFS financing in seconds.'],
             ['Zero guesswork:', ' Indie stays strictly inside IND Construction’s official info so every answer is accurate and on-topic.'],
-            ['Skip repeating yourself:', ' When you book a call, our team receives a clean summary so the call starts straight on strategy.'],
-            ['Live proof:', ' This is the exact Speed-to-Lead experience IND Construction offers to Los Angeles homeowners.'],
+            ['Skip repeating yourself:', ' When you book a consultation, our team receives a clean summary so we can focus right away on your project scope and options.'],
+            ['Fast homeowner support:', ' Get immediate clarity on timelines, permits, and next steps from IND Construction in Los Angeles.'],
           ];
       while (whyAiList.firstChild) whyAiList.removeChild(whyAiList.firstChild);
       for (const [lead, rest] of items) {
@@ -668,7 +678,7 @@
     if (statusText) {
       if (customStatus) statusText.textContent = customStatus;
       else if (next === 'thinking') statusText.textContent = copy('Indie is thinking…', 'Indie está pensando…');
-      else if (next === 'happy') statusText.textContent = copy('Strategy ready · Let’s fly!', 'Tu respuesta está lista');
+      else if (next === 'happy') statusText.textContent = copy('Answer ready · Let’s build!', 'Tu respuesta está lista');
       else statusText.textContent = statusLabel;
     }
     if (next === 'happy' || next === 'wave') {
@@ -853,6 +863,10 @@
   function closePanel() {
     if (!panel || !toggleBtn) return;
     closeMenus();
+    const clientPanel = document.querySelector<HTMLElement>('#ind-client-panel');
+    const clientBtn = document.querySelector<HTMLButtonElement>('#ind-client-acct-btn');
+    if (clientPanel) clientPanel.hidden = true;
+    clientBtn?.setAttribute('aria-expanded', 'false');
     speechRef?.abort();
     panel.hidden = true;
     toggleBtn.setAttribute('aria-expanded', 'false');
@@ -983,7 +997,10 @@
       if (act === 'file') fileIn?.click();
       else if (act === 'template' && area) {
         if (!area.value.trim()) {
-          area.value = 'Map a 90-day lead plan for my business:\n• Industry & City: ';
+          area.value = copy(
+            'Tell Indie about my remodeling project:\n• Project type (Kitchen, Bath, ADU, Addition): \n• City in Los Angeles: ',
+            'Cuéntale a Indie sobre mi proyecto de remodelación:\n• Tipo de proyecto (Cocina, Baño, ADU, Ampliación): \n• Ciudad en Los Ángeles: '
+          );
         }
         syncBarState();
         area.focus();
@@ -1002,10 +1019,10 @@
       if (!content || /[\0\uFFFD]/.test(content) || draft.length > area.maxLength) throw new Error();
       area.value = draft;
       syncBarState();
-      showNote(copy('Review the text before sending.', 'Revisá el texto antes de enviarlo.'));
+      showNote(copy('Review the text before sending.', 'Revisa el texto antes de enviarlo.'));
     } catch {
       showNote(copy('Use a TXT or MD file. Limit of 800 characters including your message.',
-        'Usá TXT o MD. Máximo de 800 caracteres incluyendo tu mensaje.'));
+        'Usa TXT o MD. Máximo de 800 caracteres incluyendo tu mensaje.'));
     }
     area.focus();
   });
@@ -1022,7 +1039,7 @@
     };
     const SR = W.SpeechRecognition ?? W.webkitSpeechRecognition;
     if (!SR) {
-      showNote("Voice input isn't available in this browser.");
+      showNote(copy("Voice input isn't available in this browser.", 'La entrada de voz no está disponible en este navegador.'));
       return;
     }
     const r = new SR();
@@ -1047,7 +1064,7 @@
     r.onerror = () => {
       listening = false;
       syncBarState();
-      showNote("Couldn't hear that. Check the microphone and try again.");
+      showNote(copy("Couldn't hear that. Check the microphone and try again.", 'No pude escucharte. Revisa el micrófono e intenta de nuevo.'));
     };
     speechRef = r;
     try {
@@ -1055,7 +1072,7 @@
       listening = true;
       syncBarState();
     } catch {
-      showNote("Voice input isn't available right now.");
+      showNote(copy("Voice input isn't available right now.", 'La entrada de voz no está disponible en este momento.'));
     }
   });
 
@@ -1133,7 +1150,7 @@
     if (handoffForm && !handoffForm.querySelector('button:disabled')) handoffForm.hidden = true;
     if (handoffOpenBtn) {
       handoffOpenBtn.hidden = false;
-      handoffOpenBtn.textContent = copy('Schedule a Consultation', 'Agendar una llamada');
+      handoffOpenBtn.textContent = copy('Schedule a Consultation', 'Solicitar consulta');
       handoffOpenBtn.setAttribute('aria-expanded', 'false');
     }
 
@@ -1203,15 +1220,14 @@
           openAuthMode = data.openAuth;
         }
       } else {
-        fullReply = data.error || 'Sorry, I hit a snag. Please try again in a moment.';
+        fullReply = data.error || copy('Sorry, I hit a snag. Please try again in a moment.', 'Lo siento, ocurrió un problema. Intenta de nuevo en un momento.');
       }
     } catch {
-      fullReply = 'Connection issue—please try again in a moment.';
+      fullReply = copy('Connection issue—please try again in a moment.', 'Problema de conexión—por favor intenta de nuevo en un momento.');
     }
 
     if (runToken !== token) return;
     if (responseMode) {
-      spanish = /[áéíóúñ¿¡]|\b(servicios|tenemos|nuestros|para|querés|negocio|gracias)\b/i.test(fullReply);
       const modeLabel = responseMode === 'gpt' ? 'IND Construction'
         : responseMode === 'demo' ? 'Demo'
         : responseMode === 'fallback' ? copy('Local reply', 'Respuesta local')
@@ -1284,7 +1300,7 @@
         if (handoffStatus) handoffStatus.textContent = '';
         const compact = matchMedia('(max-width: 540px) and (max-height: 510px)').matches;
         if (handoffOpenBtn) {
-          handoffOpenBtn.textContent = copy('Schedule a Consultation', 'Agendar una llamada');
+          handoffOpenBtn.textContent = copy('Schedule a Consultation', 'Solicitar consulta');
           handoffOpenBtn.hidden = false;
           handoffOpenBtn.setAttribute('aria-expanded', String(!compact));
         }
@@ -1360,11 +1376,11 @@
         if (handoffStatus) handoffStatus.textContent = copy('Thank you! We received your details.', '¡Gracias! Recibimos tu consulta.');
       } else {
         setMascotState('idle');
-        if (handoffStatus) handoffStatus.textContent = copy(data.error || 'Could not save your details. Please try again.', 'No pudimos guardar la consulta. Revisá tus datos y volvé a intentar.');
+        if (handoffStatus) handoffStatus.textContent = copy(data.error || 'Could not save your details. Please try again.', 'No pudimos guardar la consulta. Revisa tus datos y vuelve a intentar.');
       }
     } catch {
       setMascotState('idle');
-      if (handoffStatus) handoffStatus.textContent = copy('Could not send right now. Please try again.', 'No se pudo enviar. Volvé a intentar.');
+      if (handoffStatus) handoffStatus.textContent = copy('Could not send right now. Please try again.', 'No se pudo enviar. Vuelve a intentar.');
     } finally {
       btn.disabled = false;
       btn.textContent = copy('Send to IND Team', 'Enviar al equipo');
@@ -1556,8 +1572,7 @@
         const aiText = document.createElement('div');
         aiText.className = 'askb__text';
         renderRichInto(aiText, content);
-        const meta = document.createElement('span');
-        meta.className = 'askb__meta';
+        const meta = document.createElement('small');
         meta.textContent = 'Indie · IND Construction';
         bodyWrap.append(aiText, meta);
         aiDiv.append(avatar, bodyWrap);
@@ -1582,8 +1597,7 @@
     const aiText = document.createElement('div');
     aiText.className = 'askb__text';
     renderRichInto(aiText, text);
-    const meta = document.createElement('span');
-    meta.className = 'askb__meta';
+    const meta = document.createElement('small');
     meta.textContent = 'Indie · IND Construction';
     bodyWrap.append(aiText, meta);
     aiDiv.append(avatar, bodyWrap);
@@ -1594,8 +1608,8 @@
     logEl.scrollTop = logEl.scrollHeight;
   }
 
-  async function resetConversation() {
-    if (currentClient) {
+  async function resetConversation(opts?: { skipServer?: boolean; broadcast?: boolean }) {
+    if (currentClient && !opts?.skipServer) {
       await fetch('/api/client-auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1613,6 +1627,11 @@
     if (acctPanel) acctPanel.hidden = true;
     acctBtn?.setAttribute('aria-expanded', 'false');
     syncAccountCopy();
+    if (opts?.broadcast) {
+      window.dispatchEvent(new CustomEvent('ind-client-auth-change', {
+        detail: { client: currentClient, spanish, action: 'reset_chat', source: 'mascot' },
+      }));
+    }
   }
 
   acctTabLogin?.addEventListener('click', () => setAcctMode('login'));
@@ -1635,8 +1654,8 @@
     acctBtn?.setAttribute('aria-expanded', 'false');
   });
 
-  acctResetBtn?.addEventListener('click', () => void resetConversation());
-  topResetBtn?.addEventListener('click', () => void resetConversation());
+  acctResetBtn?.addEventListener('click', () => void resetConversation({ broadcast: true }));
+  topResetBtn?.addEventListener('click', () => void resetConversation({ broadcast: true }));
 
   acctLogoutBtn?.addEventListener('click', async () => {
     await fetch('/api/client-auth', {
@@ -1645,9 +1664,12 @@
       body: JSON.stringify({ action: 'logout' }),
     }).catch(() => {});
     currentClient = null;
-    await resetConversation();
-    applyMascotLanguage(spanish ? 'es' : 'en');
+    await resetConversation({ skipServer: true, broadcast: false });
+    applyMascotLanguage(spanish ? 'es' : 'en', { broadcast: false });
     syncAccountCopy();
+    window.dispatchEvent(new CustomEvent('ind-client-auth-change', {
+      detail: { client: null, spanish, action: 'logout', source: 'mascot' },
+    }));
   });
 
   acctForm?.addEventListener('submit', async (ev) => {
@@ -1699,6 +1721,9 @@
               `¡Hola de nuevo, ${firstName}! Qué gusto verte por aquí. Tu conversación está sincronizada y el estado actual de tu proyecto es: ${statusText}. ¿Cómo puedo ayudarte hoy?`
             );
         appendIndieWelcome(greetMsg);
+        window.dispatchEvent(new CustomEvent('ind-client-auth-change', {
+          detail: { client: currentClient, spanish, action: wasRegister ? 'register' : 'login', source: 'mascot' },
+        }));
       } else {
         if (acctStatusEl) acctStatusEl.textContent = data.error || copy('Could not sign in. Check your details.', 'No pudimos iniciar sesión. Revisa tus datos.');
       }
@@ -1710,12 +1735,13 @@
     }
   });
 
+  // Always open Indie without toggling closed if already open
+  window.addEventListener('ind:open-mascot', () => openPanel());
+
   // External trigger from the page header "Mi Cuenta / Client Login" button or Indie chat intent
   window.addEventListener('ind:open-account', (ev) => {
     const mode = (ev as CustomEvent<{ mode?: 'login' | 'register' }>)?.detail?.mode;
-    if (panel?.hidden) {
-      document.getElementById('swift-ai-toggle')?.click();
-    }
+    openPanel();
     if (acctPanel) {
       if (mode === 'login' || mode === 'register') setAcctMode(mode);
       acctPanel.hidden = false;
@@ -1726,11 +1752,18 @@
     }
   });
 
-  // Keep account labels synced when user flips EN/ES
-  langBtns.forEach((b) => b.addEventListener('click', () => queueMicrotask(() => syncAccountCopy())));
+  // Sync language & auth changes initiated from /mi-cuenta/ portal
+  window.addEventListener('ind-lang-change', (ev) => {
+    const detail = (ev as CustomEvent<{ lang?: 'en' | 'es'; source?: string }>)?.detail;
+    if (!detail || detail.source === 'mascot') return;
+    const nextLang = detail.lang === 'en' ? 'en' : 'es';
+    if (nextLang !== (spanish ? 'es' : 'en')) {
+      applyMascotLanguage(nextLang, { broadcast: false });
+      syncAccountCopy();
+    }
+  });
 
-  // Auto-check existing client session on page load
-  (async () => {
+  async function refreshClientSession() {
     try {
       const res = await fetch('/api/client-auth', { headers: { Accept: 'application/json' } });
       const data = await res.json().catch(() => ({}));
@@ -1738,19 +1771,42 @@
         currentClient = data.client;
         if (Array.isArray(data.messages) && data.messages.length > 0) {
           hydrateSavedMessages(data.messages);
+        } else {
+          await resetConversation({ skipServer: true, broadcast: false });
         }
+      } else {
+        currentClient = null;
+        await resetConversation({ skipServer: true, broadcast: false });
       }
     } catch {
       // ignore offline/dev without D1
     }
     syncAccountCopy();
-  })();
+  }
+
+  window.addEventListener('ind-client-auth-change', (ev) => {
+    const detail = (ev as CustomEvent<{ source?: string; action?: string }>)?.detail;
+    if (detail?.source === 'mascot') return;
+    if (detail?.action === 'logout') {
+      currentClient = null;
+      void resetConversation({ skipServer: true, broadcast: false });
+      applyMascotLanguage(spanish ? 'es' : 'en', { broadcast: false });
+      syncAccountCopy();
+    } else if (detail?.action === 'reset_chat') {
+      void resetConversation({ skipServer: true, broadcast: false });
+    } else {
+      void refreshClientSession();
+    }
+  });
+
+  // Auto-check existing client session on page load
+  void refreshClientSession();
 </script>
 
 <style>
   .swift-ai-root {
-    --purple: #f04a23;
-    --purple-dark: #d23b18;
+    --ind-accent: #f04a23;
+    --ind-accent-dark: #d23b18;
     position: fixed;
     right: 1.25rem;
     bottom: 1.15rem;
@@ -1821,24 +1877,24 @@
     display: inline-flex;
     align-items: center;
     gap: .55rem;
-    background: #0d0d11;
+    background: #1a1d20;
     color: #fff;
-    border: 2px solid var(--purple);
+    border: 2px solid var(--ind-accent);
     border-radius: 999px;
     padding: .28rem 1.05rem .28rem .35rem;
-    box-shadow: 0 14px 34px rgb(116 54 187 / 34%), 0 6px 16px rgb(0 0 0 / 26%);
+    box-shadow: 0 14px 34px rgb(240 74 35 / 30%), 0 6px 16px rgb(0 0 0 / 26%);
     transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
   }
   .ai-launcher:hover {
     transform: translateY(-3px);
     border-color: #ffcd05;
-    box-shadow: 0 18px 38px rgb(116 54 187 / 46%), 0 8px 20px rgb(0 0 0 / 30%);
+    box-shadow: 0 18px 38px rgb(240 74 35 / 42%), 0 8px 20px rgb(0 0 0 / 30%);
   }
   .mascot-stage {
     width: 3.5rem;
     height: 3.5rem;
     border-radius: 50%;
-    background: radial-gradient(circle at 50% 35%, #2b1749 0%, #140d22 100%);
+    background: radial-gradient(circle at 50% 35%, #2a2f35 0%, #1a1d20 100%);
     display: grid;
     place-items: center;
     flex: none;
@@ -1884,25 +1940,23 @@
   @keyframes led-pulse { from { opacity: .35; } to { opacity: 1; } }
 
   /* ==========================================================================
-     AskBar Visual System Adapted to IND Construction (League Spartan + #f04a23)
+     AskBar Visual System Adapted to IND Construction (Fustat + #f04a23)
      ========================================================================== */
   .askb {
-    --ask-bg: #fcfbfe;
+    --ask-bg: #fafaf8;
     --ask-bar: #ffffff;
-    --ask-ink: #0d0d11;
-    --ask-muted: #655e76;
-    --ask-line: #e4ddf2;
-    --ask-chip: #f5f0fc;
-    position: fixed;
-    right: 1.25rem;
-    bottom: 5.65rem;
+    --ask-ink: #1a1d20;
+    --ask-muted: #5c646c;
+    --ask-line: #e5e5df;
+    --ask-chip: #fff4f0;
+    position: relative;
     width: min(26.5rem, calc(100vw - 1.5rem));
     height: min(39rem, calc(100svh - 7rem));
     background: var(--ask-bg);
     color: var(--ask-ink);
     border: 1px solid var(--ask-line);
     border-radius: 1.35rem;
-    box-shadow: 0 26px 70px rgb(13 13 17 / 24%), 0 4px 18px rgb(116 54 187 / 12%);
+    box-shadow: 0 26px 70px rgb(26 29 32 / 24%), 0 4px 18px rgb(240 74 35 / 12%);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1915,15 +1969,15 @@
     height: min(45rem, calc(100svh - 7rem));
   }
 
-  /* Signature Ambient Swift Glow */
+  /* Ambient IND Warm Glow */
   .askb__glow {
     position: absolute;
     z-index: -1;
     inset: -20% -15% auto;
     height: 18rem;
     background:
-      radial-gradient(55% 65% at 50% 25%, rgb(116 54 187 / 16%), transparent 75%),
-      radial-gradient(40% 50% at 75% 20%, rgb(202 52 255 / 12%), transparent 70%);
+      radial-gradient(55% 65% at 50% 25%, rgb(240 74 35 / 12%), transparent 75%),
+      radial-gradient(40% 50% at 75% 20%, rgb(255 205 5 / 12%), transparent 70%);
     pointer-events: none;
   }
 
@@ -1949,7 +2003,7 @@
     flex: none;
   }
   .askb__brand strong { display: block; font-size: .95rem; font-weight: 800; line-height: 1.05; }
-  .askb__brand span { display: block; font-size: .71rem; font-weight: 600; color: var(--purple); margin-top: .1rem; }
+  .askb__brand span { display: block; font-size: .71rem; font-weight: 600; color: var(--ind-accent); margin-top: .1rem; }
 
   .askb__win-controls { display: flex; align-items: center; gap: .3rem; }
   .askb__lang-switch {
@@ -2119,7 +2173,7 @@
     width: 5.6rem;
     height: 5.6rem;
     border-radius: 50%;
-    background: radial-gradient(circle at 50% 40%, rgb(116 54 187 / 16%), rgb(202 52 255 / 5%) 70%);
+    background: radial-gradient(circle at 50% 40%, rgb(240 74 35 / 14%), rgb(255 205 5 / 6%) 70%);
     display: grid;
     place-items: center;
   }
@@ -2146,7 +2200,7 @@
     line-height: 1.4;
     color: var(--ask-muted);
   }
-  .askb__sub strong { color: var(--purple); font-weight: 800; }
+  .askb__sub strong { color: var(--ind-accent); font-weight: 800; }
 
   /* Conversation Log */
   .askb__log {
@@ -2162,11 +2216,11 @@
   .askb__log :global(.askb__me) {
     align-self: flex-end;
     max-width: 84%;
-    background: var(--purple);
+    background: var(--ind-accent);
     color: #fff;
     padding: .7rem .95rem;
     border-radius: 1.1rem 1.1rem .25rem 1.1rem;
-    box-shadow: 0 6px 16px rgb(116 54 187 / 20%);
+    box-shadow: 0 6px 16px rgb(240 74 35 / 22%);
   }
   .askb__log :global(.askb__text) {
     font-size: .93rem;
@@ -2238,7 +2292,7 @@
     width: .36rem;
     height: .36rem;
     border-radius: 50%;
-    background: var(--purple);
+    background: var(--ind-accent);
     animation: askb-dot 1s ease-in-out infinite;
   }
   .askb__log :global(.askb__dots i:nth-child(2)) { animation-delay: .16s; }
@@ -2263,9 +2317,9 @@
   .askb__chips { max-height: 25%; overflow-y: auto; }
   .askb__log { min-height: 0; overscroll-behavior: contain; }
   .askb__chips :global(.askb__chip) {
-    border: 1px solid #dccff5;
+    border: 1px solid #f4cbbd;
     background: var(--ask-chip);
-    color: var(--purple);
+    color: var(--ind-accent);
     border-radius: 999px;
     padding: .34rem .75rem;
     font-size: .76rem;
@@ -2273,8 +2327,8 @@
     transition: background .15s, color .15s, border-color .15s;
   }
   .askb__chips :global(.askb__chip:hover) {
-    background: var(--purple);
-    border-color: var(--purple);
+    background: var(--ind-accent);
+    border-color: var(--ind-accent);
     color: #fff;
   }
 
@@ -2287,7 +2341,7 @@
     margin: 0 .85rem .45rem;
     padding: .75rem .85rem;
     background: var(--ask-chip);
-    border: 1px solid #d7c6f6;
+    border: 1px solid #f4cbbd;
     border-radius: .95rem;
     display: grid;
     gap: .5rem;
@@ -2299,7 +2353,7 @@
     justify-content: space-between;
     font-size: .78rem;
     font-weight: 800;
-    color: var(--purple);
+    color: var(--ind-accent);
   }
   .handoff-hide { color: var(--ask-muted); font-size: 1rem; padding: 0 .2rem; }
   .handoff-grid {
@@ -2309,7 +2363,7 @@
   }
   .askb__handoff input {
     background: #fff;
-    border: 1px solid #cfc2ea;
+    border: 1px solid #d9d9d2;
     border-radius: .5rem;
     padding: .45rem .65rem;
     font-size: .82rem;
@@ -2324,9 +2378,9 @@
   .handoff-open[hidden] { display: none; }
   .handoff-open { margin: 0; }
   .why-ai-tab {
-    border: 1px solid #d5c7f4;
+    border: 1px solid #f4cbbd;
     background: #fff;
-    color: var(--purple);
+    color: var(--ind-accent);
     border-radius: .5rem;
     padding: .46rem .72rem;
     font-size: .72rem;
@@ -2338,14 +2392,14 @@
   .why-ai-tab:hover,
   .why-ai-tab[aria-expanded="true"] {
     background: var(--ask-chip);
-    border-color: var(--purple);
+    border-color: var(--ind-accent);
   }
   .askb__why-ai {
     margin: 0 .85rem .45rem;
     padding: .75rem .9rem;
     background: #fff;
-    border: 1px solid #d7c6f6;
-    border-left: 3px solid var(--purple);
+    border: 1px solid #f4cbbd;
+    border-left: 3px solid var(--ind-accent);
     border-radius: .85rem;
     display: grid;
     gap: .55rem;
@@ -2358,12 +2412,12 @@
     gap: .4rem;
     font-size: .82rem;
     line-height: 1.38;
-    color: #262235;
+    color: #2c3137;
   }
-  .why-ai-list strong { color: var(--purple); font-weight: 800; }
+  .why-ai-list strong { color: var(--ind-accent); font-weight: 800; }
   .why-ai-cta {
     justify-self: start;
-    background: var(--purple);
+    background: var(--ind-accent);
     color: #fff;
     border-radius: .45rem;
     padding: .42rem .75rem;
@@ -2402,15 +2456,15 @@
     align-items: center;
     gap: .35rem;
     background: var(--ask-bar);
-    border: 1.5px solid #d8cef0;
+    border: 1.5px solid #e2e2dc;
     border-radius: 1.65rem;
     padding: .42rem .5rem;
-    box-shadow: 0 8px 24px rgb(116 54 187 / 9%);
+    box-shadow: 0 8px 24px rgb(26 29 32 / 8%);
     transition: border-color .18s, box-shadow .18s, border-radius .18s;
   }
   .askb__bar:focus-within {
-    border-color: var(--purple);
-    box-shadow: 0 10px 28px rgb(116 54 187 / 18%);
+    border-color: var(--ind-accent);
+    box-shadow: 0 10px 28px rgb(240 74 35 / 16%);
   }
   .askb__bar[data-expanded] {
     border-radius: 1.2rem;
@@ -2418,7 +2472,7 @@
   }
   .askb__bar[data-listening] {
     border-color: #ffcd05;
-    box-shadow: 0 0 0 3px rgb(202 52 255 / 16%);
+    box-shadow: 0 0 0 3px rgb(255 205 5 / 28%);
   }
 
   /* Icon Buttons inside Bar */
@@ -2438,7 +2492,7 @@
   }
   .askb__icon:hover {
     background: var(--ask-chip);
-    color: var(--purple);
+    color: var(--ind-accent);
   }
   .askb__icon[hidden] { display: none; }
   .askb__icon svg,
@@ -2476,12 +2530,12 @@
     background: transparent;
     resize: none;
     padding: .25rem .2rem;
-    font: 500 .94rem/22px "League Spartan", Arial, sans-serif;
+    font: 500 .94rem/22px "Fustat", system-ui, -apple-system, Arial, sans-serif;
     color: var(--ask-ink);
     max-height: min(184px, 17dvh);
     overflow-y: auto;
   }
-  .askb__field textarea::placeholder { color: #8c849f; }
+  .askb__field textarea::placeholder { color: #7c848d; }
   .askb__field textarea:focus { outline: none; }
 
   /* Model Selector Pill */
@@ -2500,7 +2554,7 @@
   }
   .askb__model:hover {
     background: var(--ask-chip);
-    color: var(--purple);
+    color: var(--ind-accent);
   }
   .askb__model svg { width: .9rem; height: .9rem; }
 
@@ -2537,13 +2591,13 @@
   .askb__menu button:hover,
   .askb__menu button:focus-visible {
     background: var(--ask-chip);
-    color: var(--purple);
+    color: var(--ind-accent);
     outline: none;
   }
   .askb__menu--model button { justify-content: space-between; }
   .askb__menu--model strong { display: block; font-size: .85rem; }
   .askb__menu--model small { display: block; font-size: .73rem; font-weight: 500; color: var(--ask-muted); margin-top: .08rem; }
-  .askb__check { opacity: 0; color: var(--purple); flex: none; }
+  .askb__check { opacity: 0; color: var(--ind-accent); flex: none; }
   .askb__menu--model button[aria-checked="true"] .askb__check { opacity: 1; }
 
   /* Send & Stop Action Circle */
@@ -2558,15 +2612,15 @@
   }
   .askb__action[hidden] { display: none; }
   .askb__action--send {
-    background: var(--purple);
+    background: var(--ind-accent);
     color: #fff;
   }
   .askb__action--send:hover {
-    background: #5b2699;
+    background: var(--ind-accent-dark);
     transform: scale(1.04);
   }
   .askb__action--stop {
-    background: #0d0d11;
+    background: #1a1d20;
     color: #fff;
   }
 
@@ -2582,7 +2636,7 @@
     width: 2.5px;
     height: 6px;
     border-radius: 2px;
-    background: var(--purple);
+    background: var(--ind-accent);
     animation: mic-eq .7s ease-in-out infinite alternate;
   }
   .askb__bars i:nth-child(2) { animation-delay: .15s; height: 12px; }
@@ -2598,7 +2652,7 @@
     padding: .2rem .5rem 0;
     font-size: .74rem;
     font-weight: 600;
-    color: var(--purple);
+    color: var(--ind-accent);
     text-align: center;
   }
   .askb__note:empty { display: none; }
@@ -2610,8 +2664,6 @@
     .ai-launcher { padding: .22rem .85rem .22rem .28rem; }
     .askb,
     .askb[data-wide] {
-      right: .65rem;
-      bottom: 4.65rem;
       width: calc(100vw - 1.3rem);
       height: min(35rem, calc(100svh - 5.6rem));
     }
@@ -2701,9 +2753,16 @@
   }
 
   #swift-ai-widget #swift-ai-panel {
+    position: relative !important;
+    top: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    order: -1 !important;
     width: min(430px, calc(100vw - 24px)) !important;
     max-width: calc(100vw - 24px) !important;
-    max-height: min(680px, calc(100vh - 105px)) !important;
+    height: min(620px, calc(100dvh - 110px)) !important;
+    max-height: min(680px, calc(100dvh - 110px)) !important;
     overflow: hidden !important;
     display: flex !important;
     flex-direction: column !important;
@@ -2713,9 +2772,19 @@
   #swift-ai-widget #swift-ai-panel[hidden] {
     display: none !important;
   }
+  #swift-ai-widget #swift-ai-panel[data-wide],
   #swift-ai-widget #swift-ai-panel.is-expanded {
-    width: min(760px, calc(100vw - 28px)) !important;
-    max-height: min(820px, calc(100vh - 80px)) !important;
+    width: min(760px, calc(100vw - 36px)) !important;
+    max-width: calc(100vw - 36px) !important;
+    height: min(720px, calc(100dvh - 110px)) !important;
+    max-height: min(720px, calc(100dvh - 110px)) !important;
+  }
+  #swift-ai-widget #swift-ai-panel[data-keyboard] {
+    position: fixed !important;
+    right: 10px !important;
+    bottom: calc(var(--keyboard-inset, 0px) + 6px) !important;
+    height: calc(var(--visible-height, 100dvh) - 12px) !important;
+    max-height: calc(var(--visible-height, 100dvh) - 12px) !important;
   }
 
   /* Clean single-line chat topbar */
@@ -2903,9 +2972,6 @@
   }
 
   /* Client Account In-Chat Popup Modal — clean centered overlay over chat, zero overflow! */
-  #swift-ai-widget #swift-ai-panel {
-    position: relative !important;
-  }
   #swift-ai-widget .askb__client-panel {
     position: absolute !important;
     left: 14px !important;
@@ -3188,11 +3254,23 @@
       bottom: 10px !important;
       max-width: calc(100vw - 20px) !important;
     }
-    #swift-ai-widget #swift-ai-panel {
+    #swift-ai-widget #swift-ai-panel,
+    #swift-ai-widget #swift-ai-panel[data-wide],
+    #swift-ai-widget #swift-ai-panel.is-expanded {
       width: calc(100vw - 20px) !important;
       max-width: calc(100vw - 20px) !important;
-      max-height: calc(100dvh - 80px) !important;
+      height: min(560px, calc(100dvh - 86px)) !important;
+      max-height: calc(100dvh - 86px) !important;
+      right: auto !important;
+      bottom: auto !important;
       border-radius: 18px !important;
+    }
+    #swift-ai-widget #swift-ai-panel[data-keyboard] {
+      position: fixed !important;
+      right: 10px !important;
+      bottom: calc(var(--keyboard-inset, 0px) + 6px) !important;
+      height: calc(var(--visible-height, 100dvh) - 12px) !important;
+      max-height: calc(var(--visible-height, 100dvh) - 12px) !important;
     }
     #swift-ai-widget .askb__topbar {
       padding: 9px 10px !important;
@@ -3249,6 +3327,17 @@
     }
     #swift-ai-widget .ai-launcher .launcher-copy small {
       display: none !important;
+    }
+  }
+  @media (max-height: 530px) {
+    #swift-ai-widget:has(#swift-ai-panel:not([hidden])) .ai-launcher {
+      display: none !important;
+    }
+    #swift-ai-widget #swift-ai-panel,
+    #swift-ai-widget #swift-ai-panel[data-wide],
+    #swift-ai-widget #swift-ai-panel.is-expanded {
+      height: calc(100dvh - 20px) !important;
+      max-height: calc(100dvh - 20px) !important;
     }
   }
 </style>

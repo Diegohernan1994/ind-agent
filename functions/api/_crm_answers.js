@@ -54,17 +54,22 @@ export async function resolveContact(db, tid, kind, query) {
 function noMatch(result, kind, es, original = '') {
   const tab = kind === 'rep' ? 'team' : 'leads';
   if (result.ambiguous.length) {
-    return answer((es ? 'Hay varias coincidencias. Indicá el correo o el ID exacto.' : 'Several matches. Specify the exact email or ID.') +
+    return answer((es ? 'Hay varias coincidencias. Indica el correo o el ID exacto.' : 'Several matches. Specify the exact email or ID.') +
       '\n' + result.ambiguous.join('\n'), tab, original ? { context: { clarify: original, choices: result.choices } } : {});
   }
   return answer(kind === 'rep'
-    ? (es ? 'No encontré ese vendedor. Revisá el nombre o el correo.' : 'Sales rep not found. Check the name or email.')
-    : (es ? 'No encontré ese contacto. Revisá el nombre, la empresa, el teléfono o el correo.' : 'Contact not found. Check the name, company, phone or email.'), tab);
+    ? (es ? 'No encontré ese vendedor. Revisa el nombre o el correo.' : 'Sales rep not found. Check the name or email.')
+    : (es ? 'No encontré ese contacto. Revisa el nombre, la empresa, el teléfono o el correo.' : 'Contact not found. Check the name, company, phone or email.'), tab);
 }
 
 function clarify(es) {
-  return answer(es ? 'No puedo verificar esa consulta con los datos del CRM. Probá con «Buscar Ana Ruiz», «Leads ganados», «Tareas pendientes» o «¿Quién está de turno?».' :
-    'I can’t verify that from the CRM. Try “Find Ana Ruiz”, “Won leads”, “Open tasks” or “Who is on shift?”.');
+  return answer(
+    es
+      ? 'No puedo verificar esa consulta con los datos del CRM. Prueba con «Buscar Ana Ruiz», «Leads ganados», «Tareas pendientes» o «¿Quién está de turno?».'
+      : 'I can’t verify that from the CRM. Try “Find Ana Ruiz”, “Won leads”, “Open tasks” or “Who is on shift?”.',
+    '',
+    { mode: 'fallback' }
+  );
 }
 
 const fields = [
@@ -100,7 +105,7 @@ async function contactAnswer(db, tid, request, context, es) {
   const { keys, target } = request;
   let kind = !target ? context?.kind : /^(vendedor|asesor|sales rep|rep) /.test(target) || keys.includes('shift') ? 'rep' : 'lead';
   const name = target?.replace(/^(?:vendedor|asesor|sales rep|rep) /, '') || context?.id;
-  if (!name || !['rep', 'lead'].includes(kind)) return answer(es ? '¿De quién? Indicá el nombre o correo.' : 'Whose details? Please specify a name or email.');
+  if (!name || !['rep', 'lead'].includes(kind)) return answer(es ? '¿De quién? Indica el nombre o correo.' : 'Whose details? Please specify a name or email.');
   let result = await resolveContact(db, tid, kind, name);
   if (target && kind === 'lead' && !result.match && !result.ambiguous.length && /^(lead|contacto|cliente) /.test(name)) {
     result = await resolveContact(db, tid, kind, name.replace(/^\S+ /, ''));
@@ -165,7 +170,7 @@ async function propose(db, tid, cmd, es) {
   if (cmd.type === 'create_task') {
     const due_date = readDate(cmd.due);
     if ((cmd.due && !due_date) || typeof cmd.title !== 'string' || !cmd.title || cmd.title.length > 240) return clarify(es);
-    return answer(es ? 'Revisá la tarea.' : 'Review the task.', 'tasks',
+    return answer(es ? 'Revisa la tarea.' : 'Review the task.', 'tasks',
       { proposal: { type: cmd.type, lead, data: { title: cmd.title, due_date, lead_id: lead?.id || '' } } });
   }
   if (cmd.field === 'status' && !Object.hasOwn(stages, cmd.value)) return clarify(es);
@@ -178,7 +183,7 @@ async function propose(db, tid, cmd, es) {
     if (!rep.active) return answer(es ? 'El vendedor está inactivo.' : 'That rep is inactive.', 'team');
     value = rep.name;
   }
-  return answer(es ? 'Revisá el cambio.' : 'Review the change.', 'leads',
+  return answer(es ? 'Revisa el cambio.' : 'Review the change.', 'leads',
     { proposal: { type: cmd.type, lead, data: { [cmd.field]: value }, ownerId: rep?.id } });
 }
 
@@ -362,16 +367,16 @@ async function leadAnswer(db, tid, q, es, deep) {
 
 function guidance(q, es) {
   const sections = [
-    [/webhooks?|integracion|integrat/, 'webhooks', 'En Webhooks y Conexión elegí el endpoint de leads o analíticas. Configurá la firma en tu servidor y revisá el registro de eventos.', 'In Webhooks & Integration, choose the leads or analytics endpoint. Configure signing on your server and check the event log.'],
-    [/pipeline|kanban|etapa|stage/, 'pipeline', 'En Pipeline mové la tarjeta a la etapa correcta. También podés abrir la ficha y cambiar el estado.', 'Move the card to its stage in Pipeline, or open the lead and edit its status.'],
-    [/tarea|task|recordatorio/, 'tasks', 'En Tareas ingresá el título, elegí el contacto y el vencimiento. También podés escribir «Nueva tarea».', 'Enter the title, contact and due date in Tasks, or type “New task”.'],
-    [/visita|web|trafico/, 'web-analytics', 'Abrí Analíticas Web y elegí el período para revisar visitas, fuentes y páginas.', 'Open Web Analytics and select a period to review visits, sources and pages.'],
-    [/analitica|metrica|analytics|conversion/, 'crm-analytics', 'Abrí Analíticas CRM para ver el embudo, las fuentes y la conversión.', 'Open CRM Analytics for the funnel, sources and conversion.'],
-    [/export|csv|json/, 'leads', 'En Leads y Contactos aplicá los filtros y elegí Exportar CSV o JSON.', 'In Leads & Contacts apply filters, then export CSV or JSON.'],
-    [/asign|assign/, 'leads', 'Abrí la ficha del contacto, elegí el vendedor activo y guardá. También podés escribir «Asignar Ana Ruiz a Noah Brooks».', 'Open the contact, choose an active rep and save, or type “Assign Ana Ruiz to Noah Brooks”.'],
-    [/equipo|turno|vendedor|team|rep|shift/, 'team', 'En Equipo y Turnos podés consultar horarios de California y editar vendedores. Para crear uno escribí «Agregar vendedor».', 'Use Team & Shifts for California hours and editing reps. Type “Add sales rep” to create one.'],
-    [/lead|contact|nota|note|borrador|draft/, 'leads', 'En Leads y Contactos buscá por nombre o correo y abrí la ficha para editar, agregar notas o preparar borradores.', 'In Leads & Contacts search by name or email and open the record to edit, add notes or prepare drafts.'],
-    [/resumen|overview/, 'overview', 'En Resumen vas a ver los indicadores y la actividad reciente.', 'Open Overview for KPIs and recent activity.'],
+    [/webhooks?|integracion|integrat/, 'webhooks', 'En Webhooks y Conexión elige el endpoint de leads o analíticas. Configura la firma en tu servidor y revisa el registro de eventos.', 'In Webhooks & Integration, choose the leads or analytics endpoint. Configure signing on your server and check the event log.'],
+    [/pipeline|kanban|etapa|stage/, 'pipeline', 'En Pipeline mueve la tarjeta a la etapa correcta. También puedes abrir la ficha y cambiar el estado.', 'Move the card to its stage in Pipeline, or open the lead and edit its status.'],
+    [/tarea|task|recordatorio/, 'tasks', 'En Tareas ingresa el título, elige el contacto y el vencimiento. También puedes escribir «Nueva tarea».', 'Enter the title, contact and due date in Tasks, or type “New task”.'],
+    [/visita|web|trafico/, 'web-analytics', 'Abre Analíticas Web y elige el período para revisar visitas, fuentes y páginas.', 'Open Web Analytics and select a period to review visits, sources and pages.'],
+    [/analitica|metrica|analytics|conversion/, 'crm-analytics', 'Abre Analíticas CRM para ver el embudo, las fuentes y la conversión.', 'Open CRM Analytics for the funnel, sources and conversion.'],
+    [/export|csv|json/, 'leads', 'En Leads y Contactos aplica los filtros y elige Exportar CSV o JSON.', 'In Leads & Contacts apply filters, then export CSV or JSON.'],
+    [/asign|assign/, 'leads', 'Abre la ficha del contacto, elige el vendedor activo y guarda. También puedes escribir «Asignar Ana Ruiz a Noah Brooks».', 'Open the contact, choose an active rep and save, or type “Assign Ana Ruiz to Noah Brooks”.'],
+    [/equipo|turno|vendedor|team|rep|shift/, 'team', 'En Equipo y Turnos puedes consultar horarios de California y editar vendedores. Para crear uno escribe «Agregar vendedor».', 'Use Team & Shifts for California hours and editing reps. Type “Add sales rep” to create one.'],
+    [/lead|contact|nota|note|borrador|draft/, 'leads', 'En Leads y Contactos busca por nombre o correo y abre la ficha para editar, agregar notas o preparar borradores.', 'In Leads & Contacts search by name or email and open the record to edit, add notes or prepare drafts.'],
+    [/resumen|overview/, 'overview', 'En Resumen verás los indicadores y la actividad reciente.', 'Open Overview for KPIs and recent activity.'],
   ];
   const section = sections.find(([pattern]) => pattern.test(q));
   return section ? answer(section[es ? 2 : 3], section[1], { mode: 'guide' }) : clarify(es);
@@ -395,8 +400,8 @@ export async function askCrmCopilot(db, tid, question, { context, lang, response
   }
   if (/^(como (?:puedo |se )?(?:usar?|hago|ver|conect\w*|configur\w*|cre\w*|agreg\w*|export\w*|edit\w*|mov\w*|asign\w*|cambi\w*|funciona)|donde (?:puedo |veo|encuentro)|ayuda .+|guia|how (?:do|can|to)|help .+|guide)\b/.test(q) ||
     /^(como|how) .*(?:conectar|exportar|agregar|crear|asignar|editar|configurar|mover)/.test(q)) return guidance(q, es);
-  if (/^(hola|hello|hi|ayuda|help|buenos dias|que podes hacer)$/.test(q)) return answer(es ?
-    'Puedo consultar el CRM y preparar cambios para que los revises. Probá «Buscar Ana Ruiz», «Nueva tarea» o «Leads por vendedor».' :
+  if (/^(hola|hello|hi|ayuda|help|buenos dias|que (?:podes|puedes) hacer)$/.test(q)) return answer(es ?
+    'Puedo consultar el CRM y preparar cambios para que los revises. Prueba «Buscar Ana Ruiz», «Nueva tarea» o «Leads por vendedor».' :
     'I can look up CRM data and prepare changes for review. Try “Find Ana Ruiz”, “New task” or “Leads by rep”.');
   if (/^(?:(?:ver|mostrar|mostrame|show|list) )?(?:ultimos |recent )?(?:webhooks|eventos de webhooks?|webhook events)$/.test(q)) {
     const events = await listWebhookEvents(db, tid, 8);

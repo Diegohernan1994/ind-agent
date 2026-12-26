@@ -1,6 +1,7 @@
 ---
 import { BODY_CLASS, HEAD_HTML, BODY_HTML } from '../data/live-home.mjs';
 import SwiftyMascot from '../components/SwiftyMascot.astro';
+import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
 ---
 
 <!doctype html>
@@ -179,11 +180,34 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
           font-size: 10.5px !important;
         }
       }
+      .ind-form-feedback {
+        margin-top: 12px;
+        padding: 12px 14px;
+        border-radius: 8px;
+        font-family: 'Fustat', system-ui, -apple-system, sans-serif;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.45;
+      }
+      .ind-form-feedback[hidden] {
+        display: none !important;
+      }
+      .ind-form-feedback.is-error {
+        background: #fef2f2;
+        border: 1px solid #fca5a5;
+        color: #991b1b;
+      }
+      .ind-form-feedback.is-success {
+        background: #ecfdf5;
+        border: 1px solid #6ee7b7;
+        color: #065f46;
+      }
     </style>
   </head>
   <body class={BODY_CLASS}>
     <Fragment set:html={BODY_HTML} />
     <SwiftyMascot />
+    <AnalyticsBeacon />
 
     <script is:inline>
       // Replicate Sticky Header Effects for Elementor (.she-header-yes -> .she-header on scroll >= 60px)
@@ -264,62 +288,134 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
         });
       })();
 
-      // Intercept live WordPress/Elementor contact form and route to /api/contact (IND AI Desk)
+      // Intercept live WordPress/Elementor contact form (#fluentform_3) and route to /api/contact (IND AI Desk)
       document.addEventListener('submit', async function (e) {
         var form = e.target;
-        if (!form || form.id === 'swift-handoff-form' || form.closest('#swift-ai-widget')) return;
+        if (!form || !(form instanceof HTMLFormElement) || form.closest('#swift-ai-widget')) return;
         e.preventDefault();
         e.stopPropagation();
+
+        var feedback = form.querySelector('.ind-form-feedback');
+        if (!feedback) {
+          feedback = document.createElement('div');
+          feedback.className = 'ind-form-feedback';
+          feedback.setAttribute('role', 'status');
+          feedback.setAttribute('aria-live', 'polite');
+          feedback.hidden = true;
+          form.appendChild(feedback);
+        }
+        function showFeedback(kind, text) {
+          feedback.className = 'ind-form-feedback ' + (kind === 'success' ? 'is-success' : 'is-error');
+          feedback.textContent = text;
+          feedback.hidden = false;
+          feedback.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
 
         var fd = new FormData(form);
         var entries = {};
         fd.forEach(function (v, k) { entries[k] = String(v || '').trim(); });
 
-        var name = entries.name || entries['form_fields[name]'] || entries['your-name'] || '';
-        var email = entries.email || entries['form_fields[email]'] || entries['your-email'] || '';
-        var phone = entries.phone || entries['form_fields[phone]'] || entries['form_fields[field_phone]'] || entries['your-phone'] || '';
-        var message = entries.message || entries['form_fields[message]'] || '';
+        var name = entries['names[first_name]'] || entries.name || entries['form_fields[name]'] || entries['your-name'] || '';
+        var phone = entries['input_text'] || entries.phone || entries['form_fields[phone]'] || entries['form_fields[field_phone]'] || entries['your-phone'] || '';
+        var email = entries['email'] || entries['form_fields[email]'] || entries['your-email'] || '';
+        var interest = entries['dropdown'] || entries.interest || 'Home Remodeling';
+        var referral = entries['dropdown_1'] || '';
+        var description = entries['description'] || entries.message || entries['form_fields[message]'] || '';
+        var honeypot = entries['item_3__fluent_sf'] || entries['_gotcha'] || '';
 
-        if (!name || !email) {
+        if (!name || !email || !phone) {
           var inputs = form.querySelectorAll('input, textarea, select');
           inputs.forEach(function (el) {
+            if (el.name === 'item_3__fluent_sf' || el.type === 'hidden') return;
             var val = (el.value || '').trim();
             if (!val) return;
             var t = (el.type || '').toLowerCase();
             var ph = (el.placeholder || el.name || '').toLowerCase();
             if (!email && (t === 'email' || ph.includes('email'))) email = val;
-            else if (!phone && (t === 'tel' || ph.includes('phone'))) phone = val;
+            else if (!phone && (t === 'tel' || ph.includes('phone') || el.name === 'input_text')) phone = val;
             else if (!name && (ph.includes('name'))) name = val;
-            else if (!message && el.tagName === 'TEXTAREA') message = val;
+            else if (!description && el.tagName === 'TEXTAREA') description = val;
           });
         }
 
+        // Strict client-side validation (never substitute demo emails or drop leads silently)
+        var emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+        var phoneDigits = phone.replace(/\D/g, '');
+        var phoneCharsOk = /^[0-9+(). -]+$/.test(phone);
+
+        if (!name || name.length < 2) {
+          showFeedback('error', 'Please enter your name.');
+          var nameEl = form.querySelector('[name="names[first_name]"], [name="name"]');
+          if (nameEl) nameEl.focus();
+          return;
+        }
+        if (!phone || !phoneCharsOk || phoneDigits.length < 6) {
+          showFeedback('error', 'Please enter a valid phone number (at least 6 digits).');
+          var phoneEl = form.querySelector('[name="input_text"], [name="phone"]');
+          if (phoneEl) phoneEl.focus();
+          return;
+        }
+        if (!email || !emailOk) {
+          showFeedback('error', 'Please enter a valid email address.');
+          var emailEl = form.querySelector('[name="email"]');
+          if (emailEl) emailEl.focus();
+          return;
+        }
+
+        var messageParts = [];
+        if (description) messageParts.push(description);
+        else messageParts.push('Service inquiry: ' + interest);
+        if (referral) messageParts.push('How they heard about us: ' + referral);
+        var message = messageParts.join('\n').slice(0, 4000);
+
+        var params = new URLSearchParams(window.location.search);
+        var utms = {
+          utm_source: (params.get('utm_source') || '').slice(0, 120),
+          utm_medium: (params.get('utm_medium') || '').slice(0, 160),
+          utm_campaign: (params.get('utm_campaign') || '').slice(0, 160),
+          utm_content: (params.get('utm_content') || '').slice(0, 160),
+          utm_term: (params.get('utm_term') || '').slice(0, 160),
+        };
+
         var btn = form.querySelector('button[type="submit"], input[type="submit"]');
         if (btn) btn.disabled = true;
+        feedback.hidden = true;
 
         try {
           var res = await fetch('/api/contact', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
             body: JSON.stringify({
-              name: name || 'Website Visitor',
-              email: email || 'demo@indconstruction.com',
+              name: name,
+              email: email,
               phone: phone,
-              message: message || JSON.stringify(entries),
-              interest: 'Home Remodeling',
+              company: 'Homeowner',
+              interest: interest,
+              message: message,
               source: 'contact_form',
               url: window.location.href,
               title: document.title,
+              utms: utms,
+              utm_source: utms.utm_source,
+              utm_medium: utms.utm_medium,
+              utm_campaign: utms.utm_campaign,
+              utm_content: utms.utm_content,
+              utm_term: utms.utm_term,
+              _gotcha: honeypot,
             }),
           });
-          if (res.ok) {
-            alert('Thank you! Your inquiry has been received by IND Construction.');
+          var data = await res.json().catch(function () { return {}; });
+          if (res.ok && data.ok !== false) {
+            showFeedback('success', 'Thank you! Your inquiry has been received by IND Construction. Our team will reach out shortly.');
             form.reset();
           } else {
-            alert('Demo mode: inquiry captured locally. Call 888-641-1555 for immediate assistance.');
+            showFeedback('error', data.message || 'We could not send your inquiry right now. Please check your details or call 888-641-1555.');
           }
         } catch (err) {
-          alert('Demo mode: inquiry captured locally. Call 888-641-1555 for immediate assistance.');
+          showFeedback('error', 'Connection issue—please try again or call 888-641-1555 for immediate assistance.');
         } finally {
           if (btn) btn.disabled = false;
         }

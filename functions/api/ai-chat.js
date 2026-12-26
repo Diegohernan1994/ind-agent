@@ -5,6 +5,15 @@ import { listMemoriesForClient, saveMemoriesBatch } from './_ai_memory.js';
 
 const MAX_BYTES = 24576;
 
+function getPtTzNameForOffsetDays(now, offsetDays) {
+  const target = new Date(now.getTime() + offsetDays * 86400 * 1000);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    timeZoneName: 'short',
+  }).formatToParts(target);
+  return parts.find((p) => p.type === 'timeZoneName')?.value || 'PT';
+}
+
 /**
  * Real-time California Business Hours status (America/Los_Angeles).
  * Open: Monday–Friday, 08:00 AM – 06:00 PM PT (PST/PDT). Closed Saturday & Sunday.
@@ -35,14 +44,18 @@ function getCaliforniaBusinessStatus(now = new Date()) {
   let nextOpenEn = 'the next business day at 8:00 AM PT';
   let nextOpenEs = 'el próximo día hábil a las 8:00 AM PT';
   if (isWeekday && hour < 8) {
-    nextOpenEn = `today at 8:00 AM ${tz}`;
-    nextOpenEs = `hoy a las 8:00 AM ${tz}`;
+    const targetTz = getPtTzNameForOffsetDays(now, 0);
+    nextOpenEn = `today at 8:00 AM ${targetTz}`;
+    nextOpenEs = `hoy a las 8:00 AM ${targetTz}`;
   } else if ((weekday === 'Fri' && hour >= 18) || weekday === 'Sat' || weekday === 'Sun') {
-    nextOpenEn = `Monday at 8:00 AM ${tz}`;
-    nextOpenEs = `el lunes a las 8:00 AM ${tz}`;
+    const offsetDays = weekday === 'Fri' ? 3 : weekday === 'Sat' ? 2 : 1;
+    const targetTz = getPtTzNameForOffsetDays(now, offsetDays);
+    nextOpenEn = `Monday at 8:00 AM ${targetTz}`;
+    nextOpenEs = `el lunes a las 8:00 AM ${targetTz}`;
   } else if (isWeekday && hour >= 18) {
-    nextOpenEn = `tomorrow at 8:00 AM ${tz}`;
-    nextOpenEs = `mañana a las 8:00 AM ${tz}`;
+    const targetTz = getPtTzNameForOffsetDays(now, 1);
+    nextOpenEn = `tomorrow at 8:00 AM ${targetTz}`;
+    nextOpenEs = `mañana a las 8:00 AM ${targetTz}`;
   }
 
   return {
@@ -56,7 +69,9 @@ function getCaliforniaBusinessStatus(now = new Date()) {
 }
 
 function stripCallSmsWhenClosed(text) {
-  return String(text || '').replace(/\[([^\]]+)\]\((?:tel|sms):[^)\s]+\)/gi, '$1');
+  return String(text || '')
+    .replace(/\[([^\]]+)\]\((?:tel|sms):[^)\s]+\)/gi, '$1')
+    .replace(/(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g, '[available during business hours]');
 }
 
 function buildSystemPrompt({ biz, uiLang, clientProfile, clientMemories = [], isFirstTurn }) {
@@ -155,16 +170,32 @@ export async function onRequestPost({ request, env }) {
 
   // Lead handoff form submission inside chat
   if (body.action === 'handoff' && body.lead) {
-    const name = (body.lead.name || '').trim();
-    const email = (body.lead.email || '').trim();
-    const phone = (body.lead.phone || '').trim();
-    const company = (body.lead.company || '').trim();
+    const name = String(body.lead.name || '').trim();
+    const email = String(body.lead.email || '').trim();
+    const phone = String(body.lead.phone || '').trim();
+    const company = String(body.lead.company || '').trim();
+    const interest = String(body.lead.interest || 'Home Remodeling').trim();
 
-    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!name || name.length > 120 || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return Response.json(
         { ok: false, error: 'Please provide your name and a valid email address.' },
-        { status: 400 }
+        { status: 400, headers: { 'Cache-Control': 'no-store' } }
       );
+    }
+    if (company.length > 160 || interest.length > 160) {
+      return Response.json(
+        { ok: false, error: 'Field length exceeded.' },
+        { status: 400, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    if (phone) {
+      const phoneDigits = phone.replace(/\D/g, '');
+      if (phone.length > 40 || !/^[0-9+(). -]+$/.test(phone) || phoneDigits.length < 6 || phoneDigits.length > 15) {
+        return Response.json(
+          { ok: false, error: 'Please provide a valid phone number.' },
+          { status: 400, headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
     }
 
     const transcript = sanitizedHistory
@@ -177,6 +208,7 @@ export async function onRequestPost({ request, env }) {
         aiSummary = await callOpenAI({
           apiKey,
           model,
+          env,
           temperature: 0.2,
           maxTokens: 220,
           messages: [
@@ -197,9 +229,9 @@ export async function onRequestPost({ request, env }) {
       name,
       email,
       phone,
-      company,
+      company: company || 'Homeowner',
       message: transcript || 'Requested consultation via Indie AI Advisor.',
-      interest: body.lead.interest || 'Home Remodeling',
+      interest,
       source: 'ai_chat',
       url: body.url,
       title: body.title,
@@ -264,6 +296,7 @@ export async function onRequestPost({ request, env }) {
     const raw = await callOpenAI({
       apiKey,
       model,
+      env,
       messages: [{ role: 'system', content: systemPrompt }, ...sanitizedHistory],
       temperature: 0.4,
       maxTokens: 420,
@@ -329,7 +362,24 @@ export async function onRequestPost({ request, env }) {
       },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
-  } catch {
+  } catch (err) {
+    if (err?.code === 'QUOTA_EXCEEDED') {
+      return Response.json(
+        {
+          ok: true,
+          mode: 'quota_fallback',
+          afterHours: !biz.isOpen,
+          reply:
+            uiLang === 'es'
+              ? 'Indie alcanzó su límite diario de consultas en este momento. Déjanos tus datos en el formulario de consulta y un asesor de IND Construction te contactará directamente.'
+              : 'Indie has reached the daily assistant limit right now. Please leave your details in the consultation form below and an IND Construction advisor will reach out directly.',
+          showHandoff: true,
+          openAuth: 'none',
+          suggestedPrompts: [],
+        },
+        { status: 200, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
     return Response.json(
       {
         ok: false,

@@ -9,8 +9,9 @@
  * - Rep CANNOT: view other reps' leads, delete leads, reassign leads, or access company CRM routes.
  */
 
-import { askRepIndieAgent } from '../_crm_copilot.js';
-import { deleteMemory, listMemoriesForRep, saveMemory } from '../_ai_memory.js';
+import { askRepIndieAgent, executeRepAiActions } from '../_crm_copilot.js';
+import { deleteMemory, listMemoriesForRep } from '../_ai_memory.js';
+import { validateFields, validDate } from '../_crm_identity.js';
 import {
   addLeadNote,
   addRepPanelMessage,
@@ -24,6 +25,7 @@ import {
   getSession,
   listRepPanelMessages,
   listRepPanels,
+  notifyLeadAssigned,
   recordCallClick,
   updateLead,
   updateTask,
@@ -37,6 +39,7 @@ import {
   parseCookie,
   sanitizeText,
   SESSION_COOKIE_NAME,
+  timingSafeEqual,
 } from '../_crm_security.js';
 
 const TEMP_REP_DESK_NO_AUTH = true; // Matches TEMP_CRM_NO_AUTH during demo/testing — flip to false before launch.
@@ -59,7 +62,8 @@ async function resolveRepBySlug(db, tid, slug) {
   return (
     panels.find((p) => p.id.toLowerCase() === clean) ||
     panels.find((p) => slugForRep(p) === clean) ||
-    panels.find((p) => (p.name || '').toLowerCase().startsWith(clean)) ||
+    panels.find((p) => String(p.name || '').trim().toLowerCase().split(/\s+/)[0] === clean) ||
+    panels.find((p) => p.id.toLowerCase().endsWith(`_${clean}`)) ||
     null
   );
 }
@@ -79,55 +83,6 @@ async function readJson(request, maxBytes = 64000) {
   } catch {
     return { error: 'Invalid JSON body.', status: 400 };
   }
-}
-
-async function executeRepAiActions(db, tid, rep, actions = []) {
-  const executed = [];
-  if (!Array.isArray(actions) || !actions.length) return executed;
-
-  for (const act of actions.slice(0, 5)) {
-    const type = String(act?.type || '');
-    if (type === 'update_lead_stage' && act.lead_id) {
-      const lead = await getLead(db, tid, String(act.lead_id));
-      if (!lead || lead.assigned_to !== rep.name) continue;
-      const patch = {};
-      if (act.status && VALID_LEAD_STATUSES.includes(act.status)) patch.status = act.status;
-      if (act.priority && VALID_PRIORITIES.includes(act.priority)) patch.priority = act.priority;
-      if (Object.keys(patch).length > 0) {
-        const updated = await updateLead(db, tid, lead.id, patch);
-        if (updated) {
-          executed.push({ type, lead_id: lead.id, lead_name: lead.name, ...patch });
-        }
-      }
-    } else if (type === 'add_lead_note' && act.lead_id && act.body) {
-      const lead = await getLead(db, tid, String(act.lead_id));
-      if (!lead || lead.assigned_to !== rep.name) continue;
-      const body = sanitizeText(String(act.body), 1500);
-      if (!body) continue;
-      const note = await addLeadNote(db, tid, lead.id, `${rep.name} (via Indie IA)`, body);
-      if (note) {
-        executed.push({ type, lead_id: lead.id, lead_name: lead.name, body });
-      }
-    } else if (type === 'create_task' && act.title) {
-      const title = sanitizeText(String(act.title), 200);
-      if (!title) continue;
-      let leadId = '';
-      if (act.lead_id) {
-        const lead = await getLead(db, tid, String(act.lead_id));
-        if (lead && lead.assigned_to === rep.name) leadId = lead.id;
-      }
-      const task = await createTask(db, tid, {
-        lead_id: leadId || null,
-        title,
-        due_date: sanitizeText(String(act.due_date || ''), 20),
-        assignee: rep.name,
-      });
-      if (task) {
-        executed.push({ type, task_id: task.id, title: task.title });
-      }
-    }
-  }
-  return executed;
 }
 
 export async function onRequest(context) {
@@ -155,8 +110,9 @@ export async function onRequest(context) {
     return jsonResponse(request, 404, { ok: false, error: 'Sales representative not found.' });
   }
 
-  // Auth gate (when TEMP_REP_DESK_NO_AUTH is set to false)
+  // Auth & CSRF gate (when TEMP_REP_DESK_NO_AUTH is set to false)
   let actorName = rep.name;
+  let activeSession = null;
   if (!TEMP_REP_DESK_NO_AUTH) {
     const token = parseCookie(request, SESSION_COOKIE_NAME);
     const session = await getSession(db, token);
@@ -167,6 +123,13 @@ export async function onRequest(context) {
     if (!isAdmin && session.rep_id !== rep.id) {
       return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own workspace.' });
     }
+    if (!['GET', 'HEAD'].includes(method)) {
+      const provided = (request.headers.get('x-csrf-token') || '').trim();
+      if (!provided || !timingSafeEqual(provided, session.csrf_token)) {
+        return jsonResponse(request, 403, { ok: false, error: 'Invalid or missing CSRF token.' });
+      }
+    }
+    activeSession = session;
     actorName = session.full_name || session.username || rep.name;
   }
 
@@ -178,6 +141,7 @@ export async function onRequest(context) {
     const memories = await listMemoriesForRep(db, TENANT_ID, rep.id, leadIds, 60).catch(() => ({ client: [], rep: [], admin: [] }));
     return jsonResponse(request, 200, {
       ok: true,
+      csrfToken: activeSession?.csrf_token || (TEMP_REP_DESK_NO_AUTH ? 'temp-csrf-token' : ''),
       california_hour: getCaliforniaHour(),
       memories,
       ...snapshot,
@@ -229,12 +193,25 @@ export async function onRequest(context) {
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     const name = sanitizeText(parsed.data.name || '', 120);
     if (!name) return jsonResponse(request, 400, { ok: false, error: 'Lead name is required.' });
+    const toValidate = {
+      name,
+      email: typeof parsed.data.email === 'string' ? parsed.data.email.trim() : '',
+      phone: typeof parsed.data.phone === 'string' ? parsed.data.phone.trim() : '',
+      interest: typeof parsed.data.interest === 'string' ? parsed.data.interest.trim() : 'Home Remodeling',
+    };
+    if ('deal_value' in parsed.data && parsed.data.deal_value !== '' && parsed.data.deal_value != null) {
+      toValidate.deal_value = parsed.data.deal_value;
+    }
+    const fieldErr = validateFields(toValidate);
+    if (fieldErr) return jsonResponse(request, 400, { ok: false, error: fieldErr });
+
     const lead = await createLead(db, TENANT_ID, {
       name,
-      email: sanitizeText(parsed.data.email || '', 160),
-      phone: sanitizeText(parsed.data.phone || '', 40),
+      email: sanitizeText(toValidate.email, 160),
+      phone: sanitizeText(toValidate.phone, 40),
+      company: 'Homeowner',
       city: sanitizeText(parsed.data.city || '', 100),
-      interest: sanitizeText(parsed.data.interest || 'Home Remodeling', 120),
+      interest: sanitizeText(toValidate.interest || 'Home Remodeling', 120),
       priority: VALID_PRIORITIES.includes(parsed.data.priority) ? parsed.data.priority : 'warm',
       status: VALID_LEAD_STATUSES.includes(parsed.data.status) ? parsed.data.status : 'new',
       deal_value: Number(parsed.data.deal_value || 0) || 0,
@@ -242,6 +219,7 @@ export async function onRequest(context) {
       source: 'manual',
       assigned_to: rep.name,
     });
+    await notifyLeadAssigned(db, env, TENANT_ID, lead).catch(() => {});
     return jsonResponse(request, 201, { ok: true, lead });
   }
 
@@ -260,13 +238,28 @@ export async function onRequest(context) {
       const parsed = await readJson(request);
       if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
       const patch = {};
+      const checkPayload = {};
       if ('status' in parsed.data && VALID_LEAD_STATUSES.includes(parsed.data.status)) patch.status = parsed.data.status;
       if ('priority' in parsed.data && VALID_PRIORITIES.includes(parsed.data.priority)) patch.priority = parsed.data.priority;
-      if ('deal_value' in parsed.data) patch.deal_value = Number(parsed.data.deal_value || 0) || 0;
-      if ('phone' in parsed.data) patch.phone = sanitizeText(parsed.data.phone || '', 40);
-      if ('email' in parsed.data) patch.email = sanitizeText(parsed.data.email || '', 160);
+      if ('deal_value' in parsed.data && parsed.data.deal_value !== '' && parsed.data.deal_value != null) {
+        checkPayload.deal_value = parsed.data.deal_value;
+        patch.deal_value = Number(parsed.data.deal_value || 0) || 0;
+      }
+      if ('phone' in parsed.data) {
+        checkPayload.phone = typeof parsed.data.phone === 'string' ? parsed.data.phone.trim() : '';
+        patch.phone = sanitizeText(checkPayload.phone, 40);
+      }
+      if ('email' in parsed.data) {
+        checkPayload.email = typeof parsed.data.email === 'string' ? parsed.data.email.trim() : '';
+        patch.email = sanitizeText(checkPayload.email, 160);
+      }
       if ('city' in parsed.data) patch.city = sanitizeText(parsed.data.city || '', 100);
-      if ('interest' in parsed.data) patch.interest = sanitizeText(parsed.data.interest || '', 120);
+      if ('interest' in parsed.data) {
+        checkPayload.interest = typeof parsed.data.interest === 'string' ? parsed.data.interest.trim() : '';
+        patch.interest = sanitizeText(checkPayload.interest, 120);
+      }
+      const fieldErr = validateFields(checkPayload);
+      if (fieldErr) return jsonResponse(request, 400, { ok: false, error: fieldErr });
       // assigned_to is intentionally ignored — rep cannot reassign leads
       const updated = await updateLead(db, TENANT_ID, subId, patch);
       return jsonResponse(request, 200, { ok: true, lead: updated });
@@ -278,13 +271,6 @@ export async function onRequest(context) {
       const body = sanitizeText(parsed.data.body || '', 2000);
       if (!body) return jsonResponse(request, 400, { ok: false, error: 'Note body is required.' });
       const note = await addLeadNote(db, TENANT_ID, subId, actorName, body);
-      await saveMemory(db, TENANT_ID, {
-        scope_type: 'client',
-        scope_id: subId,
-        category: 'note',
-        fact: body,
-        source: 'rep_note',
-      }).catch(() => {});
       return jsonResponse(request, 201, { ok: true, note });
     }
 
@@ -309,18 +295,26 @@ export async function onRequest(context) {
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     const title = sanitizeText(parsed.data.title || '', 200);
     if (!title) return jsonResponse(request, 400, { ok: false, error: 'Task title is required.' });
+    const dueDate = sanitizeText(parsed.data.due_date || '', 20);
+    if (dueDate && !validDate(dueDate)) {
+      return jsonResponse(request, 400, { ok: false, error: 'Invalid due date (expected YYYY-MM-DD).' });
+    }
     let leadId = null;
     if (parsed.data.lead_id) {
       const l = await getLead(db, TENANT_ID, String(parsed.data.lead_id));
       if (l && l.assigned_to === rep.name) leadId = l.id;
     }
-    const task = await createTask(db, TENANT_ID, {
-      lead_id: leadId,
-      title,
-      due_date: sanitizeText(parsed.data.due_date || '', 20),
-      assignee: rep.name,
-    });
-    return jsonResponse(request, 201, { ok: true, task });
+    try {
+      const task = await createTask(db, TENANT_ID, {
+        lead_id: leadId,
+        title,
+        due_date: dueDate,
+        assignee: rep.name,
+      });
+      return jsonResponse(request, 201, { ok: true, task });
+    } catch (err) {
+      return jsonResponse(request, 400, { ok: false, error: err?.message || 'Invalid task.' });
+    }
   }
 
   if (method === 'PATCH' && action === 'tasks' && subId) {

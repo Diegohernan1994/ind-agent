@@ -18,8 +18,8 @@
       }
     }
 
-    const visitorId = getId('swift_vid', localStorage);
-    const sessionId = getId('swift_sid', sessionStorage);
+    const visitorId = getId('ind_vid', localStorage);
+    const sessionId = getId('ind_sid', sessionStorage);
     const params = new URLSearchParams(window.location.search);
 
     function updateScroll() {
@@ -66,24 +66,33 @@
     }
 
     sendEvent('pageview');
-    document.addEventListener('swifty:open', () => sendEvent('ai_chat_open', 'Swifty AI Mascot'));
+    document.addEventListener('swifty:open', () => sendEvent('ai_chat_open', 'Indie AI Advisor'));
 
-    // Track key CTA & AI interactions
+    // Track key IND Construction CTA & form interactions
     document.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
-      if (target.closest('.hero a')) {
-        sendEvent('cta_click', 'Schedule Your Discovery Call');
-      } else if (target.closest('.get-started, .stats a')) {
-        sendEvent('cta_click', 'GET STARTED');
-      } else if (target.closest('#audit-to-contact')) {
-        sendEvent('ai_audit_to_contact', 'Send Audit Brief to Team');
+      const telLink = target.closest('a[href^="tel:"]');
+      if (telLink) {
+        sendEvent('cta_click', 'Call 888-641-1555');
+        return;
+      }
+      if (target.closest('.ind-book-btn')) {
+        sendEvent('cta_click', 'Book Us Now');
+      } else if (target.closest('.ind-header-account-btn')) {
+        sendEvent('cta_click', 'Client Portal');
+      } else if (target.closest('.elementskit-btn, .elementor-button')) {
+        const label = (target.closest('.elementskit-btn, .elementor-button')?.textContent || 'CTA').trim().slice(0, 60);
+        sendEvent('cta_click', label || 'CTA');
       }
     });
 
-    document.querySelector('#swift-audit-form')?.addEventListener('submit', () => {
-      sendEvent('ai_audit_submit', 'Generate Free AI Audit');
-    });
+    document.addEventListener('submit', (event) => {
+      const form = event.target instanceof HTMLFormElement ? event.target : null;
+      if (form?.matches('#fluentform_3')) {
+        sendEvent('contact_form_submit', 'Homepage Contact Form');
+      }
+    }, true);
 
     function sendExit() {
       if (sentExit) return;

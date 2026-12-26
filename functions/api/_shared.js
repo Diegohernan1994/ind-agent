@@ -1,4 +1,4 @@
-import { createLead, ensureDefaultTenant, notifyLeadAssigned } from './_crm_db.js';
+import { createLead, ensureDefaultTenant, notifyLeadAssigned, recordAiTokens, reserveAiQuota } from './_crm_db.js';
 
 const buckets = new Map();
 
@@ -65,7 +65,6 @@ export async function signWebhookHeaders(secret, rawBody) {
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
     headers['X-IND-Signature'] = `sha256=${hex}`;
-    headers['X-IND-Webhook-Secret'] = secret;
   }
 
   return headers;
@@ -78,7 +77,24 @@ export async function callOpenAI({
   temperature = 0.5,
   maxTokens = 600,
   jsonMode = false,
+  env = null,
+  tenantId = 'ind-main',
 }) {
+  if (env?.DB) {
+    try {
+      await ensureDefaultTenant(env.DB, tenantId).catch(() => {});
+      const quota = await reserveAiQuota(env.DB, tenantId, env);
+      if (!quota.allowed) {
+        const err = new Error(quota.reason || 'Daily AI quota reached.');
+        err.code = 'QUOTA_EXCEEDED';
+        throw err;
+      }
+    } catch (err) {
+      if (err?.code === 'QUOTA_EXCEEDED') throw err;
+      // Do not fail openAI call if D1 quota tables aren't initialized yet
+    }
+  }
+
   const body = {
     model,
     messages,
@@ -103,6 +119,9 @@ export async function callOpenAI({
   }
 
   const data = await response.json();
+  if (env?.DB && data?.usage?.total_tokens) {
+    await recordAiTokens(env.DB, tenantId, data.usage.total_tokens).catch(() => {});
+  }
   const content = data?.choices?.[0]?.message?.content?.trim();
   if (!content) throw new Error('OpenAI returned an empty response');
   return content;
@@ -169,8 +188,8 @@ export async function deliverLead(request, env, lead) {
   try {
     const body = JSON.stringify(payload);
     const headers = await signWebhookHeaders(webhookSecret, body);
-    // Retry only a signed notification with the same event ID, never the D1 insert.
-    const attempts = savedToD1 && webhookSecret ? 2 : 1;
+    // Retry only a signed notification with the same event ID (both D1+webhook and webhook-only modes).
+    const attempts = webhookSecret ? 2 : 1;
     for (let i = 0; i < attempts; i++) {
       try {
         const response = await fetch(webhookUrl, {

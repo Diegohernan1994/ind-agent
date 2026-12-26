@@ -1,5 +1,5 @@
 /**
- * Catch-all Cloudflare Pages Function for Swift Mini-CRM (/api/crm/*).
+ * Catch-all Cloudflare Pages Function for IND AI Desk CRM (/api/crm/*).
  * Requires Cloudflare D1 binding named "DB".
  *
  * Explicit CSRF exemptions:
@@ -11,7 +11,14 @@
 
 import { askCrmCopilot, resolveContact } from '../_crm_answers.js';
 import { validateFields } from '../_crm_identity.js';
-import { askAdminMemoryCopilot, askRepIndieAgent, draftFirstResponse, synthesizeSpeechCloudflare, transcribeAudioCloudflare } from '../_crm_copilot.js';
+import {
+  askAdminMemoryCopilot,
+  askRepIndieAgent,
+  draftFirstResponse,
+  executeRepAiActions,
+  synthesizeSpeechCloudflare,
+  transcribeAudioCloudflare,
+} from '../_crm_copilot.js';
 import { deleteMemory, listAllMemoriesForAdmin } from '../_ai_memory.js';
 import { getAgentConversationDetail, listAgentConversations } from '../_client_db.js';
 import {
@@ -85,7 +92,8 @@ const CSV_FIELDS = [
 ];
 
 function csvEscape(val) {
-  const s = String(val ?? '');
+  let s = String(val ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -137,7 +145,7 @@ function exportLeads(db, tenantId, url, request) {
     headers: {
       ...buildSecurityHeaders(request),
       'Content-Type': (json ? 'application/json' : 'text/csv') + '; charset=utf-8',
-      'Content-Disposition': `attachment; filename="swift-crm-leads.${json ? 'json' : 'csv'}"`,
+      'Content-Disposition': `attachment; filename="ind-crm-leads.${json ? 'json' : 'csv'}"`,
     },
   });
 }
@@ -291,7 +299,7 @@ export async function onRequest(context) {
         parsed.data.username,
         parsed.data.password,
         'superadmin',
-        parsed.data.full_name || 'Swift Admin'
+        parsed.data.full_name || 'IND Admin'
       );
       const sess = await createSession(db, user.id, tenant.id);
       return jsonResponse(
@@ -356,13 +364,10 @@ export async function onRequest(context) {
     if (!tenant) return jsonResponse(request, 401, { ok: false, error: 'Unauthorized webhook target.' });
 
     const rawBody = await request.text();
-    const check = await verifyWebhookRequest(
-      tenant.webhook_secret,
-      request.headers.get('x-swift-timestamp'),
-      request.headers.get('x-swift-event-id'),
-      request.headers.get('x-swift-signature'),
-      rawBody
-    );
+    const tsHdr = request.headers.get('x-ind-timestamp') || request.headers.get('x-swift-timestamp');
+    const evHdr = request.headers.get('x-ind-event-id') || request.headers.get('x-swift-event-id');
+    const sigHdr = request.headers.get('x-ind-signature') || request.headers.get('x-swift-signature');
+    const check = await verifyWebhookRequest(tenant.webhook_secret, tsHdr, evHdr, sigHdr, rawBody);
     if (!check.ok) return jsonResponse(request, 401, { ok: false, error: check.reason });
 
     let payload;
@@ -375,7 +380,7 @@ export async function onRequest(context) {
     const isNew = await registerWebhookEventAtomic(
       db,
       tenant.id,
-      request.headers.get('x-swift-event-id'),
+      evHdr,
       'leads',
       ip,
       payload.name || payload.email || 'lead'
@@ -383,6 +388,7 @@ export async function onRequest(context) {
     if (!isNew) return jsonResponse(request, 409, { ok: false, error: 'Duplicate event (replay rejected).' });
 
     const lead = await createLead(db, tenant.id, payload);
+    await notifyLeadAssigned(db, env, tenant.id, lead).catch(() => {});
     return jsonResponse(request, 200, { ok: true, lead_id: lead.id });
   }
 
@@ -395,13 +401,10 @@ export async function onRequest(context) {
     if (!tenant) return jsonResponse(request, 401, { ok: false, error: 'Unauthorized analytics target.' });
 
     const rawBody = await request.text();
-    const check = await verifyWebhookRequest(
-      tenant.analytics_secret,
-      request.headers.get('x-swift-timestamp'),
-      request.headers.get('x-swift-event-id'),
-      request.headers.get('x-swift-signature'),
-      rawBody
-    );
+    const tsHdr = request.headers.get('x-ind-timestamp') || request.headers.get('x-swift-timestamp');
+    const evHdr = request.headers.get('x-ind-event-id') || request.headers.get('x-swift-event-id');
+    const sigHdr = request.headers.get('x-ind-signature') || request.headers.get('x-swift-signature');
+    const check = await verifyWebhookRequest(tenant.analytics_secret, tsHdr, evHdr, sigHdr, rawBody);
     if (!check.ok) return jsonResponse(request, 401, { ok: false, error: check.reason });
 
     let payload;
@@ -414,7 +417,7 @@ export async function onRequest(context) {
     const isNew = await registerWebhookEventAtomic(
       db,
       tenant.id,
-      request.headers.get('x-swift-event-id'),
+      evHdr,
       'analytics',
       ip,
       `${payload.event_name || 'pageview'} ${payload.page_path || '/'}`
@@ -433,6 +436,13 @@ export async function onRequest(context) {
   const tid = session.tenant_id;
   const isAdmin = session.role === 'superadmin' || session.role === 'tenant_admin';
   const sessionRepId = session.rep_id || '';
+  let cachedOwnRep = undefined;
+  async function getOwnRep() {
+    if (cachedOwnRep === undefined) {
+      cachedOwnRep = sessionRepId ? await getSalesRepById(db, tid, sessionRepId) : null;
+    }
+    return cachedOwnRep;
+  }
 
   // ---------- ALL AGENT CONVERSATIONS (LOGGED-IN VS GUESTS) ----------
   if (method === 'GET' && route === 'agent-conversations') {
@@ -514,12 +524,16 @@ export async function onRequest(context) {
     const history = await listRepPanelMessages(db, tid, repId, 20);
     const userMsg = await addRepPanelMessage(db, tid, repId, 'user', question, session.username);
     const ai = await askRepIndieAgent(db, env, tid, rep, question, history, lang);
+    const executed = await executeRepAiActions(db, tid, rep, ai.actions || []);
     const assistantMsg = await addRepPanelMessage(db, tid, repId, 'assistant', ai.reply, 'indie');
     return jsonResponse(request, 200, {
       ok: true,
       mode: ai.mode,
       user_message: userMsg,
       assistant_message: assistantMsg,
+      executed_actions: executed,
+      learned_memories: ai.learned_memories || [],
+      draft: ai.draft || null,
     });
   }
 
@@ -548,12 +562,15 @@ export async function onRequest(context) {
   // Leads
   if (method === 'GET' && route === 'leads') {
     const filters = leadFilters(url);
-    if (!isAdmin && sessionRepId) {
-      const ownRep = await getSalesRepById(db, tid, sessionRepId);
-      if (ownRep?.name) filters.assigned_to = ownRep.name;
-    }
     const compact = url.searchParams.get('view') === 'board';
     const limit = compact ? 500 : 50;
+    if (!isAdmin) {
+      const ownRep = await getOwnRep();
+      if (!ownRep?.name) {
+        return jsonResponse(request, 200, { ok: true, leads: [], total: 0, page: 1, limit });
+      }
+      filters.assigned_to = ownRep.name;
+    }
     const total = await countLeads(db, tid, filters);
     const requested = Math.max(1, parseInt(url.searchParams.get('page'), 10) || 1);
     const page = Math.min(requested, Math.max(1, Math.ceil(total / limit)));
@@ -567,14 +584,22 @@ export async function onRequest(context) {
     if (!String(parsed.data.name || '').trim()) {
       return jsonResponse(request, 400, { ok: false, error: 'Lead name is required.' });
     }
-    const error = await leadError(db, tid, parsed.data);
+    const payload = { ...parsed.data };
+    if (!isAdmin) {
+      const ownRep = await getOwnRep();
+      if (!ownRep?.name) return jsonResponse(request, 403, { ok: false, error: 'Sales rep profile required.' });
+      delete payload.owner_id;
+      payload.assigned_to = ownRep.name;
+    }
+    const error = await leadError(db, tid, payload);
     if (error) return jsonResponse(request, 400, { ok: false, error });
-    const lead = await createLead(db, tid, { source: 'manual', ...parsed.data });
+    const lead = await createLead(db, tid, { source: 'manual', ...payload });
     const emailNotify = await notifyLeadAssigned(db, env, tid, lead);
     return jsonResponse(request, 201, { ok: true, lead, assignmentEmailSent: emailNotify.sent });
   }
 
   if (method === 'GET' && route === 'leads/export') {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     return exportLeads(db, tid, url, request);
   }
 
@@ -582,17 +607,32 @@ export async function onRequest(context) {
     const leadId = segments[1];
     if (method === 'GET') {
       const lead = await getLead(db, tid, leadId);
-      return lead
-        ? jsonResponse(request, 200, { ok: true, lead })
-        : jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
+      if (!lead) return jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
+      if (!isAdmin) {
+        const ownRep = await getOwnRep();
+        if (!ownRep?.name || lead.assigned_to !== ownRep.name) {
+          return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own leads.' });
+        }
+      }
+      return jsonResponse(request, 200, { ok: true, lead });
     }
     if (method === 'PATCH') {
       const parsed = await readJson(request);
       if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
-      const error = await leadError(db, tid, parsed.data, leadId);
-      if (error) return jsonResponse(request, 400, { ok: false, error });
       const prev = await getLead(db, tid, leadId);
-      const updated = await updateLead(db, tid, leadId, parsed.data);
+      if (!prev) return jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
+      const patch = { ...parsed.data };
+      if (!isAdmin) {
+        const ownRep = await getOwnRep();
+        if (!ownRep?.name || prev.assigned_to !== ownRep.name) {
+          return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own leads.' });
+        }
+        delete patch.assigned_to;
+        delete patch.owner_id;
+      }
+      const error = await leadError(db, tid, patch, leadId);
+      if (error) return jsonResponse(request, 400, { ok: false, error });
+      const updated = await updateLead(db, tid, leadId, patch);
       let assignmentEmailSent = false;
       if (updated && updated.assigned_to && prev && updated.assigned_to !== prev.assigned_to) {
         const emailNotify = await notifyLeadAssigned(db, env, tid, updated);
@@ -603,6 +643,7 @@ export async function onRequest(context) {
         : jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
     }
     if (method === 'DELETE') {
+      if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
       const ok = await deleteLead(db, tid, leadId);
       return ok
         ? jsonResponse(request, 200, { ok: true })
@@ -613,6 +654,14 @@ export async function onRequest(context) {
   if (method === 'POST' && segments[0] === 'leads' && segments[1] && segments[2] === 'notes') {
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    if (!isAdmin) {
+      const ownRep = await getOwnRep();
+      const targetLead = await getLead(db, tid, segments[1]);
+      if (!targetLead) return jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
+      if (!ownRep?.name || targetLead.assigned_to !== ownRep.name) {
+        return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own leads.' });
+      }
+    }
     try {
       const note = await addLeadNote(db, tid, segments[1], session.full_name || session.username, parsed.data.body);
       return note
@@ -628,6 +677,12 @@ export async function onRequest(context) {
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     const lead = await getLead(db, tid, segments[1]);
     if (!lead) return jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
+    if (!isAdmin) {
+      const ownRep = await getOwnRep();
+      if (!ownRep?.name || lead.assigned_to !== ownRep.name) {
+        return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own leads.' });
+      }
+    }
     const channel = parsed.data.channel === 'sms' ? 'sms' : 'email';
     const lang = parsed.data.lang === 'es' ? 'es' : 'en';
     const draft = await draftFirstResponse(db, env, tid, lead, channel, lang);
@@ -635,6 +690,14 @@ export async function onRequest(context) {
   }
 
   if (method === 'POST' && segments[0] === 'leads' && segments[1] && segments[2] === 'call-click') {
+    if (!isAdmin) {
+      const ownRep = await getOwnRep();
+      const targetLead = await getLead(db, tid, segments[1]);
+      if (!targetLead) return jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
+      if (!ownRep?.name || targetLead.assigned_to !== ownRep.name) {
+        return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own leads.' });
+      }
+    }
     const click = await recordCallClick(db, tid, segments[1], session.full_name || session.username);
     return click
       ? jsonResponse(request, 201, { ok: true, click })
@@ -656,6 +719,7 @@ export async function onRequest(context) {
   }
 
   if (method === 'POST' && route === 'team') {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     try {
@@ -667,6 +731,7 @@ export async function onRequest(context) {
   }
 
   if (method === 'PATCH' && segments[0] === 'team' && segments[1]) {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     let updated;
@@ -682,13 +747,31 @@ export async function onRequest(context) {
 
   // Tasks
   if (method === 'GET' && route === 'tasks') {
-    return jsonResponse(request, 200, { ok: true, tasks: await listTasks(db, tid) });
+    let tasks = await listTasks(db, tid);
+    if (!isAdmin) {
+      const ownRep = await getOwnRep();
+      const allowedAssignees = new Set([ownRep?.name, session.full_name, session.username].filter(Boolean));
+      tasks = tasks.filter((t) => allowedAssignees.has(t.assignee));
+    }
+    return jsonResponse(request, 200, { ok: true, tasks });
   }
   if (method === 'POST' && route === 'tasks') {
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const taskPayload = { assignee: session.full_name || session.username, ...parsed.data };
+    if (!isAdmin) {
+      const ownRep = await getOwnRep();
+      if (!ownRep?.name) return jsonResponse(request, 403, { ok: false, error: 'Sales rep profile required.' });
+      taskPayload.assignee = ownRep.name;
+      if (taskPayload.lead_id) {
+        const targetLead = await getLead(db, tid, String(taskPayload.lead_id));
+        if (!targetLead || targetLead.assigned_to !== ownRep.name) {
+          return jsonResponse(request, 403, { ok: false, error: 'You can only link tasks to your own leads.' });
+        }
+      }
+    }
     try {
-      const task = await createTask(db, tid, { assignee: session.full_name || session.username, ...parsed.data });
+      const task = await createTask(db, tid, taskPayload);
       return jsonResponse(request, 201, { ok: true, task });
     } catch (err) {
       return jsonResponse(request, 400, { ok: false, error: err?.message || 'Invalid task.' });
@@ -698,6 +781,18 @@ export async function onRequest(context) {
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     if (!VALID_TASK_STATUSES.includes(parsed.data.status)) return jsonResponse(request, 400, { ok: false, error: 'Invalid task status.' });
+    if (!isAdmin) {
+      const ownRep = await getOwnRep();
+      const row = await db
+        .prepare('SELECT id, assignee FROM tasks WHERE id = ? AND tenant_id = ?')
+        .bind(segments[1], tid)
+        .first();
+      if (!row) return jsonResponse(request, 404, { ok: false, error: 'Task not found.' });
+      const allowedAssignees = new Set([ownRep?.name, session.full_name, session.username].filter(Boolean));
+      if (!allowedAssignees.has(row.assignee)) {
+        return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own tasks.' });
+      }
+    }
     const ok = await updateTask(db, tid, segments[1], parsed.data.status);
     return ok ? jsonResponse(request, 200, { ok: true }) : jsonResponse(request, 404, { ok: false, error: 'Task not found.' });
   }
@@ -705,13 +800,13 @@ export async function onRequest(context) {
   // Support Reports & Screenshots
   if (method === 'GET' && route === 'support') {
     const tickets = await listSupportTickets(db, tid, 30);
-    const supportEmail = getEnv(env, 'SUPPORT_EMAIL') || 'ctapls2021@gmail.com';
+    const supportEmail = getEnv(env, 'SUPPORT_EMAIL') || 'info@indconstruction.com';
     const emailEnabled = Boolean(getEnv(env, 'RESEND_API_KEY'));
     return jsonResponse(request, 200, { ok: true, supportEmail, emailEnabled, tickets });
   }
 
   if (method === 'POST' && route === 'support') {
-    const parsed = await readJson(request, 5_500_000);
+    const parsed = await readJson(request, 4_500_000);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     const subject = sanitizeText(parsed.data.subject || '', 160);
     const message = sanitizeText(parsed.data.message || '', 4000);
@@ -724,15 +819,15 @@ export async function onRequest(context) {
       const dataUrl = String(att?.dataUrl || '');
       const match = dataUrl.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
       if (!match) continue;
-      if (match[2].length > 1_800_000) continue;
+      if (match[2].length > 1_400_000) continue;
       const ext = match[1] === 'image/jpeg' ? 'jpg' : match[1].split('/')[1];
       const name = sanitizeText(att?.name || `screenshot-${attachments.length + 1}.${ext}`, 100);
       attachments.push({ name, type: match[1], dataUrl, base64: match[2] });
     }
 
-    const supportEmail = getEnv(env, 'SUPPORT_EMAIL') || 'ctapls2021@gmail.com';
+    const supportEmail = getEnv(env, 'SUPPORT_EMAIL') || 'info@indconstruction.com';
     const resendKey = getEnv(env, 'RESEND_API_KEY');
-    const fromEmail = getEnv(env, 'SUPPORT_FROM_EMAIL') || 'Swift CRM Support <onboarding@resend.dev>';
+    const fromEmail = getEnv(env, 'SUPPORT_FROM_EMAIL') || 'IND AI Desk Support <onboarding@resend.dev>';
     const reporterName = session.full_name || session.username;
 
     let emailSent = false;
@@ -749,15 +844,15 @@ export async function onRequest(context) {
           body: JSON.stringify({
             from: fromEmail,
             to: [supportEmail],
-            subject: `[Swift CRM Support] [${String(parsed.data.priority || 'normal').toUpperCase()}] ${subject}`,
+            subject: `[IND AI Desk Support] [${String(parsed.data.priority || 'normal').toUpperCase()}] ${subject}`,
             html:
               `<div style="font-family:Arial,sans-serif;max-width:600px;color:#14131a">` +
-              `<h2 style="background:#0d0d11;color:#fff;padding:14px 18px;border-bottom:3px solid #7436bb;margin:0">Swift CRM — Support Report</h2>` +
-              `<div style="padding:16px 18px;border:1px solid #e3deee">` +
+              `<h2 style="background:#0d0d11;color:#fff;padding:14px 18px;border-bottom:3px solid #f04a23;margin:0">IND AI Desk — Support Report</h2>` +
+              `<div style="padding:16px 18px;border:1px solid #e6e2dc">` +
               `<p><strong>From:</strong> ${esc(reporterName)} (${esc(session.username)})</p>` +
               `<p><strong>Category:</strong> ${esc(parsed.data.category || 'bug')} &nbsp;|&nbsp; <strong>Priority:</strong> ${esc(parsed.data.priority || 'normal')}</p>` +
               `<p><strong>Subject:</strong> ${esc(subject)}</p>` +
-              `<div style="background:#f6f4fa;padding:12px;border-left:4px solid #7436bb;white-space:pre-wrap;margin-top:10px">${esc(message)}</div>` +
+              `<div style="background:#faf7f2;padding:12px;border-left:4px solid #f04a23;white-space:pre-wrap;margin-top:10px">${esc(message)}</div>` +
               `<p style="font-size:12px;color:#666;margin-top:14px">Attachments: ${attachments.length}</p>` +
               `</div></div>`,
             attachments: attachments.map((a) => ({
@@ -779,7 +874,21 @@ export async function onRequest(context) {
       emailError = 'RESEND_API_KEY not configured';
     }
 
-    const storedAttachments = attachments.map(({ name, type, dataUrl }) => ({ name, type, dataUrl }));
+    // Enforce Cloudflare D1 1 MB row-size limit: keep stored attachment dataUrls safely under 650 KB total.
+    const MAX_D1_ATTACHMENTS_BYTES = 650_000;
+    let storedBytes = 2;
+    const storedAttachments = [];
+    for (const { name, type, dataUrl } of attachments) {
+      const candidate = { name, type, dataUrl };
+      const size = JSON.stringify(candidate).length + 1;
+      if (storedBytes + size <= MAX_D1_ATTACHMENTS_BYTES) {
+        storedAttachments.push(candidate);
+        storedBytes += size;
+      } else {
+        storedAttachments.push({ name, type, dataUrl: '', email_only: true });
+      }
+    }
+
     try {
       const ticket = await createSupportTicket(db, tid, {
         reporter_name: reporterName,
@@ -799,6 +908,7 @@ export async function onRequest(context) {
   }
 
   if (method === 'PATCH' && segments[0] === 'support' && segments[1]) {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     const status = parsed.data.status === 'resolved' ? 'resolved' : 'open';
@@ -818,6 +928,7 @@ export async function onRequest(context) {
 
   // Webhooks config, rotate & test
   if (method === 'GET' && route === 'webhooks/config') {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     const tenant = await getTenant(db, tid);
     const origin = url.origin;
     const leadUrl = `${origin}/api/crm/webhook/leads/${tenant.id}`;
@@ -842,6 +953,7 @@ export async function onRequest(context) {
   }
 
   if (method === 'POST' && route === 'webhooks/rotate') {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     const kind = parsed.data.kind === 'analytics' ? 'analytics' : 'leads';
@@ -850,21 +962,23 @@ export async function onRequest(context) {
   }
 
   if (method === 'POST' && route === 'webhooks/test') {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     const tenant = await getTenant(db, tid);
     const eventId = `test_${generateToken(8)}`;
     const payload = {
       name: 'Jordan Blake (Webhook Test)',
       email: 'jordan.blake@example.com',
       phone: '+1 (310) 555-0192',
-      company: 'Pacific Coast Remodeling',
-      message: 'Simulated HMAC-SHA256 signed webhook test inside Cloudflare D1.',
-      interest: 'Yelp + AI Speed-to-Lead',
+      company: 'Homeowner',
+      city: 'Sherman Oaks, CA',
+      message: 'Simulated HMAC-SHA256 signed webhook test inside Cloudflare D1 for IND Construction.',
+      interest: 'Kitchen Remodeling & Custom Island',
       source: 'webhook',
-      deal_value: 4500,
-      utm_source: 'yelp',
+      deal_value: 68000,
+      utm_source: 'google',
       utm_medium: 'cpc',
-      utm_campaign: 'la_home_services_q4',
-      ai_summary: 'High-intent remodeling lead requesting Yelp Advertising Partner + AI Speed-to-Lead setup.',
+      utm_campaign: 'la_kitchen_remodel',
+      ai_summary: 'Sherman Oaks homeowner interested in a full kitchen remodel with custom cabinetry and island.',
     };
     const raw = JSON.stringify(payload);
     const ts = String(Math.floor(Date.now() / 1000));
@@ -890,6 +1004,7 @@ export async function onRequest(context) {
   }
 
   if (method === 'POST' && route === 'copilot/chat') {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     const q = String(parsed.data.question || '').trim();
@@ -914,6 +1029,7 @@ export async function onRequest(context) {
   }
 
   if (method === 'POST' && route === 'copilot/resolve') {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     const { kind, query } = parsed.data;
@@ -925,6 +1041,7 @@ export async function onRequest(context) {
   }
 
   if (method === 'POST' && route === 'copilot/transcribe') {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     const audioBuf = await request.arrayBuffer();
     if (!audioBuf.byteLength || audioBuf.byteLength > 5_000_000) {
       return jsonResponse(request, 400, { ok: false, error: 'Invalid audio payload.' });
@@ -935,6 +1052,7 @@ export async function onRequest(context) {
   }
 
   if (method === 'POST' && route === 'copilot/speak') {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     const parsed = await readJson(request);
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     const mp3 = await synthesizeSpeechCloudflare(db, env, tid, parsed.data.text || '');
@@ -943,99 +1061,111 @@ export async function onRequest(context) {
       status: 200,
       headers: {
         'Content-Type': 'audio/mpeg',
-        'X-Swift-Voice-Mode': 'openai_tts',
+        'X-IND-Voice-Mode': 'openai_tts',
         ...buildSecurityHeaders(request),
       },
     });
   }
 
-  // Demo seed
+  // Demo seed (IND Construction Los Angeles remodeling samples with duplicate guard)
   if (method === 'POST' && route === 'demo/seed') {
+    if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     const samples = [
       {
-        name: 'Elena Vance',
-        email: 'elena@vanceroofing.com',
+        name: 'Elena Martinez',
+        email: 'elena.martinez@example.com',
         phone: '+1 (818) 555-0142',
-        company: 'Vance Roofing Co.',
-        interest: 'Yelp + AI Speed-to-Lead',
+        company: 'Homeowner',
+        interest: 'Kitchen Remodeling',
         source: 'ai_chat',
         status: 'qualified',
         priority: 'hot',
-        deal_value: 5500,
+        deal_value: 85000,
         city: 'Burbank, CA',
-        website: 'https://vanceroofing.com',
-        utm_source: 'yelp',
+        utm_source: 'google',
         utm_medium: 'cpc',
-        utm_campaign: 'socal_roofing_partner',
-        message: 'Looking to combine Yelp Advertising Partner with 24/7 AI lead response.',
-        ai_summary: 'Qualified Burbank roofing contractor spending $4k/mo on Yelp; wants instant AI SMS/chat qualification.',
+        utm_campaign: 'la_kitchen_remodel',
+        message: 'Looking for a full kitchen remodel with custom cabinetry, quartz island, and new recessed lighting.',
+        ai_summary: 'Qualified Burbank homeowner planning a full kitchen renovation; prefers morning on-site walkthrough.',
       },
       {
         name: 'Marcus Chen',
-        email: 'mchen@apexkitchens.io',
+        email: 'marcus.chen@example.com',
         phone: '+1 (310) 555-0188',
-        company: 'Apex Kitchen & Bath',
-        interest: 'AI Growth Audit + Discovery Call',
-        source: 'ai_audit',
+        company: 'Homeowner',
+        interest: 'ADU & Garage Conversion',
+        source: 'contact_form',
         status: 'proposal',
         priority: 'hot',
-        deal_value: 7200,
-        city: 'Los Angeles, CA',
-        website: 'https://apexkitchens.io',
+        deal_value: 195000,
+        city: 'Sherman Oaks, CA',
         utm_source: 'google',
         utm_medium: 'cpc',
-        utm_campaign: 'la_remodeling_ppc',
-        message: 'AI Audit Score 68/100. Wants landing page overhaul + Google PPC + 24/7 AI assistant.',
-        ai_summary: 'High-ticket remodeling firm in LA. Audit flagged slow mobile page and zero instant lead follow-up.',
+        utm_campaign: 'la_adu_construction',
+        message: 'Interested in building a 750 sq ft detached backyard ADU with architectural plans and LA city permits.',
+        ai_summary: 'High-intent Sherman Oaks homeowner requesting design-build proposal for a detached 2-bed ADU.',
       },
       {
         name: 'Sofia Morales',
-        email: 'sofia@luminaesthetics.com',
+        email: 'sofia.morales@example.com',
         phone: '+1 (424) 555-0133',
-        company: 'Lumina MedSpa',
-        interest: 'Meta Ads & Lead Generation',
+        company: 'Homeowner',
+        interest: 'Bathroom Remodeling',
         source: 'contact_form',
         status: 'new',
         priority: 'warm',
-        deal_value: 3800,
-        city: 'Santa Monica, CA',
-        utm_source: 'meta',
+        deal_value: 42000,
+        city: 'Pasadena, CA',
+        utm_source: 'instagram',
         utm_medium: 'paid_social',
-        utm_campaign: 'medspa_growth_q4',
-        message: 'Interested in Meta Ads + automated booking reminders for new patients.',
-        ai_summary: 'Santa Monica MedSpa inquiring about Meta lead generation and AI follow-up.',
+        utm_campaign: 'pasadena_bath_remodel',
+        message: 'Want to remodel our primary bathroom with a walk-in shower, double vanity, and heated porcelain floors.',
+        ai_summary: 'Pasadena homeowner inquiring about a primary bathroom remodel; open to design consultation next week.',
       },
       {
         name: 'David Kowalski',
-        email: 'david@sunlinepavers.com',
+        email: 'david.kowalski@example.com',
         phone: '+1 (626) 555-0164',
-        company: 'Sunline Pavers & Hardscape',
-        interest: 'Google PPC & Conversion Landing Pages',
+        company: 'Homeowner',
+        interest: 'Full Home Renovation',
         source: 'contact_form',
         status: 'won',
         priority: 'hot',
-        deal_value: 6400,
-        city: 'Pasadena, CA',
+        deal_value: 260000,
+        city: 'Studio City, CA',
         utm_source: 'google',
         utm_medium: 'organic',
         utm_campaign: 'brand_search',
-        message: 'Signed 6-month retainer for Astro landings + Google PPC + Yelp.',
-        ai_summary: 'Closed-won hardscape client on full-funnel performance + AI Speed-to-Lead package.',
+        message: 'Approved full interior remodel including kitchen, two bathrooms, hardwood flooring, and patio doors.',
+        ai_summary: 'Closed-won Studio City full home renovation with IND Construction design-build team.',
       },
     ];
+    const sampleEmails = samples.map((s) => s.email.toLowerCase());
+    const { results: existingDemo } = await db
+      .prepare(`SELECT lower(email) AS email FROM leads WHERE tenant_id = ? AND lower(email) IN (${sampleEmails.map(() => '?').join(',')})`)
+      .bind(tid, ...sampleEmails)
+      .all()
+      .catch(() => ({ results: [] }));
+    const existingSet = new Set((existingDemo || []).map((r) => r.email));
     const created = [];
-    for (const s of samples) created.push(await createLead(db, tid, s));
+    for (const s of samples) {
+      if (existingSet.has(s.email.toLowerCase())) continue;
+      created.push(await createLead(db, tid, s));
+    }
+    if (!created.length) {
+      return jsonResponse(request, 200, { ok: true, created_leads: 0, already_seeded: true });
+    }
     await createTask(db, tid, {
       lead_id: created[0].id,
-      title: 'Send Yelp + AI Speed-to-Lead proposal to Vance Roofing',
+      title: `Confirm on-site remodeling consultation with ${created[0].name}`,
       due_date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
       assignee: session.full_name || session.username,
     });
     for (const v of [
-      { visitor_id: 'v101', session_id: 's101', page_path: '/', referrer_domain: 'google.com', utm_source: 'google', utm_campaign: 'la_remodeling_ppc', dwell_seconds: 148, scroll_depth: 92, event_name: 'pageview', device_type: 'desktop', browser: 'Chrome', os: 'Windows', country: 'US', city: 'Los Angeles' },
-      { visitor_id: 'v101', session_id: 's101', page_path: '/', referrer_domain: 'google.com', utm_source: 'google', utm_campaign: 'la_remodeling_ppc', dwell_seconds: 148, scroll_depth: 92, event_name: 'ai_audit_submit', cta_label: 'Generate Free AI Audit', device_type: 'desktop', browser: 'Chrome', os: 'Windows', country: 'US', city: 'Los Angeles' },
-      { visitor_id: 'v102', session_id: 's102', page_path: '/', referrer_domain: 'yelp.com', utm_source: 'yelp', utm_campaign: 'socal_roofing_partner', dwell_seconds: 215, scroll_depth: 100, event_name: 'pageview', device_type: 'mobile', browser: 'Safari', os: 'iOS', country: 'US', city: 'Burbank' },
-      { visitor_id: 'v103', session_id: 's103', page_path: '/', referrer_domain: 'instagram.com', utm_source: 'meta', utm_campaign: 'medspa_growth_q4', dwell_seconds: 84, scroll_depth: 68, event_name: 'pageview', device_type: 'mobile', browser: 'Chrome', os: 'Android', country: 'US', city: 'Santa Monica' },
+      { visitor_id: 'v101', session_id: 's101', page_path: '/', referrer_domain: 'google.com', utm_source: 'google', utm_campaign: 'la_kitchen_remodel', dwell_seconds: 148, scroll_depth: 92, event_name: 'pageview', device_type: 'desktop', browser: 'Chrome', os: 'Windows', country: 'US', city: 'Los Angeles' },
+      { visitor_id: 'v101', session_id: 's101', page_path: '/', referrer_domain: 'google.com', utm_source: 'google', utm_campaign: 'la_kitchen_remodel', dwell_seconds: 148, scroll_depth: 92, event_name: 'ai_chat_open', cta_label: 'Indie AI Advisor', device_type: 'desktop', browser: 'Chrome', os: 'Windows', country: 'US', city: 'Los Angeles' },
+      { visitor_id: 'v102', session_id: 's102', page_path: '/', referrer_domain: 'google.com', utm_source: 'google', utm_campaign: 'la_adu_construction', dwell_seconds: 215, scroll_depth: 100, event_name: 'pageview', device_type: 'mobile', browser: 'Safari', os: 'iOS', country: 'US', city: 'Burbank' },
+      { visitor_id: 'v103', session_id: 's103', page_path: '/mi-cuenta/', referrer_domain: 'instagram.com', utm_source: 'instagram', utm_campaign: 'pasadena_bath_remodel', dwell_seconds: 84, scroll_depth: 68, event_name: 'pageview', device_type: 'mobile', browser: 'Chrome', os: 'Android', country: 'US', city: 'Pasadena' },
     ]) {
       await recordVisit(db, tid, v);
     }
