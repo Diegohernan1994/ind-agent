@@ -8,6 +8,10 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
   <head>
     <Fragment set:html={HEAD_HTML} />
     <style is:inline>
+      html, body {
+        max-width: 100%;
+        overflow-x: clip;
+      }
       .she-header-yes {
         transition: background-color 0.3s ease, padding 0.3s ease, box-shadow 0.3s ease !important;
       }
@@ -21,26 +25,67 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
         box-shadow: 0 6px 24px rgba(0, 0, 0, 0.32) !important;
         z-index: 9999 !important;
       }
+      /* Keep desktop header row balanced from 1024px to 4K (3840px) */
+      .she-header-yes .elementor-element-2c9d780d,
+      .ind-header-cta-group {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        gap: 10px !important;
+        width: auto !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        flex: 0 0 auto !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        border: 0 !important;
+        overflow: visible !important;
+      }
+      .she-header-yes a[href^="tel:"],
+      .she-header-yes a[href^="tel:"] .premium-button-text-icon-wrapper,
+      .she-header-yes a[href^="tel:"] span,
+      .ind-book-btn,
+      .ind-book-btn .premium-button-text-icon-wrapper,
+      .ind-book-btn span {
+        white-space: nowrap !important;
+        word-break: keep-all !important;
+        flex-shrink: 0 !important;
+      }
+      .she-header-yes a[href^="tel:"] .premium-button-text-icon-wrapper,
+      .ind-book-btn .premium-button-text-icon-wrapper {
+        display: inline-flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 6px !important;
+      }
+      .she-header-yes .elementor-widget-premium-addon-button,
+      .she-header-yes .elementor-widget-button {
+        width: auto !important;
+        max-width: none !important;
+        flex: 0 0 auto !important;
+      }
       .ind-header-account-btn {
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
         gap: 6px !important;
         margin: 0 !important;
-        padding: 8px 14px !important;
-        height: 36px !important;
+        padding: 0 13px !important;
+        height: 34px !important;
         border-radius: 999px !important;
-        border: 1.5px solid rgba(255, 205, 5, 0.9) !important;
-        background: rgba(26, 29, 32, 0.88) !important;
+        border: 1.5px solid #ffcd05 !important;
+        background: rgba(26, 29, 32, 0.58) !important;
         color: #ffffff !important;
         font-family: inherit !important;
-        font-size: 12.5px !important;
+        font-size: 12px !important;
         font-weight: 700 !important;
         line-height: 1 !important;
         letter-spacing: 0.02em !important;
         cursor: pointer !important;
         white-space: nowrap !important;
         flex: 0 0 auto !important;
+        backdrop-filter: blur(6px);
         transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease !important;
       }
       .ind-header-account-btn:hover {
@@ -59,19 +104,37 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
       .ind-header-account-btn.is-logged .ind-header-account-dot {
         display: inline-block;
       }
-      .ind-book-wrap {
-        display: inline-flex !important;
-        flex-wrap: nowrap !important;
-        align-items: center !important;
-        gap: 10px !important;
-        width: auto !important;
-        max-width: none !important;
-        flex: 0 0 auto !important;
-        overflow: visible !important;
+      @media (min-width: 1025px) {
+        .she-header-yes.elementor-element-67f8489d {
+          padding-left: clamp(16px, 2.5vw, 48px) !important;
+          padding-right: clamp(16px, 2.5vw, 48px) !important;
+          flex-wrap: nowrap !important;
+          align-items: center !important;
+        }
       }
-      .ind-book-btn {
-        white-space: nowrap !important;
-        flex: 0 0 auto !important;
+      @media (max-width: 1280px) and (min-width: 1025px) {
+        .she-header-yes.elementor-element-67f8489d a {
+          font-size: 13px !important;
+        }
+        .ind-header-account-btn {
+          height: 31px !important;
+          padding: 0 10px !important;
+          font-size: 11px !important;
+        }
+      }
+      @media (max-width: 1024px) {
+        .ind-header-account-btn {
+          height: 30px !important;
+          padding: 0 10px !important;
+          font-size: 11px !important;
+        }
+      }
+      @media (max-width: 480px) {
+        .ind-header-account-btn {
+          height: 28px !important;
+          padding: 0 8px !important;
+          font-size: 10.5px !important;
+        }
       }
     </style>
   </head>
@@ -93,13 +156,15 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
         window.addEventListener('scroll', onScroll, { passive: true });
         onScroll();
 
-        // Inject "Mi Cuenta / Client Login" pill next to "BOOK US NOW!" cleanly without squeezing or clipping
+        // Inject "Mi Cuenta / Client Login" cleanly into the right CTA container without squeezing phone or BOOK US NOW!
         var headerBtns = [];
         headers.forEach(function (hdr) {
+          var rightCol = hdr.querySelector('.elementor-element-2c9d780d');
           var bookBtn = Array.from(hdr.querySelectorAll('a')).find(function (a) {
             return /book\s+us\s+now/i.test(a.textContent || '');
           });
-          var host = bookBtn && bookBtn.parentElement ? bookBtn.parentElement : hdr;
+          if (bookBtn) bookBtn.classList.add('ind-book-btn');
+
           var btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'ind-header-account-btn';
@@ -107,20 +172,15 @@ import SwiftyMascot from '../components/SwiftyMascot.astro';
           btn.addEventListener('click', function () {
             window.dispatchEvent(new Event('ind:open-account'));
           });
-          if (bookBtn && bookBtn.parentElement) {
-            bookBtn.classList.add('ind-book-btn');
-            var parent = bookBtn.parentElement;
-            parent.classList.add('ind-book-wrap');
-            var grandParent = parent.parentElement;
-            if (grandParent) {
-              grandParent.style.overflow = 'visible';
-              grandParent.style.width = 'auto';
-              grandParent.style.maxWidth = 'none';
-              grandParent.style.flex = '0 0 auto';
-            }
-            parent.appendChild(btn);
+
+          if (rightCol) {
+            rightCol.classList.add('ind-header-cta-group');
+            rightCol.appendChild(btn);
+          } else if (bookBtn && bookBtn.parentElement && bookBtn.parentElement.parentElement) {
+            bookBtn.parentElement.parentElement.classList.add('ind-header-cta-group');
+            bookBtn.parentElement.parentElement.appendChild(btn);
           } else {
-            host.appendChild(btn);
+            hdr.appendChild(btn);
           }
           headerBtns.push(btn);
         });
