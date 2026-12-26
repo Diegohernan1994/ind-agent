@@ -345,6 +345,7 @@
             <strong id="ind-profile-advisor-val"></strong>
           </div>
         </div>
+        <a href="/mi-cuenta/" class="acct-history-link" id="ind-acct-history-link">Ver historial completo →</a>
         <div class="acct-profile-actions">
           <button type="button" class="acct-secondary-btn" id="ind-acct-reset-btn">Nuevo chat</button>
           <button type="button" class="acct-secondary-btn is-danger" id="ind-acct-logout-btn">Cerrar sesión</button>
@@ -1397,6 +1398,7 @@
   const profAdvisorVal = document.querySelector<HTMLElement>('#ind-profile-advisor-val');
   const acctResetBtn = document.querySelector<HTMLButtonElement>('#ind-acct-reset-btn');
   const acctLogoutBtn = document.querySelector<HTMLButtonElement>('#ind-acct-logout-btn');
+  const acctHistoryLink = document.querySelector<HTMLAnchorElement>('#ind-acct-history-link');
   const topResetBtn = document.querySelector<HTMLButtonElement>('#ind-chat-reset-btn');
 
   let currentClient: ClientProfile | null = null;
@@ -1440,6 +1442,7 @@
     }
     if (acctResetBtn) acctResetBtn.textContent = copy('New Chat', 'Nuevo chat');
     if (acctLogoutBtn) acctLogoutBtn.textContent = copy('Sign Out', 'Cerrar sesión');
+    if (acctHistoryLink) acctHistoryLink.textContent = copy('View full history →', 'Ver historial completo →');
     if (profStatusLabel) profStatusLabel.textContent = copy('Project status:', 'Estado del proyecto:');
     if (profAdvisorLabel) profAdvisorLabel.textContent = copy('Assigned advisor:', 'Asesor asignado:');
 
@@ -2925,6 +2928,24 @@
     align-items: center !important;
     justify-content: center !important;
     cursor: pointer !important;
+  }
+  #swift-ai-widget .acct-history-link {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    height: 36px !important;
+    margin-top: 8px !important;
+    border-radius: 8px !important;
+    background: #1a1d20 !important;
+    color: #ffcd05 !important;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    text-decoration: none !important;
+  }
+  #swift-ai-widget .acct-history-link:hover {
+    background: #f04a23 !important;
+    color: #ffffff !important;
   }
   #swift-ai-widget .acct-secondary-btn {
     height: 36px !important;

@@ -2,6 +2,7 @@ import { checkRateLimit, getClientIp } from './_shared.js';
 import {
   archiveClientMessages,
   getAuthenticatedClient,
+  listAllClientMessages,
   listClientMessages,
   loginClientAccount,
   logoutClientSession,
@@ -19,7 +20,10 @@ export async function onRequestGet({ request, env }) {
   if (!session) {
     return Response.json({ ok: true, authenticated: false, dbReady: true }, { status: 200, headers: NO_STORE });
   }
-  const messages = await listClientMessages(env.DB, session.account.id, 40);
+  const url = new URL(request.url);
+  const includeAll = url.searchParams.get('history') === 'all';
+  const messages = await listClientMessages(env.DB, session.account.id, 60);
+  const allMessages = includeAll ? await listAllClientMessages(env.DB, session.account.id, 250) : undefined;
   return Response.json(
     {
       ok: true,
@@ -27,6 +31,7 @@ export async function onRequestGet({ request, env }) {
       dbReady: true,
       client: session.profile,
       messages,
+      ...(includeAll ? { allMessages } : {}),
     },
     { status: 200, headers: NO_STORE }
   );

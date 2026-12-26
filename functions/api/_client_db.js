@@ -170,6 +170,24 @@ export async function listClientMessages(db, accountId, limit = 40) {
   return Array.isArray(res?.results) ? res.results : [];
 }
 
+export async function listAllClientMessages(db, accountId, limit = 250) {
+  if (!db || !accountId) return [];
+  await ensureClientTables(db);
+  const res = await db
+    .prepare(`
+      SELECT id, role, content, archived, created_at
+      FROM client_chat_messages
+      WHERE account_id = ?
+      ORDER BY created_at DESC
+      LIMIT ?
+    `)
+    .bind(accountId, limit)
+    .all()
+    .catch(() => ({ results: [] }));
+  const rows = Array.isArray(res?.results) ? res.results : [];
+  return rows.reverse();
+}
+
 export async function appendClientMessages(db, accountId, entries, tenantId = CLIENT_TENANT_ID) {
   if (!db || !accountId || !Array.isArray(entries) || entries.length === 0) return;
   await ensureClientTables(db);

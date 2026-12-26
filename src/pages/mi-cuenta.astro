@@ -1,0 +1,1054 @@
+---
+import SwiftyMascot from '../components/SwiftyMascot.astro';
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mi Cuenta | IND Construction</title>
+    <meta
+      name="description"
+      content="Portal de clientes de IND Construction. Revisa el estado de tu proyecto y el historial completo de tus conversaciones con Indie."
+    />
+    <link rel="icon" type="image/svg+xml" href="/media/ind-logo-dark.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fustat:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+
+  <body>
+    <!-- IND Branded Header -->
+    <header class="portal-header">
+      <div class="container header-inner">
+        <a href="/" class="brand-link" aria-label="IND Construction Home">
+          <img src="/media/ind-logo.svg" alt="IND Construction" width="180" height="40" />
+        </a>
+
+        <div class="header-right">
+          <a href="/" class="nav-link" data-i18n="nav_home">Inicio</a>
+          <a href="tel:8886411555" class="nav-phone">888-641-1555</a>
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" class="lang-btn" data-lang="en">EN</button>
+            <button type="button" class="lang-btn active" data-lang="es">ES</button>
+          </div>
+          <button type="button" class="btn-outline-gold" id="hdr-logout-btn" hidden data-i18n="btn_logout">
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- IND Hero Strip -->
+    <section class="portal-hero">
+      <div class="hero-bg" aria-hidden="true">
+        <img src="/media/live/hero-desktop.jpg" alt="" />
+        <div class="hero-scrim"></div>
+      </div>
+      <div class="container hero-inner">
+        <span class="hero-eyebrow" data-i18n="hero_eyebrow">CSLB Lic# 937833 · Portal de Clientes</span>
+        <h1 id="hero-title" data-i18n="hero_title_guest">Mi Cuenta</h1>
+        <p id="hero-sub" data-i18n="hero_sub_guest">
+          Consulta el estado real de tu proyecto y revisa todo el historial de tus conversaciones con Indie.
+        </p>
+      </div>
+    </section>
+
+    <main class="portal-main">
+      <div class="container">
+        <!-- Auth Gate (shown when logged out) -->
+        <section id="portal-auth" class="auth-wrap" hidden>
+          <div class="auth-card">
+            <div class="auth-head">
+              <div class="auth-avatar" aria-hidden="true">
+                <svg viewBox="0 0 120 120" width="52" height="52" fill="none">
+                  <circle cx="60" cy="60" r="58" fill="#1A1D20" />
+                  <path d="M27 64C17 68 13 80 18 91C22 97 30 96 34 89L36 72Z" fill="#F04A23" />
+                  <path d="M92 63C104 56 112 63 109 76C106 86 96 91 88 86L84 70Z" fill="#F04A23" />
+                  <path d="M31 62C31 40 43 26 60 26C77 26 89 40 89 62V88C89 99 77 106 60 106C43 106 31 99 31 88V62Z" fill="#1A1D20" />
+                  <path d="M40 77C40 69 49 66 60 66C71 66 80 69 80 77V92C80 100 71 105 60 105C49 105 40 100 40 92V77Z" fill="#FFFFFF" />
+                  <text x="60" y="92" text-anchor="middle" fill="#1A1D20" font-family="system-ui, sans-serif" font-weight="900" font-size="11.5">IND</text>
+                  <rect x="35" y="40" width="50" height="24" rx="12" fill="#1A1D20" stroke="#FFCD05" stroke-width="2" />
+                  <ellipse cx="48.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+                  <circle cx="49.8" cy="50.6" r="1.7" fill="#F04A23" />
+                  <ellipse cx="71.5" cy="52" rx="4.6" ry="5.4" fill="#FFFFFF" />
+                  <circle cx="72.8" cy="50.6" r="1.7" fill="#F04A23" />
+                  <path d="M54 60C56 58.2 64 58.2 66 60L60 69.5L54 60Z" fill="#FFCD05" />
+                  <path d="M29 34C29 16 42 7 60 7C78 7 91 16 91 34Z" fill="#FFCD05" stroke="#1A1D20" stroke-width="1.8" />
+                  <rect x="23" y="31" width="74" height="6.5" rx="3.25" fill="#F04A23" stroke="#1A1D20" stroke-width="1.4" />
+                  <rect x="50" y="17" width="20" height="11" rx="2.5" fill="#1A1D20" />
+                  <text x="60" y="25.5" text-anchor="middle" fill="#FFCD05" font-family="system-ui, sans-serif" font-weight="900" font-size="7">IND</text>
+                </svg>
+              </div>
+              <div>
+                <h2 data-i18n="auth_title">Accede a tu historial</h2>
+                <p data-i18n="auth_sub">Guarda tus conversaciones con Indie y sigue el avance de tu remodelación.</p>
+              </div>
+            </div>
+
+            <div class="auth-tabs" role="tablist">
+              <button type="button" class="auth-tab active" data-mode="login" data-i18n="tab_login">Iniciar sesión</button>
+              <button type="button" class="auth-tab" data-mode="register" data-i18n="tab_register">Crear cuenta</button>
+            </div>
+
+            <form id="portal-auth-form" class="auth-form">
+              <label id="field-name-wrap" hidden>
+                <span data-i18n="lbl_name">Nombre completo *</span>
+                <input id="p-name" name="full_name" maxlength="120" placeholder="Tu nombre" autocomplete="name" />
+              </label>
+              <label>
+                <span data-i18n="lbl_email">Correo electrónico *</span>
+                <input id="p-email" name="email" type="email" required maxlength="180" placeholder="tu@correo.com" autocomplete="email" />
+              </label>
+              <label>
+                <span data-i18n="lbl_password">Contraseña *</span>
+                <input id="p-password" name="password" type="password" required minlength="8" maxlength="128" placeholder="Mínimo 8 caracteres" autocomplete="current-password" />
+              </label>
+              <button type="submit" class="btn-primary" id="p-submit" data-i18n="btn_enter">Entrar a Mi Cuenta</button>
+              <output id="p-status" class="auth-status" aria-live="polite"></output>
+            </form>
+          </div>
+        </section>
+
+        <!-- Client Dashboard (shown when logged in) -->
+        <section id="portal-dashboard" class="dashboard" hidden>
+          <!-- KPI Summary Cards -->
+          <div class="kpi-grid">
+            <article class="kpi-card is-accent">
+              <span class="kpi-label" data-i18n="kpi_status">Estado del proyecto</span>
+              <strong id="kpi-status-val">—</strong>
+              <small id="kpi-updated">—</small>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label" data-i18n="kpi_advisor">Asesor asignado</span>
+              <strong id="kpi-advisor-val">—</strong>
+              <small data-i18n="kpi_hours">Lun–Vie · 8:00 AM – 6:00 PM PT</small>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label" data-i18n="kpi_project">Proyecto / Ciudad</span>
+              <strong id="kpi-interest-val">—</strong>
+              <small id="kpi-city-val">—</small>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label" data-i18n="kpi_msgs">Mensajes guardados</span>
+              <strong id="kpi-msgs-val">0</strong>
+              <small id="kpi-email-val">—</small>
+            </article>
+          </div>
+
+          <!-- Chat History Card -->
+          <div class="history-card">
+            <div class="history-toolbar">
+              <div class="history-tabs" role="tablist">
+                <button type="button" class="hist-tab active" data-view="active">
+                  <span data-i18n="hist_active">Conversación actual</span>
+                  <span class="count-pill" id="count-active">0</span>
+                </button>
+                <button type="button" class="hist-tab" data-view="archived">
+                  <span data-i18n="hist_archived">Historial anterior</span>
+                  <span class="count-pill" id="count-archived">0</span>
+                </button>
+              </div>
+
+              <div class="history-controls">
+                <input
+                  type="search"
+                  id="hist-search"
+                  class="hist-search"
+                  placeholder="Buscar en mensajes..."
+                  aria-label="Buscar en mensajes"
+                />
+                <button type="button" class="btn-dark-sm" id="btn-new-chat" data-i18n="btn_new_chat">
+                  Nuevo chat
+                </button>
+                <button type="button" class="btn-orange-sm" id="btn-open-indie" data-i18n="btn_open_indie">
+                  Chatear con Indie
+                </button>
+              </div>
+            </div>
+
+            <div id="hist-list" class="hist-list" role="log" aria-live="polite"></div>
+
+            <div id="hist-empty" class="hist-empty" hidden>
+              <p id="hist-empty-text" data-i18n="hist_empty">
+                Aún no tienes mensajes guardados en esta sección.
+              </p>
+              <button type="button" class="btn-primary sm" id="btn-empty-chat" data-i18n="btn_start_chat">
+                Iniciar conversación con Indie
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Loading indicator -->
+        <div id="portal-loading" class="loading-box">
+          <span class="spinner" aria-hidden="true"></span>
+          <span data-i18n="loading">Cargando tu cuenta…</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- IND Branded Footer -->
+    <footer class="portal-footer">
+      <div class="container footer-inner">
+        <div>
+          <img src="/media/ind-logo.svg" alt="IND Construction" width="165" height="36" />
+          <p class="footer-lic">CSLB Lic# 937833 · Insured &amp; Bonded</p>
+          <p class="footer-addr">16430 Ventura Blvd #208, Encino, CA 91436</p>
+        </div>
+        <div class="footer-links">
+          <a href="/">Home</a>
+          <a href="tel:8886411555">888-641-1555</a>
+          <a href="mailto:info@indconstruction.com">info@indconstruction.com</a>
+        </div>
+      </div>
+    </footer>
+
+    <SwiftyMascot />
+
+    <style>
+      :root {
+        --ink: #1a1d20;
+        --ink-soft: #3a4046;
+        --muted: #5c646c;
+        --orange: #f04a23;
+        --orange-dark: #d23b18;
+        --gold: #ffcd05;
+        --surface: #f6f6f4;
+        --border: #e2e2dc;
+        --white: #ffffff;
+        --radius: 16px;
+      }
+
+      *, *::before, *::after { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: 'Fustat', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        color: var(--ink);
+        background: var(--surface);
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      a { color: inherit; text-decoration: none; }
+      .container { width: min(100% - 2rem, 1180px); margin-inline: auto; }
+
+      /* Header */
+      .portal-header {
+        position: sticky;
+        top: 0;
+        z-index: 80;
+        background: rgba(16, 18, 20, 0.96);
+        backdrop-filter: blur(10px);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      .header-inner {
+        height: 74px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+      .brand-link img { height: 34px; width: auto; display: block; }
+      .header-right {
+        display: flex;
+        align-items: center;
+        gap: 0.9rem;
+        flex-wrap: nowrap;
+      }
+      .nav-link, .nav-phone {
+        color: rgba(255, 255, 255, 0.88);
+        font-size: 0.92rem;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .nav-link:hover, .nav-phone:hover { color: var(--gold); }
+      .lang-switch {
+        display: inline-flex;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .lang-btn {
+        border: 0;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.8);
+        font: inherit;
+        font-size: 0.72rem;
+        font-weight: 800;
+        padding: 0.34rem 0.65rem;
+        cursor: pointer;
+      }
+      .lang-btn.active { background: var(--orange); color: #fff; }
+      .btn-outline-gold {
+        border: 1.5px solid var(--gold);
+        background: transparent;
+        color: #fff;
+        font: inherit;
+        font-size: 0.8rem;
+        font-weight: 700;
+        padding: 0.42rem 0.9rem;
+        border-radius: 999px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .btn-outline-gold:hover { background: var(--gold); color: var(--ink); }
+
+      /* Hero */
+      .portal-hero {
+        position: relative;
+        background: var(--ink);
+        color: #fff;
+        overflow: hidden;
+        padding: clamp(2.8rem, 5vw, 4.2rem) 0;
+      }
+      .hero-bg { position: absolute; inset: 0; z-index: 0; }
+      .hero-bg img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
+      .hero-scrim {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(95deg, rgba(26, 29, 32, 0.94) 0%, rgba(26, 29, 32, 0.78) 60%, rgba(26, 29, 32, 0.56) 100%);
+      }
+      .hero-inner { position: relative; z-index: 1; max-width: 720px; }
+      .hero-eyebrow {
+        display: inline-block;
+        font-size: 0.78rem;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 0.6rem;
+      }
+      .portal-hero h1 {
+        margin: 0 0 0.55rem;
+        font-size: clamp(2rem, 4vw, 3rem);
+        font-weight: 800;
+        line-height: 1.06;
+      }
+      .portal-hero p {
+        margin: 0;
+        font-size: 1.04rem;
+        line-height: 1.5;
+        color: rgba(255, 255, 255, 0.86);
+      }
+
+      /* Main */
+      .portal-main { flex: 1; padding: clamp(2rem, 4vw, 3.2rem) 0 4rem; }
+      .loading-box {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem;
+        padding: 3rem 1rem;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .loading-box[hidden] { display: none; }
+      .spinner {
+        width: 20px;
+        height: 20px;
+        border: 3px solid #e2e2dc;
+        border-top-color: var(--orange);
+        border-radius: 50%;
+        animation: spin 0.75s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+
+      /* Auth Card */
+      .auth-wrap[hidden] { display: none; }
+      .auth-card {
+        max-width: 480px;
+        margin: 0 auto;
+        background: var(--white);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: clamp(1.5rem, 3vw, 2.2rem);
+        box-shadow: 0 18px 46px rgba(26, 29, 32, 0.08);
+      }
+      .auth-head {
+        display: flex;
+        align-items: center;
+        gap: 0.9rem;
+        margin-bottom: 1.35rem;
+      }
+      .auth-head h2 { margin: 0 0 0.15rem; font-size: 1.35rem; font-weight: 800; }
+      .auth-head p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+      .auth-tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+        margin-bottom: 1.25rem;
+      }
+      .auth-tab {
+        height: 40px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--ink);
+        font: inherit;
+        font-size: 0.88rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .auth-tab.active {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: #fff;
+      }
+      .auth-form { display: grid; gap: 0.95rem; }
+      .auth-form label { display: grid; gap: 0.32rem; font-size: 0.85rem; font-weight: 700; }
+      .auth-form label[hidden] { display: none; }
+      .auth-form input {
+        width: 100%;
+        height: 44px;
+        padding: 0 0.95rem;
+        border: 1px solid #d5d5ce;
+        border-radius: 10px;
+        font: inherit;
+        font-size: 0.95rem;
+        outline: none;
+      }
+      .auth-form input:focus {
+        border-color: var(--orange);
+        box-shadow: 0 0 0 3px rgba(240, 74, 35, 0.14);
+      }
+      .btn-primary {
+        height: 46px;
+        padding: 0 1.4rem;
+        border: 0;
+        border-radius: 10px;
+        background: var(--orange);
+        color: #fff;
+        font: inherit;
+        font-size: 0.9rem;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        cursor: pointer;
+      }
+      .btn-primary:hover { background: var(--orange-dark); }
+      .btn-primary.sm { height: 40px; font-size: 0.82rem; }
+      .auth-status { min-height: 1.2em; font-size: 0.86rem; font-weight: 600; color: #b91c1c; }
+
+      /* Dashboard */
+      .dashboard[hidden] { display: none; }
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+      }
+      .kpi-card {
+        background: var(--white);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 1.25rem 1.35rem;
+        display: grid;
+        gap: 0.25rem;
+      }
+      .kpi-card.is-accent {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: #fff;
+      }
+      .kpi-card.is-accent .kpi-label { color: var(--gold); }
+      .kpi-card.is-accent small { color: rgba(255, 255, 255, 0.7); }
+      .kpi-label {
+        font-size: 0.74rem;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .kpi-card strong { font-size: 1.2rem; font-weight: 800; line-height: 1.25; }
+      .kpi-card small { font-size: 0.82rem; color: var(--muted); word-break: break-word; }
+
+      /* History Card */
+      .history-card {
+        background: var(--white);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+        box-shadow: 0 12px 34px rgba(26, 29, 32, 0.05);
+      }
+      .history-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+        padding: 1rem 1.25rem;
+        border-bottom: 1px solid var(--border);
+        background: #fafaf8;
+      }
+      .history-tabs { display: inline-flex; gap: 0.5rem; flex-wrap: wrap; }
+      .hist-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        height: 38px;
+        padding: 0 0.95rem;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--white);
+        color: var(--ink-soft);
+        font: inherit;
+        font-size: 0.85rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .hist-tab.active {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: #fff;
+      }
+      .count-pill {
+        min-width: 22px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: rgba(240, 74, 35, 0.14);
+        color: var(--orange-dark);
+        font-size: 0.72rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .hist-tab.active .count-pill { background: var(--gold); color: var(--ink); }
+
+      .history-controls { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
+      .hist-search {
+        height: 36px;
+        width: 210px;
+        padding: 0 0.8rem;
+        border: 1px solid #d5d5ce;
+        border-radius: 8px;
+        font: inherit;
+        font-size: 0.86rem;
+        outline: none;
+      }
+      .hist-search:focus { border-color: var(--orange); }
+      .btn-dark-sm, .btn-orange-sm {
+        height: 36px;
+        padding: 0 0.9rem;
+        border-radius: 8px;
+        border: 0;
+        font: inherit;
+        font-size: 0.8rem;
+        font-weight: 800;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .btn-dark-sm { background: var(--ink); color: #fff; }
+      .btn-dark-sm:hover { background: #2f353b; }
+      .btn-orange-sm { background: var(--orange); color: #fff; }
+      .btn-orange-sm:hover { background: var(--orange-dark); }
+
+      .hist-list {
+        padding: 1.5rem 1.35rem;
+        display: grid;
+        gap: 1rem;
+        max-height: 620px;
+        overflow-y: auto;
+      }
+      .hist-list:empty { display: none; }
+      .msg-row {
+        display: flex;
+        gap: 0.75rem;
+        align-items: flex-start;
+        max-width: 82%;
+      }
+      .msg-row.is-user {
+        margin-left: auto;
+        flex-direction: row-reverse;
+      }
+      .msg-avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        flex: 0 0 34px;
+        overflow: hidden;
+      }
+      .msg-bubble {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px 14px 14px 14px;
+        padding: 0.85rem 1.05rem;
+        display: grid;
+        gap: 0.35rem;
+      }
+      .msg-row.is-user .msg-bubble {
+        background: var(--orange);
+        border-color: var(--orange);
+        color: #fff;
+        border-radius: 14px 6px 14px 14px;
+      }
+      .msg-text {
+        font-size: 0.95rem;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .msg-text :global(a) {
+        color: var(--orange-dark);
+        font-weight: 700;
+        text-decoration: underline;
+      }
+      .msg-row.is-user .msg-text :global(a) { color: #fff; }
+      .msg-meta {
+        font-size: 0.74rem;
+        font-weight: 700;
+        color: var(--muted);
+      }
+      .msg-row.is-user .msg-meta { color: rgba(255, 255, 255, 0.82); text-align: right; }
+
+      .hist-empty {
+        padding: 3.25rem 1.5rem;
+        text-align: center;
+        color: var(--muted);
+        display: grid;
+        gap: 1rem;
+        justify-items: center;
+      }
+      .hist-empty[hidden] { display: none; }
+      .hist-empty p { margin: 0; font-size: 0.98rem; }
+
+      /* Footer */
+      .portal-footer {
+        background: var(--ink);
+        color: rgba(255, 255, 255, 0.82);
+        padding: 2.2rem 0;
+        margin-top: auto;
+      }
+      .footer-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1.5rem;
+        flex-wrap: wrap;
+      }
+      .portal-footer img { height: 32px; width: auto; margin-bottom: 0.4rem; }
+      .footer-lic { margin: 0; font-size: 0.86rem; font-weight: 700; color: var(--gold); }
+      .footer-addr { margin: 0.15rem 0 0; font-size: 0.85rem; color: rgba(255, 255, 255, 0.68); }
+      .footer-links { display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: 0.92rem; font-weight: 700; }
+      .footer-links a:hover { color: var(--gold); }
+
+      @media (max-width: 960px) {
+        .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (max-width: 640px) {
+        .kpi-grid { grid-template-columns: 1fr; }
+        .nav-phone { display: none; }
+        .hist-search { width: 100%; }
+        .history-controls { width: 100%; }
+        .msg-row { max-width: 96%; }
+      }
+    </style>
+
+    <script>
+      interface MsgRow {
+        role: 'user' | 'assistant';
+        content: string;
+        archived?: number;
+        created_at?: string;
+      }
+      interface ClientProfile {
+        id: string;
+        full_name: string;
+        first_name: string;
+        email: string;
+        city?: string;
+        interest?: string;
+        lead_status_es?: string;
+        lead_status_en?: string;
+        assigned_to?: string;
+        lead_updated_at?: string;
+      }
+
+      const DICT = {
+        es: {
+          nav_home: 'Inicio',
+          btn_logout: 'Cerrar sesión',
+          hero_eyebrow: 'CSLB Lic# 937833 · Portal de Clientes',
+          hero_title_guest: 'Mi Cuenta',
+          hero_sub_guest: 'Consulta el estado real de tu proyecto y revisa todo el historial de tus conversaciones con Indie.',
+          auth_title: 'Accede a tu historial',
+          auth_sub: 'Guarda tus conversaciones con Indie y sigue el avance de tu remodelación.',
+          tab_login: 'Iniciar sesión',
+          tab_register: 'Crear cuenta',
+          lbl_name: 'Nombre completo *',
+          lbl_email: 'Correo electrónico *',
+          lbl_password: 'Contraseña *',
+          btn_enter: 'Entrar a Mi Cuenta',
+          btn_register: 'Crear Cuenta',
+          kpi_status: 'Estado del proyecto',
+          kpi_advisor: 'Asesor asignado',
+          kpi_hours: 'Lun–Vie · 8:00 AM – 6:00 PM PT',
+          kpi_project: 'Proyecto / Ciudad',
+          kpi_msgs: 'Mensajes guardados',
+          hist_active: 'Conversación actual',
+          hist_archived: 'Historial anterior',
+          btn_new_chat: 'Nuevo chat',
+          btn_open_indie: 'Chatear con Indie',
+          btn_start_chat: 'Iniciar conversación con Indie',
+          hist_empty: 'Aún no tienes mensajes guardados en esta sección.',
+          loading: 'Cargando tu cuenta…',
+          search_ph: 'Buscar en mensajes...',
+          team_fallback: 'Equipo IND Construction',
+          city_fallback: 'Ciudad por confirmar',
+          interest_fallback: 'Remodelación',
+          you_label: 'Tú',
+          confirm_reset: '¿Quieres archivar la conversación actual y empezar un chat nuevo? Tu historial anterior seguirá guardado aquí.',
+        },
+        en: {
+          nav_home: 'Home',
+          btn_logout: 'Sign Out',
+          hero_eyebrow: 'CSLB Lic# 937833 · Client Portal',
+          hero_title_guest: 'My Account',
+          hero_sub_guest: 'Check your live project status and review your full conversation history with Indie.',
+          auth_title: 'Access your history',
+          auth_sub: 'Save your chats with Indie and track your remodeling project.',
+          tab_login: 'Sign In',
+          tab_register: 'Create Account',
+          lbl_name: 'Full Name *',
+          lbl_email: 'Email Address *',
+          lbl_password: 'Password *',
+          btn_enter: 'Sign In to My Account',
+          btn_register: 'Create Account',
+          kpi_status: 'Project status',
+          kpi_advisor: 'Assigned advisor',
+          kpi_hours: 'Mon–Fri · 8:00 AM – 6:00 PM PT',
+          kpi_project: 'Project / City',
+          kpi_msgs: 'Saved messages',
+          hist_active: 'Current chat',
+          hist_archived: 'Previous history',
+          btn_new_chat: 'New Chat',
+          btn_open_indie: 'Chat with Indie',
+          btn_start_chat: 'Start chatting with Indie',
+          hist_empty: 'You do not have any saved messages in this section yet.',
+          loading: 'Loading your account…',
+          search_ph: 'Search messages...',
+          team_fallback: 'IND Construction Team',
+          city_fallback: 'City to be confirmed',
+          interest_fallback: 'Remodeling',
+          you_label: 'You',
+          confirm_reset: 'Archive your current conversation and start a new chat? Your previous history will stay saved here.',
+        },
+      } as const;
+
+      const LANG_KEY = 'ind_mascot_lang';
+      let lang: 'es' | 'en' = (() => {
+        try { return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'es'; } catch { return 'es'; }
+      })();
+      let authMode: 'login' | 'register' = 'login';
+      let histView: 'active' | 'archived' = 'active';
+      let client: ClientProfile | null = null;
+      let allMsgs: MsgRow[] = [];
+
+      const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s);
+      const t = (k: keyof typeof DICT.es) => DICT[lang][k];
+
+      function formatDate(iso?: string) {
+        if (!iso) return '';
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return '';
+        return new Intl.DateTimeFormat(lang === 'es' ? 'es-US' : 'en-US', {
+          month: 'short',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+        }).format(d);
+      }
+
+      function createIndieMiniSvg(): SVGSVGElement {
+        const ns = 'http://www.w3.org/2000/svg';
+        const el = (tag: string, attrs: Record<string, string>) => {
+          const n = document.createElementNS(ns, tag);
+          for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+          return n;
+        };
+        const svg = el('svg', { viewBox: '0 0 120 120', width: '34', height: '34', fill: 'none' });
+        const txt = el('text', { x: '60', y: '92', 'text-anchor': 'middle', fill: '#1A1D20', 'font-family': 'system-ui, sans-serif', 'font-weight': '900', 'font-size': '11.5' });
+        txt.textContent = 'IND';
+        const hTxt = el('text', { x: '60', y: '25.5', 'text-anchor': 'middle', fill: '#FFCD05', 'font-family': 'system-ui, sans-serif', 'font-weight': '900', 'font-size': '7' });
+        hTxt.textContent = 'IND';
+        svg.append(
+          el('circle', { cx: '60', cy: '60', r: '58', fill: '#1A1D20' }),
+          el('path', { d: 'M27 64C17 68 13 80 18 91C22 97 30 96 34 89L36 72Z', fill: '#F04A23' }),
+          el('path', { d: 'M92 63C104 56 112 63 109 76C106 86 96 91 88 86L84 70Z', fill: '#F04A23' }),
+          el('path', { d: 'M31 62C31 40 43 26 60 26C77 26 89 40 89 62V88C89 99 77 106 60 106C43 106 31 99 31 88V62Z', fill: '#1A1D20' }),
+          el('path', { d: 'M40 77C40 69 49 66 60 66C71 66 80 69 80 77V92C80 100 71 105 60 105C49 105 40 100 40 92V77Z', fill: '#FFFFFF' }),
+          txt,
+          el('rect', { x: '35', y: '40', width: '50', height: '24', rx: '12', fill: '#1A1D20', stroke: '#FFCD05', 'stroke-width': '2' }),
+          el('ellipse', { cx: '48.5', cy: '52', rx: '4.6', ry: '5.4', fill: '#FFFFFF' }),
+          el('circle', { cx: '49.8', cy: '50.6', r: '1.7', fill: '#F04A23' }),
+          el('ellipse', { cx: '71.5', cy: '52', rx: '4.6', ry: '5.4', fill: '#FFFFFF' }),
+          el('circle', { cx: '72.8', cy: '50.6', r: '1.7', fill: '#F04A23' }),
+          el('path', { d: 'M54 60C56 58.2 64 58.2 66 60L60 69.5L54 60Z', fill: '#FFCD05' }),
+          el('path', { d: 'M29 34C29 16 42 7 60 7C78 7 91 16 91 34Z', fill: '#FFCD05', stroke: '#1A1D20', 'stroke-width': '1.8' }),
+          el('rect', { x: '23', y: '31', width: '74', height: '6.5', rx: '3.25', fill: '#F04A23', stroke: '#1A1D20', 'stroke-width': '1.4' }),
+          el('rect', { x: '50', y: '17', width: '20', height: '11', rx: '2.5', fill: '#1A1D20' }),
+          hTxt
+        );
+        return svg;
+      }
+
+      function renderRichText(target: HTMLElement, text: string) {
+        const cleaned = text.replace(/\*\*([^*]+)\*\*/g, '$1');
+        const rx = /\[([^\]]+)\]\(((?:tel|sms|mailto):[^)\s]+)\)|(\b888[-.\s]?641[-.\s]?1555\b)|(\binfo@indconstruction\.com\b)/gi;
+        let last = 0;
+        let m: RegExpExecArray | null;
+        while ((m = rx.exec(cleaned)) !== null) {
+          if (m.index > last) target.appendChild(document.createTextNode(cleaned.slice(last, m.index)));
+          const a = document.createElement('a');
+          if (m[1] && m[2]) { a.textContent = m[1]; a.href = m[2]; }
+          else if (m[3]) { a.textContent = m[3]; a.href = 'tel:8886411555'; }
+          else if (m[4]) { a.textContent = m[4]; a.href = 'mailto:info@indconstruction.com'; }
+          target.appendChild(a);
+          last = rx.lastIndex;
+        }
+        if (last < cleaned.length) target.appendChild(document.createTextNode(cleaned.slice(last)));
+      }
+
+      function applyLang() {
+        document.documentElement.lang = lang;
+        document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
+          const k = el.dataset.i18n as keyof typeof DICT.es;
+          if (DICT[lang][k]) el.textContent = DICT[lang][k];
+        });
+        document.querySelectorAll<HTMLButtonElement>('.lang-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.lang === lang);
+        });
+        const search = $<HTMLInputElement>('#hist-search');
+        if (search) search.placeholder = t('search_ph');
+        const pSubmit = $<HTMLButtonElement>('#p-submit');
+        if (pSubmit && !pSubmit.disabled) {
+          pSubmit.textContent = authMode === 'register' ? t('btn_register') : t('btn_enter');
+        }
+        renderDashboard();
+      }
+
+      function renderHistory() {
+        const list = $('#hist-list');
+        const empty = $('#hist-empty');
+        if (!list || !empty) return;
+
+        const q = ($<HTMLInputElement>('#hist-search')?.value || '').trim().toLowerCase();
+        const activeRows = allMsgs.filter((m) => !m.archived);
+        const archivedRows = allMsgs.filter((m) => Boolean(m.archived));
+
+        const cActive = $('#count-active');
+        const cArchived = $('#count-archived');
+        if (cActive) cActive.textContent = String(activeRows.length);
+        if (cArchived) cArchived.textContent = String(archivedRows.length);
+
+        const base = histView === 'active' ? activeRows : archivedRows;
+        const filtered = q ? base.filter((m) => m.content.toLowerCase().includes(q)) : base;
+
+        while (list.firstChild) list.removeChild(list.firstChild);
+        if (filtered.length === 0) {
+          empty.hidden = false;
+          return;
+        }
+        empty.hidden = true;
+
+        for (const m of filtered) {
+          const row = document.createElement('div');
+          row.className = `msg-row ${m.role === 'user' ? 'is-user' : 'is-ai'}`;
+
+          if (m.role !== 'user') {
+            const av = document.createElement('div');
+            av.className = 'msg-avatar';
+            av.appendChild(createIndieMiniSvg());
+            row.appendChild(av);
+          }
+
+          const bubble = document.createElement('div');
+          bubble.className = 'msg-bubble';
+          const textDiv = document.createElement('div');
+          textDiv.className = 'msg-text';
+          renderRichText(textDiv, m.content);
+          const meta = document.createElement('div');
+          meta.className = 'msg-meta';
+          const who = m.role === 'user' ? t('you_label') : 'Indie · IND Construction';
+          const when = formatDate(m.created_at);
+          meta.textContent = when ? `${who} · ${when}` : who;
+
+          bubble.append(textDiv, meta);
+          row.appendChild(bubble);
+          list.appendChild(row);
+        }
+      }
+
+      function renderDashboard() {
+        const loading = $('#portal-loading');
+        const authSec = $('#portal-auth');
+        const dashSec = $('#portal-dashboard');
+        const logoutBtn = $('#hdr-logout-btn');
+        const heroTitle = $('#hero-title');
+        const heroSub = $('#hero-sub');
+
+        if (loading) loading.hidden = true;
+
+        if (!client) {
+          if (authSec) authSec.hidden = false;
+          if (dashSec) dashSec.hidden = true;
+          if (logoutBtn) logoutBtn.hidden = true;
+          if (heroTitle) heroTitle.textContent = t('hero_title_guest');
+          if (heroSub) heroSub.textContent = t('hero_sub_guest');
+          return;
+        }
+
+        if (authSec) authSec.hidden = true;
+        if (dashSec) dashSec.hidden = false;
+        if (logoutBtn) logoutBtn.hidden = false;
+        if (heroTitle) {
+          heroTitle.textContent = lang === 'es'
+            ? `Hola, ${client.first_name}`
+            : `Welcome back, ${client.first_name}`;
+        }
+        if (heroSub) {
+          heroSub.textContent = lang === 'es'
+            ? 'Aquí puedes revisar el estado de tu proyecto y todo el historial de tus conversaciones con Indie.'
+            : 'Here you can track your project status and browse all your past conversations with Indie.';
+        }
+
+        const st = $('#kpi-status-val');
+        if (st) st.textContent = (lang === 'es' ? client.lead_status_es : client.lead_status_en) || '—';
+        const up = $('#kpi-updated');
+        if (up) up.textContent = formatDate(client.lead_updated_at) || '—';
+        const adv = $('#kpi-advisor-val');
+        if (adv) adv.textContent = client.assigned_to || t('team_fallback');
+        const intr = $('#kpi-interest-val');
+        if (intr) intr.textContent = client.interest || t('interest_fallback');
+        const city = $('#kpi-city-val');
+        if (city) city.textContent = client.city || t('city_fallback');
+        const msgs = $('#kpi-msgs-val');
+        if (msgs) msgs.textContent = String(allMsgs.length);
+        const em = $('#kpi-email-val');
+        if (em) em.textContent = client.email;
+
+        renderHistory();
+      }
+
+      async function loadPortal() {
+        try {
+          const res = await fetch('/api/client-auth?history=all', { headers: { Accept: 'application/json' } });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.authenticated && data.client) {
+            client = data.client;
+            allMsgs = Array.isArray(data.allMessages) ? data.allMessages : (Array.isArray(data.messages) ? data.messages : []);
+          } else {
+            client = null;
+            allMsgs = [];
+          }
+        } catch {
+          client = null;
+          allMsgs = [];
+        }
+        renderDashboard();
+      }
+
+      // Event listeners
+      document.querySelectorAll<HTMLButtonElement>('.lang-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          lang = btn.dataset.lang === 'en' ? 'en' : 'es';
+          try { localStorage.setItem(LANG_KEY, lang); } catch {}
+          applyLang();
+        });
+      });
+
+      document.querySelectorAll<HTMLButtonElement>('.auth-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          authMode = tab.dataset.mode === 'register' ? 'register' : 'login';
+          document.querySelectorAll('.auth-tab').forEach((tEl) => tEl.classList.toggle('active', tEl === tab));
+          const wrap = $('#field-name-wrap');
+          const nameIn = $<HTMLInputElement>('#p-name');
+          const passIn = $<HTMLInputElement>('#p-password');
+          if (wrap) wrap.hidden = authMode !== 'register';
+          if (nameIn) nameIn.required = authMode === 'register';
+          if (passIn) passIn.autocomplete = authMode === 'register' ? 'new-password' : 'current-password';
+          const status = $('#p-status');
+          if (status) status.textContent = '';
+          applyLang();
+        });
+      });
+
+      $<HTMLFormElement>('#portal-auth-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const btn = $<HTMLButtonElement>('#p-submit');
+        const status = $('#p-status');
+        if (!btn || btn.disabled) return;
+        btn.disabled = true;
+        if (status) status.textContent = '';
+        try {
+          const res = await fetch('/api/client-auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+              action: authMode,
+              full_name: ($<HTMLInputElement>('#p-name')?.value || '').trim(),
+              email: ($<HTMLInputElement>('#p-email')?.value || '').trim(),
+              password: $<HTMLInputElement>('#p-password')?.value || '',
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok) {
+            await loadPortal();
+          } else {
+            if (status) status.textContent = data.error || 'Error al iniciar sesión.';
+          }
+        } catch {
+          if (status) status.textContent = 'Error de conexión.';
+        } finally {
+          btn.disabled = false;
+          applyLang();
+        }
+      });
+
+      document.querySelectorAll<HTMLButtonElement>('.hist-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          histView = tab.dataset.view === 'archived' ? 'archived' : 'active';
+          document.querySelectorAll('.hist-tab').forEach((el) => el.classList.toggle('active', el === tab));
+          renderHistory();
+        });
+      });
+
+      $<HTMLInputElement>('#hist-search')?.addEventListener('input', () => renderHistory());
+
+      $('#btn-new-chat')?.addEventListener('click', async () => {
+        if (!window.confirm(t('confirm_reset'))) return;
+        await fetch('/api/client-auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'reset_chat' }),
+        }).catch(() => {});
+        await loadPortal();
+      });
+
+      const openIndie = () => document.getElementById('swift-ai-toggle')?.click();
+      $('#btn-open-indie')?.addEventListener('click', openIndie);
+      $('#btn-empty-chat')?.addEventListener('click', openIndie);
+
+      $('#hdr-logout-btn')?.addEventListener('click', async () => {
+        await fetch('/api/client-auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'logout' }),
+        }).catch(() => {});
+        client = null;
+        allMsgs = [];
+        renderDashboard();
+      });
+
+      applyLang();
+      void loadPortal();
+    </script>
+  </body>
+</html>
