@@ -260,6 +260,10 @@
       state.activeRepPanelId = '';
       $('#app-view').hidden = true;
       $('#auth-view').hidden = false;
+      const urlRep = getUrlRepParam();
+      if (urlRep && $('#auth-username') && !$('#auth-username').value) {
+        $('#auth-username').value = urlRep;
+      }
       updateDynamicLabels();
     }
   }
@@ -2017,6 +2021,37 @@
     return svg;
   }
 
+  function repSlug(panel) {
+    if (panel?.linked_account?.username) return panel.linked_account.username.toLowerCase();
+    if (panel?.email && panel.email.includes('@')) return panel.email.split('@')[0].toLowerCase();
+    return String(panel?.name || panel?.id || '')
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)[0]
+      .replace(/[^a-z0-9_-]/g, '');
+  }
+
+  function repDirectUrl(panel) {
+    const slug = repSlug(panel);
+    return `${window.location.origin}/crm/?vendedor=${encodeURIComponent(slug)}`;
+  }
+
+  function getUrlRepParam() {
+    const qs = new URLSearchParams(window.location.search);
+    return (qs.get('vendedor') || qs.get('rep') || '').trim().toLowerCase();
+  }
+
+  function findRepBySlugOrId(panels, query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return null;
+    return (
+      panels.find((p) => p.id.toLowerCase() === q) ||
+      panels.find((p) => repSlug(p) === q) ||
+      panels.find((p) => (p.name || '').toLowerCase().startsWith(q)) ||
+      null
+    );
+  }
+
   function repInitials(name) {
     return String(name || 'R')
       .trim()
@@ -2109,7 +2144,20 @@
       openBtn.addEventListener('click', () => openRepPanel(p.id, 'timeline'));
       const deskBtn = el('button', { type: 'button', class: 'btn ghost small' }, t('rp_btn_desk'));
       deskBtn.addEventListener('click', () => openRepPanel(p.id, 'desk'));
-      actions.append(openBtn, deskBtn);
+      const copyUrlBtn = el('button', { type: 'button', class: 'btn ghost small' }, t('rp_btn_copy_url'));
+      copyUrlBtn.addEventListener('click', async () => {
+        const url = repDirectUrl(p);
+        try {
+          await navigator.clipboard.writeText(url);
+          copyUrlBtn.textContent = t('rp_url_copied');
+          setTimeout(() => {
+            copyUrlBtn.textContent = t('rp_btn_copy_url');
+          }, 1800);
+        } catch {
+          window.prompt('URL:', url);
+        }
+      });
+      actions.append(openBtn, deskBtn, copyUrlBtn);
       if (admin) {
         const loginBtn = el(
           'button',
@@ -2122,6 +2170,17 @@
 
       card.append(head, stats, preview, meta, actions);
       grid.appendChild(card);
+    }
+
+    const urlParam = getUrlRepParam();
+    if (urlParam && !state.urlRepHandled) {
+      const target = findRepBySlugOrId(state.repPanels, urlParam);
+      if (target) {
+        state.urlRepHandled = true;
+        switchTab('rep-panels');
+        openRepPanel(target.id, 'desk');
+        return;
+      }
     }
 
     if (!admin && state.repPanels.length === 1 && !state.activeRepPanelId) {
