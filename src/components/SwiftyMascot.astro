@@ -1537,7 +1537,7 @@
         aiDiv.className = 'askb__ai';
         const avatar = createIndieAvatar();
         const bodyWrap = document.createElement('div');
-        bodyWrap.className = 'askb__body';
+        bodyWrap.className = 'askb__ai-body';
         const aiText = document.createElement('div');
         aiText.className = 'askb__text';
         renderRichInto(aiText, content);
@@ -1549,6 +1549,33 @@
         logEl.appendChild(aiDiv);
       }
     }
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function appendIndieWelcome(text: string) {
+    if (!logEl) return;
+    const intro = document.querySelector<HTMLElement>('#askb-intro');
+    if (intro) intro.hidden = true;
+    logEl.hidden = false;
+    if (chipsBox) chipsBox.hidden = true;
+
+    const aiDiv = document.createElement('div');
+    aiDiv.className = 'askb__ai';
+    const avatar = createIndieAvatar();
+    const bodyWrap = document.createElement('div');
+    bodyWrap.className = 'askb__ai-body';
+    const aiText = document.createElement('div');
+    aiText.className = 'askb__text';
+    renderRichInto(aiText, text);
+    const meta = document.createElement('span');
+    meta.className = 'askb__meta';
+    meta.textContent = 'Indie · IND Construction';
+    bodyWrap.append(aiText, meta);
+    aiDiv.append(avatar, bodyWrap);
+    logEl.appendChild(aiDiv);
+    history.push({ role: 'assistant', content: text });
+    history.splice(0, Math.max(0, history.length - 12));
+    setMascotState('happy', copy(`Hi, ${currentClient?.first_name || ''}!`, `¡Hola, ${currentClient?.first_name || ''}!`));
     logEl.scrollTop = logEl.scrollHeight;
   }
 
@@ -1632,6 +1659,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok && data.client) {
+        const wasRegister = acctMode === 'register';
         currentClient = data.client;
         acctForm.reset();
         if (acctStatusEl) acctStatusEl.textContent = '';
@@ -1641,6 +1669,21 @@
         syncAccountCopy();
         if (acctPanel) acctPanel.hidden = true;
         acctBtn?.setAttribute('aria-expanded', 'false');
+
+        const firstName = currentClient?.first_name || '';
+        const statusText = spanish
+          ? (currentClient?.lead_status_es || 'Consulta recibida')
+          : (currentClient?.lead_status_en || 'Inquiry received');
+        const greetMsg = wasRegister
+          ? copy(
+              `All set, ${firstName}! Your account is created and I’ve saved our conversation so you won’t have to repeat anything. What remodeling project can I help you with today?`,
+              `¡Listo, ${firstName}! Tu cuenta ya está creada y guardé nuestra conversación para que no tengas que repetir nada. ¿En qué proyecto de remodelación te gustaría que te ayude hoy?`
+            )
+          : copy(
+              `Welcome back, ${firstName}! Great to see you again. Your conversation is synced and your current project status is: ${statusText}. How can I help you today?`,
+              `¡Hola de nuevo, ${firstName}! Qué gusto verte por aquí. Tu conversación está sincronizada y el estado actual de tu proyecto es: ${statusText}. ¿Cómo puedo ayudarte hoy?`
+            );
+        appendIndieWelcome(greetMsg);
       } else {
         if (acctStatusEl) acctStatusEl.textContent = data.error || copy('Could not sign in. Check your details.', 'No pudimos iniciar sesión. Revisa tus datos.');
       }
