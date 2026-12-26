@@ -8,14 +8,14 @@
 
 :root {
   --purple: #f04a23;
-  --purple-dark: #5b2699;
-  --purple-soft: #f4effb;
-  --obsidian: #0d0d11;
+  --purple-dark: #d23b18;
+  --purple-soft: #fff3ee;
+  --obsidian: #1a1d20;
   --surface: #ffffff;
-  --bg: #f6f4fa;
-  --border: #e3deee;
-  --text: #111116;
-  --muted: #5d596b;
+  --bg: #f6f6f4;
+  --border: #e2e2dc;
+  --text: #1a1d20;
+  --muted: #5c646c;
   --danger: #c62845;
   --ok: #1b8a5a;
 }
