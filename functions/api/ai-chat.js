@@ -58,7 +58,7 @@ function stripCallSmsWhenClosed(text) {
   return String(text || '').replace(/\[([^\]]+)\]\((?:tel|sms):[^)\s]+\)/gi, '$1');
 }
 
-function buildSystemPrompt({ biz, uiLang, clientProfile }) {
+function buildSystemPrompt({ biz, uiLang, clientProfile, isFirstTurn }) {
   const hoursSection = biz.isOpen
     ? `CURRENT CALIFORNIA TIME & HOURS:
 - Right now in California it is ${biz.currentTimePt} — WE ARE OPEN (${biz.hoursEn} / ${biz.hoursEs}).
@@ -81,7 +81,9 @@ function buildSystemPrompt({ biz, uiLang, clientProfile }) {
 - Assigned Advisor: ${clientProfile.assigned_to || 'IND Construction team'}
 Address them naturally by first name when appropriate, don't ask them to repeat what you already know, and share their live project status clearly if they ask how their inquiry/project is going.`
     : `\nCLIENT ACCOUNT OPTION:
-- If the visitor asks how to save this conversation or check their project status later, let them know they can create an account with a password using the "Mi cuenta" / "Sign In" button at the top of the chat or in the website header.`;
+- ${isFirstTurn
+      ? 'This is the FIRST reply of the conversation and the visitor is NOT signed in. After warmly answering their question, add ONE brief, natural sentence letting them know that if they want, they can create an account or sign in using the "Mi cuenta" / "Sign In" button (at the top of the chat or in the website header) to save and update their conversation so they never have to repeat their requests later.'
+      : 'If the visitor asks how to save this conversation or check their project status later, let them know they can create an account or sign in using the "Mi cuenta" / "Sign In" button at the top of the chat or in the website header.'}`;
 
   return `You are Indie, a warm, empathetic, genuinely human remodeling advisor for IND Construction (indconstruction.com, California CSLB Lic# 937833).
 
@@ -240,12 +242,14 @@ export async function onRequestPost({ request, env }) {
   }
 
   const latestUserMsg = [...sanitizedHistory].reverse().find((m) => m.role === 'user')?.content || '';
+  const isFirstTurn = sanitizedHistory.filter((m) => m.role === 'user').length <= 1;
   const clientSession = await getAuthenticatedClient(request, env).catch(() => null);
   const biz = getCaliforniaBusinessStatus();
   const systemPrompt = buildSystemPrompt({
     biz,
     uiLang,
     clientProfile: clientSession?.profile || null,
+    isFirstTurn,
   });
 
   try {
