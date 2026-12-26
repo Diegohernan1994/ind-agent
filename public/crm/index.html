@@ -118,6 +118,7 @@
         <nav class="side-nav" aria-label="CRM sections">
           <button type="button" class="nav-item active" data-tab="agent"><svg class="crm-icon" aria-hidden="true"><use href="#ci-spark"/></svg><span data-i18n="nav_agent">IND Agent</span></button>
           <button type="button" class="nav-item" data-tab="rep-panels"><svg class="crm-icon" aria-hidden="true"><use href="#ci-team"/></svg><span data-i18n="nav_rep_panels">Rep AI Panels</span></button>
+          <button type="button" class="nav-item" data-tab="conversations"><svg class="crm-icon" aria-hidden="true"><use href="#ci-book"/></svg><span data-i18n="nav_conversations">AI Conversations</span></button>
           <button type="button" class="nav-item" data-tab="overview"><svg class="crm-icon" aria-hidden="true"><use href="#ci-overview"/></svg><span data-i18n="nav_overview">Overview</span></button>
           <button type="button" class="nav-item" data-tab="leads"><svg class="crm-icon" aria-hidden="true"><use href="#ci-leads"/></svg><span data-i18n="nav_leads">Leads &amp; Contacts</span></button>
           <button type="button" class="nav-item" data-tab="pipeline"><svg class="crm-icon" aria-hidden="true"><use href="#ci-pipeline"/></svg><span data-i18n="nav_pipeline">Pipeline Kanban</span></button>
@@ -366,6 +367,44 @@
                 </div>
               </form>
             </dialog>
+          </section>
+
+          <!-- TAB: ALL AGENT CONVERSATIONS (LOGGED-IN VS GUESTS) -->
+          <section class="tab-panel" id="tab-conversations">
+            <div class="kpi-grid" id="conv-kpis"></div>
+
+            <div class="card conv-card">
+              <div class="conv-toolbar">
+                <div class="conv-seg" role="tablist" aria-label="Conversation type">
+                  <button type="button" class="conv-seg-btn active" data-conv-mode="logged_in">
+                    <span data-i18n="conv_tab_logged">Logged-in Users</span>
+                    <span class="conv-count" id="conv-count-logged">0</span>
+                  </button>
+                  <button type="button" class="conv-seg-btn" data-conv-mode="guests">
+                    <span data-i18n="conv_tab_guests">Guest Visitors</span>
+                    <span class="conv-count" id="conv-count-guests">0</span>
+                  </button>
+                </div>
+                <input id="conv-search" type="search" data-i18n-ph="conv_search_ph" placeholder="Search name, email, session or message..." />
+              </div>
+
+              <div class="conv-split">
+                <aside class="conv-list" id="conv-list" aria-label="Conversations list"></aside>
+                <div class="conv-viewer" id="conv-viewer">
+                  <div class="conv-empty" id="conv-empty" data-i18n="conv_select_hint">Select a conversation to view the full Indie transcript.</div>
+                  <div id="conv-detail" hidden>
+                    <div class="conv-detail-head">
+                      <div>
+                        <strong id="conv-detail-title"></strong>
+                        <small id="conv-detail-meta" class="muted"></small>
+                      </div>
+                      <span class="rp-login-pill" id="conv-detail-badge"></span>
+                    </div>
+                    <div class="conv-thread" id="conv-thread"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </section>
 
           <!-- TAB: OVERVIEW -->

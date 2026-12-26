@@ -34,6 +34,7 @@
   const TAB_TITLE_KEYS = {
     agent: 'nav_agent',
     'rep-panels': 'nav_rep_panels',
+    conversations: 'nav_conversations',
     overview: 'nav_overview',
     leads: 'nav_leads',
     pipeline: 'nav_pipeline',
@@ -59,6 +60,9 @@
     user: null,
     repPanels: [],
     activeRepPanelId: '',
+    convData: { logged_in: [], guests: [], total_messages: 0 },
+    convMode: 'logged_in',
+    convSelected: null,
     leads: [],
     board: [],
     reps: [],
@@ -241,7 +245,7 @@
       $('#user-name').textContent = state.user?.full_name || state.user?.username || 'Admin';
       $('#tenant-label').textContent = data.tenant?.name || 'IND Construction';
       $$('.nav-item').forEach((btn) => {
-        const restricted = ['agent', 'crm-analytics', 'web-analytics', 'webhooks', 'team'].includes(btn.dataset.tab);
+        const restricted = ['agent', 'conversations', 'crm-analytics', 'web-analytics', 'webhooks', 'team'].includes(btn.dataset.tab);
         btn.hidden = !isAdminUser && restricted;
       });
       if (!isAdminUser) {
@@ -2289,8 +2293,190 @@
     }
   });
 
+  // ---------- All Agent Conversations (Logged-in vs Guests) ----------
+  function renderConversationsList() {
+    const listEl = $('#conv-list');
+    if (!listEl) return;
+    const { logged_in = [], guests = [], total_messages = 0 } = state.convData || {};
+
+    const kpis = $('#conv-kpis');
+    if (kpis) {
+      renderKpis(kpis, [
+        { label: t('conv_kpi_total'), value: logged_in.length + guests.length },
+        { label: t('conv_kpi_logged'), value: logged_in.length },
+        { label: t('conv_kpi_guests'), value: guests.length },
+        { label: t('conv_kpi_msgs'), value: total_messages },
+      ]);
+    }
+    const cLogged = $('#conv-count-logged');
+    const cGuests = $('#conv-count-guests');
+    if (cLogged) cLogged.textContent = String(logged_in.length);
+    if (cGuests) cGuests.textContent = String(guests.length);
+
+    $$('.conv-seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.convMode === state.convMode);
+    });
+
+    const q = String($('#conv-search')?.value || '').trim().toLowerCase();
+    const rawItems = state.convMode === 'guests' ? guests : logged_in;
+    const items = q
+      ? rawItems.filter((item) => {
+          const hay = [
+            item.full_name,
+            item.email,
+            item.city,
+            item.label,
+            item.id,
+            item.last_message,
+            item.first_user_message,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          return hay.includes(q);
+        })
+      : rawItems;
+
+    clear(listEl);
+    if (!items.length) {
+      listEl.appendChild(el('p', { class: 'conv-empty' }, t('conv_empty_list')));
+      return;
+    }
+
+    for (const item of items) {
+      const isSelected =
+        state.convSelected &&
+        state.convSelected.kind === item.kind &&
+        state.convSelected.id === item.id;
+      const btn = el('button', {
+        type: 'button',
+        class: `conv-item${isSelected ? ' active' : ''}`,
+      });
+      const top = el('div', { class: 'conv-item-top' });
+      const title = item.kind === 'client' ? item.full_name : item.label;
+      top.append(
+        el('strong', {}, title),
+        el('span', { class: 'muted' }, t('conv_msgs_fmt', { n: item.message_count || 0 }))
+      );
+      const subText =
+        item.kind === 'client'
+          ? [item.email, item.city].filter(Boolean).join(' · ')
+          : `${(item.lang || 'es').toUpperCase()} · ${item.page_url || '/'}`;
+      const preview =
+        item.last_message || item.first_user_message || (item.kind === 'client' ? item.email : '');
+      const foot = el('div', { class: 'conv-item-foot' });
+      foot.append(
+        el('span', {}, item.last_message_at ? fmtCaTime(item.last_message_at) : ''),
+        item.kind === 'client'
+          ? el('span', { class: 'rp-login-pill' }, item.lead_status || 'new')
+          : el('span', { class: 'rp-login-pill missing' }, 'guest')
+      );
+      btn.append(
+        top,
+        el('div', { class: 'conv-item-sub' }, subText),
+        el('div', { class: 'conv-item-preview' }, preview),
+        foot
+      );
+      btn.addEventListener('click', () => openAgentConversation(item.kind, item.id));
+      listEl.appendChild(btn);
+    }
+  }
+
+  async function openAgentConversation(kind, id) {
+    state.convSelected = { kind, id };
+    renderConversationsList();
+    const { res, data } = await api(
+      `/api/crm/agent-conversations/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`
+    );
+    const emptyEl = $('#conv-empty');
+    const detailEl = $('#conv-detail');
+    const threadEl = $('#conv-thread');
+    if (!res.ok || !data?.ok) {
+      if (emptyEl) emptyEl.hidden = false;
+      if (detailEl) detailEl.hidden = true;
+      return;
+    }
+    if (emptyEl) emptyEl.hidden = true;
+    if (detailEl) detailEl.hidden = false;
+
+    const meta = data.meta || {};
+    $('#conv-detail-title').textContent =
+      kind === 'client' ? meta.full_name || meta.email : meta.label || id;
+    $('#conv-detail-meta').textContent =
+      kind === 'client'
+        ? [meta.email, meta.phone, meta.city].filter(Boolean).join(' · ')
+        : `${(meta.lang || 'es').toUpperCase()} · ${meta.page_url || '/'} · ${meta.id || ''}`;
+    const badgeEl = $('#conv-detail-badge');
+    badgeEl.className = `rp-login-pill${kind === 'guest' ? ' missing' : ''}`;
+    badgeEl.textContent = t(kind === 'client' ? 'conv_badge_logged' : 'conv_badge_guest');
+
+    clear(threadEl);
+    for (const m of data.messages || []) {
+      const row = el('div', { class: `rp-msg ${m.role === 'user' ? 'user' : 'assistant'}` });
+      if (m.role !== 'user') {
+        const av = el('div', { class: 'rp-msg-avatar' });
+        av.appendChild(makeMascotSvgNode());
+        row.appendChild(av);
+      }
+      const bubble = el('div', { class: 'rp-msg-bubble' }, m.content || '');
+      const metaRow = el('span', { class: 'rp-msg-meta' });
+      metaRow.appendChild(
+        document.createTextNode(
+          `${m.role === 'user' ? (kind === 'client' ? meta.full_name || 'Cliente' : 'Visitante') : 'Indie'} · ${
+            m.created_at ? fmtCaTime(m.created_at) : ''
+          }`
+        )
+      );
+      if (m.archived) {
+        metaRow.appendChild(el('span', { class: 'conv-archived-pill' }, t('conv_archived_tag')));
+      }
+      bubble.appendChild(metaRow);
+      row.appendChild(bubble);
+      threadEl.appendChild(row);
+    }
+    threadEl.scrollTop = threadEl.scrollHeight;
+  }
+
+  async function loadAgentConversations() {
+    if (!isAdminRole()) return;
+    const { data } = await api('/api/crm/agent-conversations');
+    if (!data?.ok) return;
+    state.convData = {
+      logged_in: data.logged_in || [],
+      guests: data.guests || [],
+      total_messages: Number(data.total_messages || 0),
+    };
+    renderConversationsList();
+  }
+
+  $$('.conv-seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.convMode = btn.dataset.convMode === 'guests' ? 'guests' : 'logged_in';
+      state.convSelected = null;
+      const emptyEl = $('#conv-empty');
+      const detailEl = $('#conv-detail');
+      if (emptyEl) emptyEl.hidden = false;
+      if (detailEl) detailEl.hidden = true;
+      renderConversationsList();
+    });
+  });
+
+  $('#conv-search')?.addEventListener('input', () => {
+    renderConversationsList();
+  });
+
   async function refreshAll() {
-    await Promise.all([loadLeads(), loadBoard(), loadAnalytics(), loadWebhooks(), loadTasks(), loadTeam(), loadRepPanels(), loadSupport()]);
+    await Promise.all([
+      loadLeads(),
+      loadBoard(),
+      loadAnalytics(),
+      loadWebhooks(),
+      loadTasks(),
+      loadTeam(),
+      loadRepPanels(),
+      loadAgentConversations(),
+      loadSupport(),
+    ]);
   }
 
   // ---------- Support Reports & Screenshot Uploads ----------

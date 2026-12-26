@@ -51,6 +51,19 @@ export async function ensureClientTables(db) {
       )
     `),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_client_chat_acct ON client_chat_messages(account_id, archived, created_at)`),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS guest_chat_messages (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL,
+        session_key TEXT NOT NULL,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        page_url TEXT DEFAULT '',
+        lang TEXT DEFAULT 'es',
+        created_at TEXT NOT NULL
+      )
+    `),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_guest_chat_sess ON guest_chat_messages(tenant_id, session_key, created_at)`),
   ]);
   schemaReady = true;
 }
@@ -186,6 +199,157 @@ export async function listAllClientMessages(db, accountId, limit = 250) {
     .catch(() => ({ results: [] }));
   const rows = Array.isArray(res?.results) ? res.results : [];
   return rows.reverse();
+}
+
+export async function appendGuestMessages(db, sessionKey, entries, meta = {}, tenantId = CLIENT_TENANT_ID) {
+  if (!db || !sessionKey || !Array.isArray(entries) || entries.length === 0) return;
+  await ensureClientTables(db);
+  const cleanKey = sanitizeText(String(sessionKey || '').replace(/[^a-zA-Z0-9_-]/g, ''), 80);
+  if (!cleanKey) return;
+  const pageUrl = sanitizeText(meta.page_url || '', 300);
+  const lang = meta.lang === 'en' ? 'en' : 'es';
+  const baseMs = Date.now();
+  const stmts = [];
+  entries.forEach((m, idx) => {
+    const role = m?.role === 'assistant' ? 'assistant' : 'user';
+    const content = sanitizeText(m?.content || '', 2500);
+    if (!content) return;
+    const id = `gmsg_${generateToken(10)}`;
+    const createdAt = new Date(baseMs + idx).toISOString();
+    stmts.push(
+      db
+        .prepare(`INSERT INTO guest_chat_messages (id, tenant_id, session_key, role, content, page_url, lang, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(id, tenantId, cleanKey, role, content, pageUrl, lang, createdAt)
+    );
+  });
+  if (stmts.length > 0) await db.batch(stmts);
+}
+
+export async function listAgentConversations(db, tenantId = CLIENT_TENANT_ID) {
+  if (!db) return { logged_in: [], guests: [], total_messages: 0 };
+  await ensureClientTables(db);
+
+  const [{ results: clientRows }, { results: guestRows }] = await Promise.all([
+    db
+      .prepare(`
+        SELECT a.id, a.full_name, a.email, a.phone, a.city, a.lead_id, a.created_at AS account_created_at,
+               COUNT(m.id) AS message_count,
+               SUM(CASE WHEN m.archived = 1 THEN 1 ELSE 0 END) AS archived_count,
+               MAX(m.created_at) AS last_message_at,
+               (SELECT content FROM client_chat_messages m2 WHERE m2.account_id = a.id ORDER BY m2.created_at DESC LIMIT 1) AS last_message,
+               (SELECT role FROM client_chat_messages m2 WHERE m2.account_id = a.id ORDER BY m2.created_at DESC LIMIT 1) AS last_role,
+               l.status AS lead_status,
+               l.assigned_to AS assigned_to
+        FROM client_accounts a
+        LEFT JOIN client_chat_messages m ON m.account_id = a.id AND m.tenant_id = a.tenant_id
+        LEFT JOIN leads l ON l.id = a.lead_id AND l.tenant_id = a.tenant_id
+        WHERE a.tenant_id = ?
+        GROUP BY a.id
+        ORDER BY COALESCE(MAX(m.created_at), a.created_at) DESC
+        LIMIT 200
+      `)
+      .bind(tenantId)
+      .all()
+      .catch(() => ({ results: [] })),
+    db
+      .prepare(`
+        SELECT session_key AS id,
+               COUNT(*) AS message_count,
+               MIN(created_at) AS started_at,
+               MAX(created_at) AS last_message_at,
+               MAX(lang) AS lang,
+               MAX(page_url) AS page_url,
+               (SELECT content FROM guest_chat_messages g2 WHERE g2.tenant_id = g.tenant_id AND g2.session_key = g.session_key ORDER BY g2.created_at DESC LIMIT 1) AS last_message,
+               (SELECT content FROM guest_chat_messages g3 WHERE g3.tenant_id = g.tenant_id AND g3.session_key = g.session_key AND g3.role = 'user' ORDER BY g3.created_at ASC LIMIT 1) AS first_user_message
+        FROM guest_chat_messages g
+        WHERE tenant_id = ?
+        GROUP BY session_key
+        ORDER BY MAX(created_at) DESC
+        LIMIT 200
+      `)
+      .bind(tenantId)
+      .all()
+      .catch(() => ({ results: [] })),
+  ]);
+
+  const logged_in = (clientRows || []).map((r) => ({
+    kind: 'client',
+    id: r.id,
+    full_name: r.full_name || 'Cliente',
+    email: r.email || '',
+    phone: r.phone || '',
+    city: r.city || '',
+    lead_id: r.lead_id || '',
+    lead_status: r.lead_status || 'new',
+    assigned_to: r.assigned_to || '',
+    message_count: Number(r.message_count || 0),
+    archived_count: Number(r.archived_count || 0),
+    last_message_at: r.last_message_at || r.account_created_at || '',
+    last_message: sanitizeText(r.last_message || '', 180),
+    last_role: r.last_role || '',
+  }));
+
+  const guests = (guestRows || []).map((g) => ({
+    kind: 'guest',
+    id: g.id,
+    label: `Visitante #${String(g.id).slice(-6).toUpperCase()}`,
+    message_count: Number(g.message_count || 0),
+    started_at: g.started_at || '',
+    last_message_at: g.last_message_at || '',
+    lang: g.lang || 'es',
+    page_url: g.page_url || '/',
+    last_message: sanitizeText(g.last_message || '', 180),
+    first_user_message: sanitizeText(g.first_user_message || '', 140),
+  }));
+
+  const total_messages =
+    logged_in.reduce((acc, r) => acc + r.message_count, 0) +
+    guests.reduce((acc, g) => acc + g.message_count, 0);
+
+  return { logged_in, guests, total_messages };
+}
+
+export async function getAgentConversationDetail(db, kind, id, tenantId = CLIENT_TENANT_ID) {
+  if (!db || !id) return null;
+  await ensureClientTables(db);
+  if (kind === 'client') {
+    const account = await db
+      .prepare(`SELECT id, full_name, email, phone, city, lead_id, created_at FROM client_accounts WHERE id = ? AND tenant_id = ? LIMIT 1`)
+      .bind(id, tenantId)
+      .first()
+      .catch(() => null);
+    if (!account) return null;
+    const messages = await listAllClientMessages(db, account.id, 300);
+    return { kind: 'client', meta: account, messages };
+  }
+  if (kind === 'guest') {
+    const res = await db
+      .prepare(`
+        SELECT id, role, content, page_url, lang, created_at
+        FROM guest_chat_messages
+        WHERE tenant_id = ? AND session_key = ?
+        ORDER BY created_at ASC
+        LIMIT 300
+      `)
+      .bind(tenantId, id)
+      .all()
+      .catch(() => ({ results: [] }));
+    const messages = Array.isArray(res?.results) ? res.results : [];
+    if (!messages.length) return null;
+    return {
+      kind: 'guest',
+      meta: {
+        id,
+        label: `Visitante #${String(id).slice(-6).toUpperCase()}`,
+        lang: messages[0]?.lang || 'es',
+        page_url: messages[0]?.page_url || '/',
+        started_at: messages[0]?.created_at || '',
+        last_message_at: messages[messages.length - 1]?.created_at || '',
+      },
+      messages,
+    };
+  }
+  return null;
 }
 
 export async function appendClientMessages(db, accountId, entries, tenantId = CLIENT_TENANT_ID) {

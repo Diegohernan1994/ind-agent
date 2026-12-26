@@ -12,6 +12,7 @@
 import { askCrmCopilot, resolveContact } from '../_crm_answers.js';
 import { validateFields } from '../_crm_identity.js';
 import { askRepIndieAgent, draftFirstResponse, synthesizeSpeechCloudflare, transcribeAudioCloudflare } from '../_crm_copilot.js';
+import { getAgentConversationDetail, listAgentConversations } from '../_client_db.js';
 import {
   addLeadNote,
   addRepPanelMessage,
@@ -391,6 +392,26 @@ export async function onRequest(context) {
   const tid = session.tenant_id;
   const isAdmin = session.role === 'superadmin' || session.role === 'tenant_admin';
   const sessionRepId = session.rep_id || '';
+
+  // ---------- ALL AGENT CONVERSATIONS (LOGGED-IN VS GUESTS) ----------
+  if (method === 'GET' && route === 'agent-conversations') {
+    if (!isAdmin) {
+      return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
+    }
+    const data = await listAgentConversations(db, tid);
+    return jsonResponse(request, 200, { ok: true, ...data });
+  }
+
+  if (method === 'GET' && segments[0] === 'agent-conversations' && (segments[1] === 'client' || segments[1] === 'guest') && segments[2]) {
+    if (!isAdmin) {
+      return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
+    }
+    const detail = await getAgentConversationDetail(db, segments[1], segments[2], tid);
+    if (!detail) {
+      return jsonResponse(request, 404, { ok: false, error: 'Conversation not found.' });
+    }
+    return jsonResponse(request, 200, { ok: true, ...detail });
+  }
 
   // ---------- SALES REP INDIVIDUAL AI PANELS ----------
   if (method === 'GET' && route === 'rep-panels') {

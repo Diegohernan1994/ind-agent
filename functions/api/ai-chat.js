@@ -1,6 +1,6 @@
 import { callOpenAI, checkRateLimit, deliverLead, getClientIp, getEnv } from './_shared.js';
 import { IND_KNOWLEDGE_DOC } from './_swift_knowledge.js';
-import { appendClientMessages, getAuthenticatedClient } from './_client_db.js';
+import { appendClientMessages, appendGuestMessages, getAuthenticatedClient } from './_client_db.js';
 
 const MAX_BYTES = 24576;
 
@@ -279,6 +279,18 @@ export async function onRequestPost({ request, env }) {
         { role: 'user', content: latestUserMsg },
         { role: 'assistant', content: finalReply },
       ]).catch(() => {});
+    } else if (env?.DB && latestUserMsg && finalReply) {
+      const rawSid = String(body?.sessionId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+      const guestSid = rawSid || `guest_${ip.replace(/[^a-zA-Z0-9]/g, '').slice(0, 24)}_${new Date().toISOString().slice(0, 10)}`;
+      await appendGuestMessages(
+        env.DB,
+        guestSid,
+        [
+          { role: 'user', content: latestUserMsg },
+          { role: 'assistant', content: finalReply },
+        ],
+        { page_url: String(body?.url || '').slice(0, 300), lang: uiLang }
+      ).catch(() => {});
     }
 
     const openAuth = !clientSession?.profile && (parsed.openAuth === 'login' || parsed.openAuth === 'register')
