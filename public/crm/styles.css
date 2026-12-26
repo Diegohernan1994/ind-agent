@@ -1493,3 +1493,11 @@ tbody tr.clickable:hover { background: #fff8f5; }
 #review-list select { max-width:100%; padding:6px; border:1px solid #c3c9d3; border-radius:8px }
 #review-list p { margin:8px 0; white-space:pre-wrap }
 [hidden] { display:none !important }
+
+/* Enforce hidden state for read-only admin supervision in rep panels */
+#rp-chat-form[hidden],
+#rp-chips[hidden],
+#rp-reset-chat-btn[hidden],
+#rp-readonly-banner[hidden] {
+  display: none !important;
+}

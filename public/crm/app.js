@@ -2264,6 +2264,14 @@
       loginBtn.hidden = !admin;
       loginBtn.textContent = panel.linked_account ? t('rp_btn_edit_login') : t('rp_btn_login');
     }
+    const resetBtn = $('#rp-reset-chat-btn');
+    const chatForm = $('#rp-chat-form');
+    const chipsBar = $('#rp-chips');
+    const roBanner = $('#rp-readonly-banner');
+    if (resetBtn) resetBtn.hidden = admin;
+    if (chatForm) chatForm.hidden = admin;
+    if (chipsBar) chipsBar.hidden = admin;
+    if (roBanner) roBanner.hidden = !admin;
     const firstName = panel.name.split(' ')[0] || panel.name;
     const initEl = $('#rp-active-initials');
     if (initEl) initEl.textContent = repInitials(panel.name);
@@ -2434,6 +2442,7 @@
   }
 
   async function sendRepPanelChat(text) {
+    if (isAdminRole()) return;
     const repId = state.activeRepPanelId;
     const clean = String(text || '').trim();
     if (!repId || !clean || $('#rp-chat-send').disabled) return;
@@ -2499,6 +2508,7 @@
   });
 
   $('#rp-reset-chat-btn')?.addEventListener('click', async () => {
+    if (isAdminRole()) return;
     const panel = state.repPanels.find((r) => r.id === state.activeRepPanelId);
     if (!panel) return;
     if (!window.confirm(t('rp_confirm_reset', { name: panel.name }))) return;

@@ -326,7 +326,7 @@
                 </div>
               </div>
 
-              <small class="muted" data-i18n="rp_shared">Chat compartido entre el vendedor y administración</small>
+              <small class="muted" data-i18n="rp_shared">Supervisión de solo lectura · Solo el vendedor puede chatear o reiniciar desde su portal</small>
               <div class="rp-subtabs" role="tablist" aria-label="Employee workspace views">
                 <button type="button" class="rp-subtab active" data-rp-view="timeline" data-i18n="rp_tab_timeline">Activity &amp; Progress</button>
                 <button type="button" class="rp-subtab" data-rp-view="leads" data-i18n="rp_tab_leads">Assigned Leads &amp; Contacts</button>
@@ -372,6 +372,9 @@
                 <div class="rp-messages rp-messages-dark" id="rp-messages" role="log" aria-live="polite"></div>
 
                 <div class="rp-dark-bottom">
+                  <div id="rp-readonly-banner" hidden style="text-align:center;font-size:13px;font-weight:700;color:#ffcd05;background:rgba(255,205,5,0.1);border:1px solid rgba(255,205,5,0.32);border-radius:12px;padding:10px 14px" data-i18n="rp_readonly_banner">
+                    Supervisión de solo lectura — Solo el vendedor puede preguntar, responder o reiniciar su agente desde su propio portal.
+                  </div>
                   <form id="rp-chat-form" class="rp-composer rp-composer-dark">
                     <input id="rp-chat-input" type="text" maxlength="800" autocomplete="off" data-i18n-ph="rp_ph_input" placeholder="Pregúntale a tu agente Indie sobre tus leads, llamadas o seguimientos..." />
                     <button type="submit" class="rp-dark-send" id="rp-chat-send" aria-label="Send">

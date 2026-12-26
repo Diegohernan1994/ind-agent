@@ -595,13 +595,25 @@ export async function onRequest(context) {
       return jsonResponse(request, 200, { ok: true, rep, messages });
     }
     if (method === 'DELETE') {
+      if (isAdmin) {
+        return jsonResponse(request, 403, {
+          ok: false,
+          error: 'Read-only supervision mode: only the sales rep can reset their chat from their own portal.',
+        });
+      }
       const deleted = await clearRepPanelMessages(db, tid, repId);
       return jsonResponse(request, 200, { ok: true, deleted });
     }
   }
 
   if (method === 'POST' && segments[0]==='rep-panels' && segments[2]==='proposals' && segments[3]) {
-    if (!isAdmin && scope !== segments[1]) return jsonResponse(request,403,{ok:false,error:'Restricted desk.'});
+    if (isAdmin) {
+      return jsonResponse(request, 403, {
+        ok: false,
+        error: 'Read-only supervision mode: only the sales rep can confirm or reject agent actions.',
+      });
+    }
+    if (scope !== segments[1]) return jsonResponse(request,403,{ok:false,error:'Restricted desk.'});
     const rep=await getSalesRepById(db,tid,segments[1]);
     const parsed=await readJson(request);
     const result=rep?.active && await decideRepTurn(db,tid,rep,segments[3],session.user_id,session.username,parsed.data?.decision);
@@ -609,8 +621,14 @@ export async function onRequest(context) {
   }
 
   if (method === 'POST' && segments[0] === 'rep-panels' && segments[1] && segments[2] === 'chat') {
+    if (isAdmin) {
+      return jsonResponse(request, 403, {
+        ok: false,
+        error: 'Read-only supervision mode: only the sales rep can interact with their Indie AI agent from their own portal.',
+      });
+    }
     const repId = segments[1];
-    if (!isAdmin && repId !== sessionRepId) {
+    if (repId !== sessionRepId) {
       return jsonResponse(request, 403, { ok: false, error: 'You only have access to your own AI panel.' });
     }
     const rep = await getSalesRepById(db, tid, repId);
