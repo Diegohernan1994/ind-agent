@@ -837,6 +837,9 @@ const { repName } = Astro.props;
               <span id="side-sub">IND Construction</span>
             </div>
           </div>
+          <button type="button" class="rep-nav-btn" id="btn-pwd-reset" style="margin-top:10px;padding:7px 10px;font-size:12.5px;color:#b8b3ad">
+            <span>Recuperar contraseña</span>
+          </button>
         </div>
       </aside>
 
@@ -1030,6 +1033,37 @@ const { repName } = Astro.props;
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
           <button type="button" class="btn ghost" id="nl-cancel" data-t="btn_cancel">Cancelar</button>
           <button type="submit" class="btn primary" data-t="btn_save_lead">Guardar Lead</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- PASSWORD RESET DIALOG (REQUEST + CONFIRM ?reset_token=...) -->
+    <dialog class="rep-dlg" id="pwd-reset-dlg">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h3 id="pr-title" style="margin:0">Recuperar contraseña</h3>
+        <button type="button" class="btn ghost" id="pr-close">✕</button>
+      </div>
+      <form id="pr-forgot-form">
+        <p id="pr-forgot-sub" style="margin:0 0 10px;font-size:13px;color:#5b6066">Ingresa tu correo o usuario y te enviaremos un enlace válido por 1 hora.</p>
+        <div class="field">
+          <label id="pr-email-lbl">Correo o usuario *</label>
+          <input id="pr-email" type="text" required maxlength="180" autocomplete="email" />
+        </div>
+        <output id="pr-forgot-status" style="display:block;font-size:12.5px;margin:8px 0;min-height:1em"></output>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
+          <button type="button" class="btn ghost" id="pr-cancel">Cancelar</button>
+          <button type="submit" class="btn primary" id="pr-forgot-submit">Enviar enlace</button>
+        </div>
+      </form>
+      <form id="pr-confirm-form" hidden>
+        <p id="pr-confirm-sub" style="margin:0 0 10px;font-size:13px;color:#5b6066">Crea una nueva contraseña segura (mínimo 8 caracteres).</p>
+        <div class="field">
+          <label id="pr-pass-lbl">Nueva contraseña *</label>
+          <input id="pr-pass" type="password" required minlength="8" maxlength="128" autocomplete="new-password" />
+        </div>
+        <output id="pr-confirm-status" style="display:block;font-size:12.5px;margin:8px 0;min-height:1em"></output>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
+          <button type="submit" class="btn primary" id="pr-confirm-submit">Guardar contraseña</button>
         </div>
       </form>
     </dialog>
@@ -1974,8 +2008,96 @@ const { repName } = Astro.props;
           await loadAll({ preserveChat: true });
         });
 
+        const prDlg = $('#pwd-reset-dlg');
+        const prForgotForm = $('#pr-forgot-form');
+        const prConfirmForm = $('#pr-confirm-form');
+        let repResetToken = new URLSearchParams(location.search).get('reset_token') || '';
+
+        function openPwdReset(mode) {
+          const isEn = lang === 'en';
+          $('#pr-title').textContent = isEn ? 'Password recovery' : 'Recuperar contraseña';
+          $('#pr-forgot-sub').textContent = isEn
+            ? 'Enter your email or username and we will send a link valid for 1 hour.'
+            : 'Ingresa tu correo o usuario y te enviaremos un enlace válido por 1 hora.';
+          $('#pr-email-lbl').textContent = isEn ? 'Email or username *' : 'Correo o usuario *';
+          $('#pr-forgot-submit').textContent = isEn ? 'Send link' : 'Enviar enlace';
+          $('#pr-cancel').textContent = isEn ? 'Cancel' : 'Cancelar';
+          $('#pr-confirm-sub').textContent = isEn
+            ? 'Choose a new secure password (minimum 8 characters).'
+            : 'Crea una nueva contraseña segura (mínimo 8 caracteres).';
+          $('#pr-pass-lbl').textContent = isEn ? 'New password *' : 'Nueva contraseña *';
+          $('#pr-confirm-submit').textContent = isEn ? 'Save password' : 'Guardar contraseña';
+          prForgotForm.hidden = mode !== 'forgot';
+          prConfirmForm.hidden = mode !== 'confirm';
+          $('#pr-forgot-status').textContent = '';
+          $('#pr-confirm-status').textContent = '';
+          if (mode === 'forgot' && state.rep?.email && !$('#pr-email').value) {
+            $('#pr-email').value = state.rep.email;
+          }
+          if (!prDlg.open) prDlg.showModal();
+        }
+
+        $('#btn-pwd-reset')?.addEventListener('click', () => openPwdReset('forgot'));
+        $('#pr-close')?.addEventListener('click', () => prDlg.close());
+        $('#pr-cancel')?.addEventListener('click', () => prDlg.close());
+
+        prForgotForm?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const btn = $('#pr-forgot-submit');
+          const out = $('#pr-forgot-status');
+          btn.disabled = true;
+          out.textContent = '';
+          try {
+            const res = await fetch('/api/crm/auth/forgot', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              body: JSON.stringify({ email: $('#pr-email').value.trim(), lang }),
+            });
+            const data = await res.json().catch(() => ({}));
+            out.style.color = res.ok && data.ok ? '#047857' : '#b91c1c';
+            const note = data.emailConfigured === false
+              ? (lang === 'en' ? ' (Note: RESEND_API_KEY not configured yet.)' : ' (Nota: RESEND_API_KEY aún no está configurado.)')
+              : '';
+            out.textContent = (data.message || data.error || 'Error') + note;
+          } catch {
+            out.style.color = '#b91c1c';
+            out.textContent = lang === 'en' ? 'Connection error.' : 'Error de conexión.';
+          } finally {
+            btn.disabled = false;
+          }
+        });
+
+        prConfirmForm?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const btn = $('#pr-confirm-submit');
+          const out = $('#pr-confirm-status');
+          btn.disabled = true;
+          out.textContent = '';
+          try {
+            const res = await fetch('/api/crm/auth/reset', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              body: JSON.stringify({ token: repResetToken, password: $('#pr-pass').value, lang }),
+            });
+            const data = await res.json().catch(() => ({}));
+            out.style.color = res.ok && data.ok ? '#047857' : '#b91c1c';
+            out.textContent = data.message || data.error || 'Error';
+            if (res.ok && data.ok) {
+              repResetToken = '';
+              history.replaceState({}, '', location.pathname);
+              setTimeout(() => prDlg.close(), 1400);
+            }
+          } catch {
+            out.style.color = '#b91c1c';
+            out.textContent = lang === 'en' ? 'Connection error.' : 'Error de conexión.';
+          } finally {
+            btn.disabled = false;
+          }
+        });
+
         applyLang();
         loadAll();
+        if (repResetToken) openPwdReset('confirm');
       })();
     </script>
   </body>

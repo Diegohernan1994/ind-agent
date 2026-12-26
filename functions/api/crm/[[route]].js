@@ -81,6 +81,11 @@ import {
   verifyWebhookRequest,
 } from '../_crm_security.js';
 import { checkRateLimit, getClientIp, getEnv } from '../_shared.js';
+import {
+  consumePasswordResetToken,
+  createPasswordResetToken,
+  sendPasswordResetEmail,
+} from '../_password_reset.js';
 
 const CSV_FIELDS = [
   'id', 'name', 'email', 'phone', 'company', 'status', 'priority', 'deal_value',
@@ -350,6 +355,88 @@ export async function onRequest(context) {
     if (auth.errorRes) return auth.errorRes;
     await deleteSession(db, auth.session.token);
     return jsonResponse(request, 200, { ok: true }, { 'Set-Cookie': makeSessionCookie(request, '', 0) });
+  }
+
+  if (method === 'POST' && route === 'auth/forgot') {
+    const ip = getClientIp(request);
+    const rIp = checkRateLimit(`crm-forgot:ip:${ip}`, 8, 15 * 60 * 1000);
+    if (!rIp.allowed) {
+      return jsonResponse(request, 429, { ok: false, error: 'Too many requests.' }, { 'Retry-After': String(rIp.retryAfterSec) });
+    }
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const query = sanitizeText(parsed.data.email || parsed.data.username || '', 180).toLowerCase();
+    const lang = parsed.data.lang === 'en' ? 'en' : 'es';
+    if (!query) return jsonResponse(request, 400, { ok: false, error: 'Email or username is required.' });
+
+    // Match user by username or via linked sales_reps.email
+    let user = await getUserByUsername(db, query);
+    let targetEmail = user && user.username.includes('@') ? user.username : '';
+    let repSlug = '';
+    if (user?.rep_id) {
+      const repRow = await db.prepare('SELECT email, name FROM sales_reps WHERE id = ? LIMIT 1').bind(user.rep_id).first().catch(() => null);
+      if (repRow?.email) targetEmail = repRow.email;
+      if (repRow?.email && repRow.email.includes('@')) repSlug = repRow.email.split('@')[0].toLowerCase();
+    }
+    if (!user && query.includes('@')) {
+      const repRow = await db.prepare('SELECT id, email, name FROM sales_reps WHERE lower(email) = lower(?) LIMIT 1').bind(query).first().catch(() => null);
+      if (repRow?.id) {
+        user = await db.prepare('SELECT * FROM users WHERE rep_id = ? LIMIT 1').bind(repRow.id).first().catch(() => null);
+        targetEmail = repRow.email;
+        repSlug = repRow.email.split('@')[0].toLowerCase();
+      }
+    }
+
+    let emailConfigured = true;
+    if (user && targetEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+      const { rawToken } = await createPasswordResetToken(db, {
+        tenantId: user.tenant_id,
+        subjectType: 'staff',
+        subjectId: user.id,
+        email: targetEmail,
+      });
+      const origin = new URL(request.url).origin;
+      const targetPath = user.role === 'agent' && repSlug ? `/vendedor/${encodeURIComponent(repSlug)}/` : '/crm/';
+      const resetUrl = `${origin}${targetPath}?reset_token=${encodeURIComponent(rawToken)}`;
+      const sent = await sendPasswordResetEmail(env, {
+        to: targetEmail,
+        name: user.full_name || user.username,
+        resetUrl,
+        lang,
+        subjectType: 'staff',
+      });
+      if (!sent.sent && sent.reason === 'RESEND_API_KEY not configured') {
+        emailConfigured = false;
+      }
+    }
+
+    return jsonResponse(request, 200, {
+      ok: true,
+      emailConfigured,
+      message: lang === 'es'
+        ? 'Si la cuenta existe y tiene correo asociado, enviamos un enlace para restablecer la contraseña (válido por 1 hora).'
+        : 'If the account exists with an email on file, we sent a password reset link (valid for 1 hour).',
+    });
+  }
+
+  if (method === 'POST' && route === 'auth/reset') {
+    const ip = getClientIp(request);
+    const rIp = checkRateLimit(`crm-reset:ip:${ip}`, 10, 15 * 60 * 1000);
+    if (!rIp.allowed) {
+      return jsonResponse(request, 429, { ok: false, error: 'Too many requests.' }, { 'Retry-After': String(rIp.retryAfterSec) });
+    }
+    const parsed = await readJson(request);
+    if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+    const res = await consumePasswordResetToken(db, {
+      rawToken: parsed.data.token || '',
+      subjectType: 'staff',
+      newPassword: parsed.data.password || '',
+    });
+    if (!res.ok) return jsonResponse(request, res.status || 400, { ok: false, error: res.error });
+    return jsonResponse(request, 200, {
+      ok: true,
+      message: parsed.data.lang === 'en' ? 'Password updated. You can sign in now.' : 'Contraseña actualizada. Ya puedes iniciar sesión.',
+    }, { 'Set-Cookie': makeSessionCookie(request, '', 0) });
   }
 
   // ---------- SIGNED SERVER-TO-SERVER WEBHOOKS ----------

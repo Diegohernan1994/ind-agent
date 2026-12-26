@@ -110,7 +110,32 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
                 <input id="p-password" name="password" type="password" required minlength="8" maxlength="128" placeholder="Mínimo 8 caracteres" autocomplete="current-password" />
               </label>
               <button type="submit" class="btn-primary" id="p-submit" data-i18n="btn_enter">Entrar a Mi Cuenta</button>
+              <button type="button" id="p-forgot-link" style="background:none;border:0;color:var(--orange);font-size:0.84rem;font-weight:700;cursor:pointer;padding:0.2rem 0;text-align:center" data-i18n="forgot_link">¿Olvidaste tu contraseña?</button>
               <output id="p-status" class="auth-status" aria-live="polite"></output>
+            </form>
+
+            <!-- Request password reset -->
+            <form id="portal-forgot-form" class="auth-form" hidden>
+              <p style="margin:0;font-size:0.88rem;color:#5b6066" data-i18n="forgot_sub">Ingresa tu correo y te enviaremos un enlace válido por 1 hora para crear una nueva contraseña.</p>
+              <label>
+                <span data-i18n="lbl_email">Correo electrónico *</span>
+                <input id="f-email" name="email" type="email" required maxlength="180" autocomplete="email" placeholder="tu@correo.com" />
+              </label>
+              <button type="submit" class="btn-primary" id="f-submit" data-i18n="forgot_btn">Enviar enlace de recuperación</button>
+              <button type="button" id="f-back-btn" style="background:none;border:0;color:#5b6066;font-size:0.84rem;font-weight:700;cursor:pointer;padding:0.2rem 0;text-align:center" data-i18n="back_login">← Volver a iniciar sesión</button>
+              <output id="f-status" class="auth-status" aria-live="polite"></output>
+            </form>
+
+            <!-- Confirm password reset (?reset_token=...) -->
+            <form id="portal-reset-form" class="auth-form" hidden>
+              <p style="margin:0;font-size:0.88rem;color:#5b6066" data-i18n="reset_sub">Crea una nueva contraseña segura para tu cuenta (mínimo 8 caracteres).</p>
+              <label>
+                <span data-i18n="reset_lbl">Nueva contraseña *</span>
+                <input id="r-password" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="Mínimo 8 caracteres" />
+              </label>
+              <button type="submit" class="btn-primary" id="r-submit" data-i18n="reset_btn">Guardar nueva contraseña</button>
+              <button type="button" id="r-back-btn" style="background:none;border:0;color:#5b6066;font-size:0.84rem;font-weight:700;cursor:pointer;padding:0.2rem 0;text-align:center" data-i18n="back_login">← Volver a iniciar sesión</button>
+              <output id="r-status" class="auth-status" aria-live="polite"></output>
             </form>
           </div>
         </section>
@@ -731,6 +756,14 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
           page_title: 'Mi Cuenta | IND Construction',
           err_auth: 'Error al iniciar sesión.',
           err_conn: 'Error de conexión.',
+          forgot_link: '¿Olvidaste tu contraseña?',
+          forgot_sub: 'Ingresa tu correo y te enviaremos un enlace válido por 1 hora para crear una nueva contraseña.',
+          forgot_btn: 'Enviar enlace de recuperación',
+          back_login: '← Volver a iniciar sesión',
+          reset_sub: 'Crea una nueva contraseña segura para tu cuenta (mínimo 8 caracteres).',
+          reset_lbl: 'Nueva contraseña *',
+          reset_btn: 'Guardar nueva contraseña',
+          reset_no_email: 'Nota: el envío de correos aún no está configurado en el servidor (RESEND_API_KEY).',
           team_fallback: 'Equipo IND Construction',
           city_fallback: 'Ciudad por confirmar',
           interest_fallback: 'Remodelación',
@@ -771,6 +804,14 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
           page_title: 'My Account | IND Construction',
           err_auth: 'Could not sign in. Please check your details.',
           err_conn: 'Connection error. Please try again.',
+          forgot_link: 'Forgot your password?',
+          forgot_sub: 'Enter your email and we will send a link valid for 1 hour to set a new password.',
+          forgot_btn: 'Send recovery link',
+          back_login: '← Back to sign in',
+          reset_sub: 'Choose a new secure password for your account (minimum 8 characters).',
+          reset_lbl: 'New password *',
+          reset_btn: 'Save new password',
+          reset_no_email: 'Note: email delivery is not configured on the server yet (RESEND_API_KEY).',
           team_fallback: 'IND Construction Team',
           city_fallback: 'City to be confirmed',
           interest_fallback: 'Remodeling',
@@ -1054,10 +1095,43 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
         });
       });
 
-      $<HTMLFormElement>('#portal-auth-form')?.addEventListener('submit', async (ev) => {
+      const portalAuthForm = $<HTMLFormElement>('#portal-auth-form');
+      const forgotForm = $<HTMLFormElement>('#portal-forgot-form');
+      const resetForm = $<HTMLFormElement>('#portal-reset-form');
+      const authTabsWrap = document.querySelector<HTMLElement>('.auth-tabs');
+      let pendingResetToken = new URLSearchParams(window.location.search).get('reset_token') || '';
+
+      function showAuthSubForm(which: 'main' | 'forgot' | 'reset') {
+        if (portalAuthForm) portalAuthForm.hidden = which !== 'main';
+        if (forgotForm) forgotForm.hidden = which !== 'forgot';
+        if (resetForm) resetForm.hidden = which !== 'reset';
+        if (authTabsWrap) authTabsWrap.hidden = which !== 'main';
+      }
+
+      if (pendingResetToken) {
+        showAuthSubForm('reset');
+      }
+
+      $('#p-forgot-link')?.addEventListener('click', () => {
+        const fEmail = $<HTMLInputElement>('#f-email');
+        const pEmail = $<HTMLInputElement>('#p-email');
+        if (fEmail && pEmail && pEmail.value) fEmail.value = pEmail.value;
+        const fStatus = $('#f-status');
+        if (fStatus) fStatus.textContent = '';
+        showAuthSubForm('forgot');
+      });
+
+      $('#f-back-btn')?.addEventListener('click', () => showAuthSubForm('main'));
+      $('#r-back-btn')?.addEventListener('click', () => {
+        pendingResetToken = '';
+        history.replaceState({}, '', window.location.pathname);
+        showAuthSubForm('main');
+      });
+
+      forgotForm?.addEventListener('submit', async (ev) => {
         ev.preventDefault();
-        const btn = $<HTMLButtonElement>('#p-submit');
-        const status = $('#p-status');
+        const btn = $<HTMLButtonElement>('#f-submit');
+        const status = $('#f-status');
         if (!btn || btn.disabled) return;
         btn.disabled = true;
         if (status) status.textContent = '';
@@ -1066,14 +1140,84 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({
+              action: 'request_reset',
+              email: ($<HTMLInputElement>('#f-email')?.value || '').trim(),
+              lang,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (status) {
+            status.style.color = res.ok && data.ok ? '#047857' : '';
+            status.textContent = res.ok && data.ok
+              ? (data.message + (data.emailConfigured === false ? ` ${t('reset_no_email')}` : ''))
+              : (data.error || t('err_auth'));
+          }
+        } catch {
+          if (status) status.textContent = t('err_conn');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      resetForm?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const btn = $<HTMLButtonElement>('#r-submit');
+        const status = $('#r-status');
+        if (!btn || btn.disabled) return;
+        btn.disabled = true;
+        if (status) status.textContent = '';
+        try {
+          const res = await fetch('/api/client-auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+              action: 'confirm_reset',
+              token: pendingResetToken,
+              password: $<HTMLInputElement>('#r-password')?.value || '',
+              lang,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (status) {
+            status.style.color = res.ok && data.ok ? '#047857' : '';
+            status.textContent = res.ok && data.ok ? data.message : (data.error || t('err_auth'));
+          }
+          if (res.ok && data.ok) {
+            pendingResetToken = '';
+            history.replaceState({}, '', window.location.pathname);
+            setTimeout(() => showAuthSubForm('main'), 1400);
+          }
+        } catch {
+          if (status) status.textContent = t('err_conn');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      $<HTMLFormElement>('#portal-auth-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const btn = $<HTMLButtonElement>('#p-submit');
+        const status = $('#p-status');
+        if (!btn || btn.disabled) return;
+        btn.disabled = true;
+        if (status) status.textContent = '';
+        try {
+          let guestSessionId = '';
+          try { guestSessionId = sessionStorage.getItem('ind_guest_chat_id') || ''; } catch {}
+          const res = await fetch('/api/client-auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
               action: authMode,
               full_name: ($<HTMLInputElement>('#p-name')?.value || '').trim(),
               email: ($<HTMLInputElement>('#p-email')?.value || '').trim(),
               password: $<HTMLInputElement>('#p-password')?.value || '',
+              guestSessionId,
             }),
           });
           const data = await res.json().catch(() => ({}));
           if (res.ok && data.ok) {
+            try { sessionStorage.removeItem('ind_guest_chat_id'); } catch {}
             await loadPortal();
             window.dispatchEvent(new CustomEvent('ind-client-auth-change', {
               detail: { client, action: authMode, source: 'portal' },

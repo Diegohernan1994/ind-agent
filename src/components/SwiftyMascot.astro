@@ -1698,6 +1698,8 @@
     if (acctStatusEl) acctStatusEl.textContent = copy('Please wait…', 'Un momento…');
 
     try {
+      let guestSessionId = '';
+      try { guestSessionId = sessionStorage.getItem('ind_guest_chat_id') || ''; } catch {}
       const res = await fetch('/api/client-auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -1706,12 +1708,14 @@
           full_name,
           email,
           password,
+          guestSessionId,
           messages: acctMode === 'register' ? history : [],
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok && data.client) {
         const wasRegister = acctMode === 'register';
+        try { sessionStorage.removeItem('ind_guest_chat_id'); } catch {}
         currentClient = data.client;
         acctForm.reset();
         if (acctStatusEl) acctStatusEl.textContent = '';

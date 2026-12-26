@@ -262,3 +262,15 @@ CREATE TABLE IF NOT EXISTS guest_chat_messages (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_guest_chat_sess ON guest_chat_messages(tenant_id, session_key, created_at);
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  token_hash TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  subject_type TEXT NOT NULL CHECK(subject_type IN ('client', 'staff')),
+  subject_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pwd_reset_subject ON password_reset_tokens(subject_type, subject_id, used, expires_at);

@@ -368,7 +368,44 @@ export async function archiveClientMessages(db, accountId) {
     .run();
 }
 
-export async function registerClientAccount(db, { full_name, email, password, phone = '', city = '', initialMessages = [] }, tenantId = CLIENT_TENANT_ID, env = null) {
+export async function migrateGuestMessagesToClient(db, sessionKey, accountId, tenantId = CLIENT_TENANT_ID) {
+  if (!db || !sessionKey || !accountId) return 0;
+  await ensureClientTables(db);
+  const cleanKey = sanitizeText(String(sessionKey || '').replace(/[^a-zA-Z0-9_-]/g, ''), 80);
+  if (!cleanKey) return 0;
+
+  const res = await db
+    .prepare(`
+      SELECT id, role, content, created_at
+      FROM guest_chat_messages
+      WHERE tenant_id = ? AND session_key = ?
+      ORDER BY created_at ASC
+      LIMIT 60
+    `)
+    .bind(tenantId, cleanKey)
+    .all()
+    .catch(() => ({ results: [] }));
+
+  const rows = Array.isArray(res?.results) ? res.results : [];
+  if (!rows.length) return 0;
+
+  const stmts = rows.map((row, idx) => {
+    const id = `cmsg_${generateToken(10)}`;
+    const role = row.role === 'assistant' ? 'assistant' : 'user';
+    const content = sanitizeText(row.content || '', 2500);
+    const ts = row.created_at || new Date(Date.now() + idx).toISOString();
+    return db
+      .prepare(`INSERT INTO client_chat_messages (id, tenant_id, account_id, role, content, archived, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)`)
+      .bind(id, tenantId, accountId, role, content, ts);
+  });
+  stmts.push(
+    db.prepare(`DELETE FROM guest_chat_messages WHERE tenant_id = ? AND session_key = ?`).bind(tenantId, cleanKey)
+  );
+  await db.batch(stmts).catch(() => {});
+  return rows.length;
+}
+
+export async function registerClientAccount(db, { full_name, email, password, phone = '', city = '', initialMessages = [], guestSessionId = '' }, tenantId = CLIENT_TENANT_ID, env = null) {
   await ensureClientTables(db);
   await ensureDefaultTenant(db, tenantId).catch(() => {});
 
@@ -426,7 +463,11 @@ export async function registerClientAccount(db, { full_name, email, password, ph
     .run();
 
   if (lead && env) await notifyLeadAssigned(db, env, tenantId, lead).catch(() => {});
-  if (Array.isArray(initialMessages) && initialMessages.length > 0) {
+  let migratedGuestMessages = 0;
+  if (guestSessionId) {
+    migratedGuestMessages = await migrateGuestMessagesToClient(db, guestSessionId, accountId, tenantId);
+  }
+  if (migratedGuestMessages === 0 && Array.isArray(initialMessages) && initialMessages.length > 0) {
     await appendClientMessages(db, accountId, initialMessages.slice(-20), tenantId);
   }
 
@@ -445,12 +486,13 @@ export async function registerClientAccount(db, { full_name, email, password, ph
   return {
     ok: true,
     token,
+    migratedGuestMessages,
     profile: buildPublicClientProfile(account, lead),
     messages,
   };
 }
 
-export async function loginClientAccount(db, { email, password }, tenantId = CLIENT_TENANT_ID) {
+export async function loginClientAccount(db, { email, password, guestSessionId = '' }, tenantId = CLIENT_TENANT_ID) {
   await ensureClientTables(db);
   const cleanEmail = sanitizeText(email, 180).toLowerCase();
   if (!cleanEmail || !password) {
@@ -482,12 +524,18 @@ export async function loginClientAccount(db, { email, password }, tenantId = CLI
       .bind(token, account.id, tenantId, expiresAt, now),
   ]);
 
+  let migratedGuestMessages = 0;
+  if (guestSessionId) {
+    migratedGuestMessages = await migrateGuestMessagesToClient(db, guestSessionId, account.id, tenantId);
+  }
+
   const lead = await fetchSafeLeadForClient(db, tenantId, account);
   const messages = await listClientMessages(db, account.id);
 
   return {
     ok: true,
     token,
+    migratedGuestMessages,
     profile: buildPublicClientProfile(account, lead),
     messages,
   };
