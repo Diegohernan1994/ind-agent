@@ -337,6 +337,12 @@ export async function onRequest(context) {
     if (!user || !(await verifyPassword(password, user.password_hash))) {
       return jsonResponse(request, 401, { ok: false, error: 'Invalid credentials.' });
     }
+    if (user.rep_id) {
+      const repRow = await getSalesRepById(db, user.tenant_id, user.rep_id);
+      if (repRow && !repRow.active) {
+        return jsonResponse(request, 403, { ok: false, error: 'This sales rep account has been deactivated.' });
+      }
+    }
     const sess = await createSession(db, user.id, user.tenant_id);
     return jsonResponse(
       request,
@@ -580,6 +586,32 @@ export async function onRequest(context) {
     const snapshot = await getRepActivitySnapshot(db, tid, repId, url.searchParams.get('page'));
     if (!snapshot) return jsonResponse(request, 404, { ok: false, error: 'Sales rep not found.' });
     return jsonResponse(request, 200, { ok: true, ...snapshot });
+  }
+
+  if (method === 'GET' && segments[0] === 'rep-panels' && segments[1] && segments[2] === 'export') {
+    if (!isAdmin) {
+      return jsonResponse(request, 403, {
+        ok: false,
+        error: 'Only the business owner can export sales rep chat transcripts.',
+      });
+    }
+    const repId = segments[1];
+    const rep = await getSalesRepById(db, tid, repId);
+    if (!rep) return jsonResponse(request, 404, { ok: false, error: 'Sales rep not found.' });
+    const includeArchive = url.searchParams.get('archive') === '1';
+    const [activeMessages, archivedMessages] = await Promise.all([
+      listRepPanelMessages(db, tid, repId, 500, false),
+      includeArchive ? listRepPanelMessages(db, tid, repId, 500, true) : Promise.resolve([]),
+    ]);
+    return jsonResponse(request, 200, {
+      ok: true,
+      rep,
+      exported_at: new Date().toISOString(),
+      exported_by: session.full_name || session.username || 'Owner',
+      include_archive: includeArchive,
+      messages: activeMessages,
+      archived_messages: archivedMessages,
+    });
   }
 
   if (segments[0] === 'rep-panels' && segments[1] && segments[2] === 'messages') {

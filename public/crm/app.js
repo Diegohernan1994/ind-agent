@@ -2151,6 +2151,11 @@
     const admin = isAdminRole();
     if (badge) badge.textContent = t(admin ? 'rp_badge_admin' : 'rp_badge_rep');
     if (sub) sub.textContent = admin ? t('rp_sub_admin') : '';
+    const addRepBtn = $('#rp-add-rep-btn');
+    if (addRepBtn) {
+      addRepBtn.hidden = !admin;
+      addRepBtn.textContent = say('+ Agregar Vendedor', '+ Add Sales Rep');
+    }
 
     clear(grid);
     if (!state.repPanels.length) {
@@ -2159,7 +2164,8 @@
     }
 
     for (const p of state.repPanels) {
-      const card = el('div', { class: 'rp-card' });
+      const inactive = !p.active;
+      const card = el('div', { class: `rp-card${inactive ? ' is-inactive' : ''}` });
       const head = el('div', { class: 'rp-card-head' });
       const av = el('div', { class: 'rp-rep-initials' }, repInitials(p.name));
       const titleBox = el('div', { class: 'rp-card-title' });
@@ -2169,8 +2175,8 @@
       );
       const shiftBadge = el(
         'span',
-        { class: `badge ${p.on_shift_now ? 'on-shift' : 'off-shift'}` },
-        p.on_shift_now ? t('badge_on_shift') : t('badge_off_shift')
+        { class: `badge ${inactive ? 'off-shift' : p.on_shift_now ? 'on-shift' : 'off-shift'}` },
+        inactive ? say('Inactivo', 'Inactive') : p.on_shift_now ? t('badge_on_shift') : t('badge_off_shift')
       );
       head.append(av, titleBox, shiftBadge);
 
@@ -2189,16 +2195,20 @@
       const preview = el(
         'div',
         { class: 'rp-preview' },
-        p.last_message_preview || t('rp_dark_sub_fmt', { name: p.name })
+        inactive
+          ? say('Acceso revocado. Sesiones cerradas. Solo el dueño puede consultar el historial y exportarlo en PDF.', 'Access revoked. Sessions closed. Only the owner can inspect history and export PDF.')
+          : (p.last_message_preview || t('rp_dark_sub_fmt', { name: p.name }))
       );
 
       const meta = el('div', { class: 'rp-card-meta' });
       const loginPill = el(
         'span',
-        { class: `rp-login-pill${p.linked_account ? '' : ' missing'}` },
-        p.linked_account
-          ? t('rp_linked_as', { user: p.linked_account.username })
-          : t('rp_no_login')
+        { class: `rp-login-pill${inactive ? ' revoked' : p.linked_account ? '' : ' missing'}` },
+        inactive
+          ? say('Acceso revocado', 'Access revoked')
+          : p.linked_account
+            ? t('rp_linked_as', { user: p.linked_account.username })
+            : t('rp_no_login')
       );
       meta.append(loginPill, el('span', { class: 'muted' }, p.phone || ''));
 
@@ -2229,6 +2239,14 @@
         );
         loginBtn.addEventListener('click', () => openRepAccountModal(p));
         actions.appendChild(loginBtn);
+
+        const accessBtn = el(
+          'button',
+          { type: 'button', class: `btn ghost small${inactive ? '' : ' danger-outline'}` },
+          inactive ? say('Reactivar acceso', 'Reactivate') : say('Revocar acceso', 'Revoke access')
+        );
+        accessBtn.addEventListener('click', () => toggleRepAccess(p));
+        actions.appendChild(accessBtn);
       }
 
       card.append(head, stats, preview, meta, actions);
@@ -2291,6 +2309,23 @@
     if (loginBtn) {
       loginBtn.hidden = !admin;
       loginBtn.textContent = panel.linked_account ? t('rp_btn_edit_login') : t('rp_btn_login');
+    }
+    const exportPdfBtn = $('#rp-export-pdf-btn');
+    if (exportPdfBtn) {
+      exportPdfBtn.hidden = !admin;
+      exportPdfBtn.textContent = say('Exportar PDF', 'Export PDF');
+    }
+    const toggleAccessBtn = $('#rp-toggle-access-btn');
+    if (toggleAccessBtn) {
+      toggleAccessBtn.hidden = !admin;
+      const inactive = !panel.active;
+      toggleAccessBtn.textContent = inactive ? say('Reactivar acceso', 'Reactivate') : say('Revocar acceso', 'Revoke access');
+      toggleAccessBtn.classList.toggle('danger-outline', !inactive);
+    }
+    const addRepBtn = $('#rp-add-rep-btn');
+    if (addRepBtn) {
+      addRepBtn.hidden = !admin;
+      addRepBtn.textContent = say('+ Agregar Vendedor', '+ Add Sales Rep');
     }
     const resetBtn = $('#rp-reset-chat-btn');
     const chatForm = $('#rp-chat-form');
@@ -2548,6 +2583,241 @@
   $('#rp-manage-login-btn')?.addEventListener('click', () => {
     const panel = state.repPanels.find((r) => r.id === state.activeRepPanelId);
     if (panel) openRepAccountModal(panel);
+  });
+
+  function escapePdfHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatPtAndUtc(iso) {
+    const d = iso ? new Date(iso) : new Date();
+    if (Number.isNaN(d.getTime())) return String(iso || '');
+    const pt = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Los_Angeles',
+      year: 'numeric',
+      month: 'short',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      timeZoneName: 'short',
+    }).format(d);
+    const utc = d.toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+    return `${pt} (${utc})`;
+  }
+
+  async function exportRepChatPdf(repId) {
+    if (!isAdminRole() || !repId) return;
+    const btn = $('#rp-export-pdf-btn');
+    if (btn) btn.disabled = true;
+    try {
+      const { res, data } = await api(`/api/crm/rep-panels/${encodeURIComponent(repId)}/export?archive=1`);
+      if (!res.ok || !data?.ok) {
+        window.alert(data?.error || say('No se pudo exportar el chat.', 'Could not export chat transcript.'));
+        return;
+      }
+      const rep = data.rep || {};
+      const activeMsgs = Array.isArray(data.messages) ? data.messages : [];
+      const archivedMsgs = Array.isArray(data.archived_messages) ? data.archived_messages : [];
+      const renderSection = (title, list) => {
+        if (!list.length) return '';
+        const rows = list
+          .map((m) => {
+            const isRep = m.role === 'user';
+            const label = isRep ? escapePdfHtml(m.author_name || rep.name || 'Sales Rep') : 'Indie AI';
+            const when = escapePdfHtml(formatPtAndUtc(m.created_at));
+            const body = escapePdfHtml(m.body || '').replace(/\n/g, '<br>');
+            return `<div class="msg ${isRep ? 'rep' : 'ai'}">
+              <div class="meta"><strong>${label}</strong><span>${when}</span></div>
+              <div class="body">${body}</div>
+            </div>`;
+          })
+          .join('');
+        return `<h2>${escapePdfHtml(title)} (${list.length})</h2>${rows}`;
+      };
+      const statusLabel = rep.active ? 'ACTIVE' : 'INACTIVE / REVOKED';
+      const exportedStamp = escapePdfHtml(formatPtAndUtc(data.exported_at));
+      const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>IND Construction — Chat Export — ${escapePdfHtml(rep.name || 'Rep')}</title>
+<style>
+  @page { margin: 16mm; }
+  body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #1a1d20; margin: 0; padding: 24px; line-height: 1.45; }
+  .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #f04a23; padding-bottom: 14px; margin-bottom: 18px; gap: 16px; }
+  .brand { font-size: 20px; font-weight: 900; letter-spacing: -0.02em; }
+  .brand span { color: #f04a23; }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; background: ${rep.active ? '#dcfce7' : '#fee2e2'}; color: ${rep.active ? '#166534' : '#991b1b'}; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; font-size: 12.5px; background: #f6f6f4; border: 1px solid #e2e2dc; border-radius: 8px; padding: 12px 14px; margin-bottom: 20px; }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em; color: #4b5563; border-bottom: 1px solid #e2e2dc; padding-bottom: 6px; margin: 22px 0 12px; }
+  .msg { border: 1px solid #e2e2dc; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; page-break-inside: avoid; }
+  .msg.rep { border-left: 4px solid #f04a23; background: #fffaf8; }
+  .msg.ai { border-left: 4px solid #1a1d20; background: #ffffff; }
+  .meta { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; color: #4b5563; margin-bottom: 5px; }
+  .body { font-size: 13px; color: #1a1d20; word-wrap: break-word; }
+  .empty { color: #6b7280; font-style: italic; font-size: 13px; }
+  .footer { margin-top: 26px; font-size: 11px; color: #6b7280; border-top: 1px solid #e2e2dc; padding-top: 10px; display: flex; justify-content: space-between; }
+  @media print { body { padding: 0; } .no-print { display: none; } }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="brand">IND <span>CONSTRUCTION</span></div>
+      <div style="font-size:12px;color:#4b5563;margin-top:2px">Confidential Owner Export · Sales Rep AI Chat Transcript</div>
+    </div>
+    <div style="text-align:right">
+      <span class="badge">${statusLabel}</span>
+      <div style="font-size:11px;color:#6b7280;margin-top:5px">Exported: ${exportedStamp}</div>
+    </div>
+  </div>
+  <div class="grid">
+    <div><strong>Sales Rep:</strong> ${escapePdfHtml(rep.name || '')}</div>
+    <div><strong>Email:</strong> ${escapePdfHtml(rep.email || '—')}</div>
+    <div><strong>Phone:</strong> ${escapePdfHtml(rep.phone || '—')}</div>
+    <div><strong>Shift:</strong> ${escapePdfHtml(`${rep.shift_start ?? ''}:00–${rep.shift_end ?? ''}:00 PT`)}</div>
+    <div><strong>Exported By:</strong> ${escapePdfHtml(data.exported_by || 'Owner')}</div>
+    <div><strong>Total Messages:</strong> ${activeMsgs.length + archivedMsgs.length}</div>
+  </div>
+  ${activeMsgs.length || archivedMsgs.length
+    ? renderSection('Current Conversation', activeMsgs) + renderSection('Archived Conversation', archivedMsgs)
+    : '<p class="empty">No AI chat messages recorded for this sales rep yet.</p>'}
+  <div class="footer">
+    <span>IND Construction · Owner Supervision Report</span>
+    <span>Private &amp; Confidential — Owner Only</span>
+  </div>
+  <script>window.addEventListener('load', () => setTimeout(() => window.print(), 250));</script>
+</body>
+</html>`;
+      const win = window.open('', '_blank', 'width=920,height=740');
+      if (!win) {
+        window.alert(say('Permite las ventanas emergentes para guardar el PDF.', 'Please allow pop-ups to save the PDF.'));
+        return;
+      }
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  $('#rp-export-pdf-btn')?.addEventListener('click', () => {
+    exportRepChatPdf(state.activeRepPanelId);
+  });
+
+  async function toggleRepAccess(panel) {
+    if (!isAdminRole() || !panel) return;
+    if (!panel.active) {
+      if (!window.confirm(say(`¿Reactivar el acceso de ${panel.name} a su escritorio IA?`, `Reactivate ${panel.name}'s access to their AI desk?`))) return;
+      const { res, data } = await api(`/api/crm/team/${encodeURIComponent(panel.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: true }),
+      });
+      if (!res.ok || !data?.ok) {
+        window.alert(data?.error || t('save_failed'));
+        return;
+      }
+      await Promise.all([loadRepPanels(), loadTeam()]);
+      return;
+    }
+    const dlg = $('#rep-deactivate-modal');
+    if (!dlg) return;
+    $('#rp-deactivate-rep-id').value = panel.id;
+    $('#rp-deactivate-desc').textContent = say(
+      `Se revocará inmediatamente el acceso de ${panel.name} (${panel.email || ''}). Sus sesiones activas se cerrarán al instante.`,
+      `${panel.name}'s access (${panel.email || ''}) will be revoked immediately and all active sessions will be terminated.`
+    );
+    const sel = $('#rp-reassign-select');
+    clear(sel);
+    sel.append(el('option', { value: '' }, say('Dejar sin asignar (para revisar luego)', 'Leave unassigned (review later)')));
+    for (const other of state.repPanels.filter((r) => r.active && r.id !== panel.id)) {
+      sel.append(el('option', { value: other.id }, `${other.name} (${other.email || ''})`));
+    }
+    $('#rp-deactivate-error').textContent = '';
+    dlg.showModal();
+  }
+
+  $('#rp-toggle-access-btn')?.addEventListener('click', () => {
+    const panel = state.repPanels.find((r) => r.id === state.activeRepPanelId);
+    if (panel) toggleRepAccess(panel);
+  });
+
+  const closeDeactivateDialog = () => $('#rep-deactivate-modal')?.close();
+  $('#rp-deactivate-close')?.addEventListener('click', closeDeactivateDialog);
+  $('#rp-deactivate-cancel')?.addEventListener('click', closeDeactivateDialog);
+  $('#rep-deactivate-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = $('#rp-deactivate-error');
+    errEl.textContent = '';
+    const fd = new FormData(e.currentTarget);
+    const repId = String(fd.get('rep_id') || '');
+    const reassignTo = String(fd.get('reassign_to') || '');
+    const { res, data } = await api(`/api/crm/team/${encodeURIComponent(repId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ active: false, reassign_to: reassignTo }),
+    });
+    if (!res.ok || !data?.ok) {
+      errEl.textContent = data?.error || t('save_failed');
+      return;
+    }
+    closeDeactivateDialog();
+    await Promise.all([loadRepPanels(), loadTeam(), loadLeads(), loadBoard()]);
+  });
+
+  const closeCreateDialog = () => $('#rep-create-modal')?.close();
+  $('#rp-add-rep-btn')?.addEventListener('click', () => {
+    if (!isAdminRole()) return;
+    $('#rep-create-form')?.reset();
+    $('#rp-create-error').textContent = '';
+    $('#rep-create-modal')?.showModal();
+  });
+  $('#rp-create-close')?.addEventListener('click', closeCreateDialog);
+  $('#rp-create-cancel')?.addEventListener('click', closeCreateDialog);
+  $('#rep-create-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = $('#rp-create-error');
+    errEl.textContent = '';
+    const fd = new FormData(e.currentTarget);
+    const shift = String(fd.get('shift') || 'morning');
+    const payload = {
+      name: String(fd.get('name') || '').trim(),
+      email: String(fd.get('email') || '').trim(),
+      phone: String(fd.get('phone') || '').trim(),
+      shift,
+      shift_start: shift === 'morning' ? 8 : 14,
+      shift_end: shift === 'morning' ? 14 : 21,
+      active: true,
+    };
+    const { res, data } = await api('/api/crm/team', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok || !data?.ok || !data.rep?.id) {
+      errEl.textContent = data?.error || t('save_failed');
+      return;
+    }
+    const username = String(fd.get('username') || '').trim();
+    const password = String(fd.get('password') || '');
+    if (username && password) {
+      const accRes = await api('/api/crm/team/accounts', {
+        method: 'POST',
+        body: JSON.stringify({ rep_id: data.rep.id, username, password }),
+      });
+      if (!accRes.res.ok || !accRes.data?.ok) {
+        errEl.textContent = accRes.data?.error || say('Vendedor creado, pero no se pudo crear su usuario.', 'Rep created, but login account failed.');
+        await Promise.all([loadRepPanels(), loadTeam()]);
+        return;
+      }
+    }
+    closeCreateDialog();
+    await Promise.all([loadRepPanels(), loadTeam()]);
   });
 
   $('#rp-reset-chat-btn')?.addEventListener('click', async () => {

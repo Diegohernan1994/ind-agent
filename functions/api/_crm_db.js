@@ -288,9 +288,14 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
     updates.push('active = ?');
     params.push(patch.active ? 1 : 0);
   }
-  if (!updates.length) return existing;
-  params.push(repId, tid);
-  const statements = [db.prepare(`UPDATE sales_reps SET ${updates.join(', ')} WHERE id = ? AND tenant_id = ?`).bind(...params)];
+  const deactivating = 'active' in patch && !patch.active;
+  const reassignTo = deactivating && 'reassign_to' in patch ? sanitizeText(patch.reassign_to || '', 120) : null;
+  if (!updates.length && reassignTo === null) return existing;
+  const statements = [];
+  if (updates.length) {
+    params.push(repId, tid);
+    statements.push(db.prepare(`UPDATE sales_reps SET ${updates.join(', ')} WHERE id = ? AND tenant_id = ?`).bind(...params));
+  }
   if (renamedFrom && renamedTo) {
     statements.push(
       db.prepare('UPDATE leads SET assigned_to = ? WHERE tenant_id = ? AND owner_rep_id = ?').bind(renamedTo, tid, repId),
@@ -298,9 +303,62 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
       db.prepare('UPDATE tasks SET assignee = ? WHERE tenant_id = ? AND owner_rep_id = ?').bind(renamedTo, tid, repId),
     );
   }
-  await db.batch(statements);
+  if (deactivating) {
+    // Immediately revoke all active CRM / rep-desk sessions for this rep.
+    statements.push(
+      db
+        .prepare(
+          'DELETE FROM sessions WHERE tenant_id = ? AND user_id IN (SELECT id FROM users WHERE tenant_id = ? AND rep_id = ?)'
+        )
+        .bind(tid, tid, repId)
+    );
+  }
+  let reassignedCount = 0;
+  if (reassignTo !== null) {
+    let targetName = '';
+    let targetId = '';
+    if (reassignTo) {
+      const targetRep = await db
+        .prepare('SELECT id, name, active FROM sales_reps WHERE id = ? AND tenant_id = ?')
+        .bind(reassignTo, tid)
+        .first();
+      if (!targetRep || !targetRep.active || targetRep.id === repId) {
+        throw new Error('Select a valid active sales rep to reassign leads.');
+      }
+      targetId = targetRep.id;
+      targetName = targetRep.name;
+    }
+    const openCountRow = await db
+      .prepare("SELECT COUNT(*) AS cnt FROM leads WHERE tenant_id = ? AND owner_rep_id = ? AND status NOT IN ('won', 'lost')")
+      .bind(tid, repId)
+      .first();
+    reassignedCount = Number(openCountRow?.cnt || 0);
+    statements.push(
+      db
+        .prepare(
+          "UPDATE leads SET owner_rep_id = ?, assigned_to = ?, updated_at = ? WHERE tenant_id = ? AND owner_rep_id = ? AND status NOT IN ('won', 'lost')"
+        )
+        .bind(targetId, targetName, utcNowIso(), tid, repId)
+    );
+  }
+  if (statements.length) await db.batch(statements);
+  if (deactivating) {
+    // Best-effort cleanup of any pending password-reset tokens for revoked rep accounts.
+    await db
+      .prepare(
+        'DELETE FROM password_reset_tokens WHERE user_id IN (SELECT id FROM users WHERE tenant_id = ? AND rep_id = ?)'
+      )
+      .bind(tid, repId)
+      .run()
+      .catch(() => {});
+  }
   const reps = await listSalesReps(db, tid);
-  return reps.find((r) => r.id === repId) || null;
+  const updated = reps.find((r) => r.id === repId) || null;
+  if (updated && deactivating) {
+    updated.sessions_revoked = true;
+    updated.reassigned_leads = reassignedCount;
+  }
+  return updated;
 }
 
 async function pickRepForTime(db, tenantId, isoTimestamp) {
@@ -470,7 +528,9 @@ export async function getSession(db, token) {
               u.username, u.full_name, u.role, COALESCE(u.rep_id, '') AS rep_id
        FROM sessions s
        JOIN users u ON u.id = s.user_id AND u.tenant_id = s.tenant_id
-       WHERE s.token = ? AND s.expires_at > ?`
+       LEFT JOIN sales_reps r ON r.id = u.rep_id AND r.tenant_id = u.tenant_id
+       WHERE s.token = ? AND s.expires_at > ?
+         AND (u.rep_id IS NULL OR u.rep_id = '' OR COALESCE(r.active, 1) = 1)`
     )
     .bind(token, now)
     .first();
