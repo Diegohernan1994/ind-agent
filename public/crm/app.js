@@ -343,20 +343,48 @@
 
   // ---------- Tabs ----------
 
-  function switchTab(tab) {
+  function switchTab(tab, opts = {}) {
     if (!TAB_TITLE_KEYS[tab] || (!isAdminRole() && !['rep-panels','leads','tasks','pipeline','overview','support'].includes(tab))) return;
     closeAgentPopover();
     if (tab !== 'agent' && (state.recording || recognition || micPending)) {
       chatTurn++;
       stopDictation();
     }
+    const clickingSameRepPanels = tab === 'rep-panels' && state.activeTab === 'rep-panels' && !opts.keepRepPanel && isAdminRole();
     state.activeTab = tab;
     updateAgentHeader();
     $('#page-title').textContent = t(TAB_TITLE_KEYS[tab]);
     $$('.nav-item').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
     $$('.tab-panel').forEach((panel) => panel.classList.toggle('active', panel.id === `tab-${tab}`));
+    if (clickingSameRepPanels && state.activeRepPanelId) {
+      closeRepPanel({ pushHistory: true });
+    }
+    if (!opts.fromPopState && window.history?.pushState) {
+      const nextHash = `#${tab}`;
+      if (window.location.hash !== nextHash) {
+        window.history.pushState({ tab, repId: tab === 'rep-panels' ? (state.activeRepPanelId || '') : '' }, '', `${window.location.pathname}${window.location.search}${nextHash}`);
+      }
+    }
     closeMenu();
   }
+
+  window.addEventListener('popstate', (event) => {
+    const st = event.state;
+    if (st && st.tab === 'rep-panels' && st.repId) {
+      switchTab('rep-panels', { fromPopState: true, keepRepPanel: true });
+      openRepPanel(st.repId, st.subView || '', { fromPopState: true });
+      return;
+    }
+    if (state.activeRepPanelId && isAdminRole()) {
+      closeRepPanel({ pushHistory: false });
+    }
+    const hashTab = (window.location.hash || '').replace('#', '');
+    if (st?.tab && TAB_TITLE_KEYS[st.tab]) {
+      switchTab(st.tab, { fromPopState: true });
+    } else if (hashTab && TAB_TITLE_KEYS[hashTab]) {
+      switchTab(hashTab, { fromPopState: true });
+    }
+  });
 
   $$('.nav-item').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
   $$('[data-jump-tab]').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.jumpTab)));
@@ -2409,7 +2437,20 @@
     }
   }
 
-  async function openRepPanel(repId, initialView = '') {
+  function closeRepPanel(opts = {}) {
+    const { pushHistory = true } = opts;
+    state.activeRepPanelId = '';
+    const chatView = $('#rep-panel-chat-view');
+    const overview = $('#rep-panels-overview');
+    if (chatView) chatView.hidden = true;
+    if (overview) overview.hidden = false;
+    if (pushHistory && window.history?.pushState) {
+      window.history.pushState({ tab: 'rep-panels', repId: '' }, '', `${window.location.pathname}${window.location.search}#rep-panels`);
+    }
+    loadRepPanels();
+  }
+
+  async function openRepPanel(repId, initialView = '', opts = {}) {
     const panel = state.repPanels.find((r) => r.id === repId);
     if (!panel) return;
     if(state.activeRepPanelId!==repId) {
@@ -2421,12 +2462,17 @@
     const chatView = $('#rep-panel-chat-view');
     const backBtn = $('#rp-back-btn');
     const admin = isAdminRole();
+    const subView = initialView || (admin ? 'timeline' : 'desk');
     if (overview) overview.hidden = true;
     if (chatView) chatView.hidden = false;
     if (backBtn) backBtn.hidden = !admin;
 
+    if (!opts.fromPopState && admin && window.history?.pushState) {
+      window.history.pushState({ tab: 'rep-panels', repId, subView }, '', `${window.location.pathname}${window.location.search}#rep-panels/${encodeURIComponent(repId)}`);
+    }
+
     renderRepPanelHeader(panel);
-    setRepSubView(initialView || (admin ? 'timeline' : 'desk'));
+    setRepSubView(subView);
     await refreshRepPanelActivity(repId, { preserveChat: false });
   }
 
@@ -2496,10 +2542,7 @@
   }
 
   $('#rp-back-btn')?.addEventListener('click', () => {
-    state.activeRepPanelId = '';
-    $('#rep-panel-chat-view').hidden = true;
-    $('#rep-panels-overview').hidden = false;
-    loadRepPanels();
+    closeRepPanel({ pushHistory: true });
   });
 
   $('#rp-manage-login-btn')?.addEventListener('click', () => {

@@ -539,7 +539,7 @@ tbody tr.clickable:hover { background: #fff8f5; }
 
 .rp-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
   gap: 16px;
   margin-top: 12px;
 }
@@ -667,13 +667,26 @@ tbody tr.clickable:hover { background: #fff8f5; }
 }
 
 .rp-card-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: auto;
 }
 
+.rp-card-actions .btn {
+  width: 100%;
+  min-width: 0;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  line-height: 1.25;
+  padding: 9px 10px;
+}
+
 .rp-card-actions .btn.primary {
-  flex: 1;
+  grid-column: 1 / -1;
 }
 
 /* Individual Rep Indie AI Panel */
