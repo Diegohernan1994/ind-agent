@@ -336,7 +336,7 @@
     state.selectedLeadId = null;
     $('#lead-drawer').hidden = true;
     resetConversation();
-    selectResponseMode('swift');
+    selectResponseMode('auto');
     $('#copilot-autospeak').checked = false;
     await checkAuth();
   });
@@ -1253,7 +1253,18 @@
   const agentInput = $('#copilot-input');
   const chatShortcut = $('#open-copilot-top');
   const resetDialog = $('#agent-reset');
-  let responseMode = 'swift';
+  let responseMode = 'auto';
+
+  function detectResponseMode(question) {
+    const q = String(question || '').toLowerCase();
+    if (/\b(fuente|source|auditar|audit|verificar|verify|timestamp|hora exacta|de d[oó]nde|where does|exact time|last updated|cu[aá]ndo se actualiz)\b/.test(q)) {
+      return 'scholar';
+    }
+    if (/\b(desglose|breakdown|detallado|detailed|reporte|report|resumen|summary|comparar|compare|por etapa|by stage|por vendedor|by rep|m[eé]tricas|metrics|anal[ií]ticas|analytics|c[oó]mo vamos|how are we doing)\b/.test(q)) {
+      return 'deep';
+    }
+    return 'swift';
+  }
   let popoverTrigger = null;
 
   function updateAgentHeader() {
@@ -1792,8 +1803,9 @@
       }
       const context = state.chatContext;
       state.chatContext = null;
+      const effectiveMode = responseMode === 'auto' ? detectResponseMode(clean) : responseMode;
       const { res, data } = await api('/api/crm/copilot/chat', {
-        method: 'POST', body: JSON.stringify({ question: clean, context, lang: window.SwiftI18n.getLang(), responseMode }),
+        method: 'POST', body: JSON.stringify({ question: clean, context, lang: window.SwiftI18n.getLang(), responseMode: effectiveMode }),
       });
       if (session !== state.csrfToken) return;
       if (!res.ok || !data?.ok) return chatReply(t('copilot_err'));
@@ -1817,7 +1829,7 @@
       const suggestedTab = data.suggestedTab ?? data.suggested_tab ?? '';
       const learnedMemories = Array.isArray(data.learned_memories) ? data.learned_memories : [];
       const reminder = f ? '\n\n' + (f.review ? promptFor(f) : say('Pendiente · ', 'Pending · ') + promptFor(f)) : '';
-      appendCopilotMsg('assistant', replyText + reminder, suggestedTab, responseMode === 'scholar' && data.mode !== 'guide', learnedMemories);
+      appendCopilotMsg('assistant', replyText + reminder, suggestedTab, effectiveMode === 'scholar' && data.mode !== 'guide', learnedMemories);
       if ($('#copilot-autospeak').checked && replyText) speakText(replyText, true);
     } catch {
       chatReply(t('copilot_err'));

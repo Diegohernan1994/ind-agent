@@ -242,7 +242,7 @@
                     <button type="button" id="agent-add" class="agent-tool" data-i18n-label="agent_actions" aria-expanded="false" aria-controls="agent-actions"><svg class="crm-icon" aria-hidden="true"><use href="#ci-plus"/></svg></button>
                     <span class="tool-rule" aria-hidden="true"></span>
                     <button type="button" id="agent-mode" class="agent-tool" aria-expanded="false" aria-controls="agent-modes">
-                      <svg class="crm-icon agent-mode-icon" aria-hidden="true"><use href="#ci-bolt"/></svg><span>Indie</span><svg class="crm-icon" aria-hidden="true"><use href="#ci-down"/></svg>
+                      <svg class="crm-icon agent-mode-icon" aria-hidden="true"><use href="#ci-bolt"/></svg><span>Auto</span><svg class="crm-icon" aria-hidden="true"><use href="#ci-down"/></svg>
                     </button>
                     <span id="agent-status" role="status" aria-live="polite"></span>
                     <button type="button" class="agent-tool mic-btn" id="copilot-mic-btn" data-i18n-label="btn_mic" aria-pressed="false"><svg class="crm-icon" aria-hidden="true"><use href="#ci-mic"/></svg></button>
@@ -269,14 +269,17 @@
               </div>
               <div id="agent-modes" class="agent-popover" role="group" aria-labelledby="agent-mode-title" hidden>
                 <strong id="agent-mode-title" data-i18n="agent_modes">Answer mode</strong>
-                <button type="button" data-mode="swift" aria-pressed="true">
-                  <svg class="crm-icon" aria-hidden="true"><use href="#ci-bolt"/></svg><span>Indie<small data-i18n="agent_swift"></small></span><svg class="crm-icon" aria-hidden="true"><use href="#ci-check"/></svg>
+                <button type="button" data-mode="auto" aria-pressed="true">
+                  <svg class="crm-icon" aria-hidden="true"><use href="#ci-bolt"/></svg><span><b data-i18n="agent_auto_label">Auto (Recommended)</b><small data-i18n="agent_auto"></small></span><svg class="crm-icon" aria-hidden="true"><use href="#ci-check"/></svg>
+                </button>
+                <button type="button" data-mode="swift" aria-pressed="false">
+                  <svg class="crm-icon" aria-hidden="true"><use href="#ci-bolt"/></svg><span><b data-i18n="agent_swift_label">Quick</b><small data-i18n="agent_swift"></small></span><svg class="crm-icon" aria-hidden="true"><use href="#ci-check"/></svg>
                 </button>
                 <button type="button" data-mode="deep" aria-pressed="false">
-                  <svg class="crm-icon" aria-hidden="true"><use href="#ci-layers"/></svg><span>Deep<small data-i18n="agent_deep"></small></span><svg class="crm-icon" aria-hidden="true"><use href="#ci-check"/></svg>
+                  <svg class="crm-icon" aria-hidden="true"><use href="#ci-layers"/></svg><span><b data-i18n="agent_deep_label">Detailed</b><small data-i18n="agent_deep"></small></span><svg class="crm-icon" aria-hidden="true"><use href="#ci-check"/></svg>
                 </button>
                 <button type="button" data-mode="scholar" aria-pressed="false">
-                  <svg class="crm-icon" aria-hidden="true"><use href="#ci-book"/></svg><span>Scholar<small data-i18n="agent_scholar"></small></span><svg class="crm-icon" aria-hidden="true"><use href="#ci-check"/></svg>
+                  <svg class="crm-icon" aria-hidden="true"><use href="#ci-book"/></svg><span><b data-i18n="agent_scholar_label">Verified (With source)</b><small data-i18n="agent_scholar"></small></span><svg class="crm-icon" aria-hidden="true"><use href="#ci-check"/></svg>
                 </button>
               </div>
               <dialog id="agent-reset" aria-labelledby="agent-reset-title">
