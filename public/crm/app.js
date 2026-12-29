@@ -3223,7 +3223,7 @@
     const { data } = await api('/api/crm/support');
     if (!data?.ok) return;
     const dest = $('#support-dest-label');
-    if (dest) dest.textContent = t('support_sub', { email: data.supportEmail || 'info@indconstruction.com' });
+    if (dest) dest.textContent = t('support_sub');
     clear(list);
     const tickets = data.tickets || [];
     if (!tickets.length) {

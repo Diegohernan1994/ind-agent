@@ -923,10 +923,9 @@ export async function onRequest(context) {
 
   // Support Reports & Screenshots
   if (method === 'GET' && route === 'support') {
-    const tickets = await listSupportTickets(db, tid, 30, isAdmin ? '' : session.user_id);
-    const supportEmail = getEnv(env, 'SUPPORT_EMAIL') || 'info@indconstruction.com';
-    const emailEnabled = Boolean(getEnv(env, 'RESEND_API_KEY'));
-    return jsonResponse(request, 200, { ok: true, supportEmail, emailEnabled, tickets });
+    const tickets = await listSupportTickets(db, tid, 50, isAdmin ? '' : session.user_id);
+    const emailEnabled = Boolean(getEnv(env, 'RESEND_API_KEY') && getEnv(env, 'SUPPORT_EMAIL'));
+    return jsonResponse(request, 200, { ok: true, emailEnabled, tickets });
   }
 
   if (method === 'POST' && route === 'support') {
@@ -949,14 +948,14 @@ export async function onRequest(context) {
       attachments.push({ name, type: match[1], dataUrl, base64: match[2] });
     }
 
-    const supportEmail = getEnv(env, 'SUPPORT_EMAIL') || 'info@indconstruction.com';
+    const supportEmail = getEnv(env, 'SUPPORT_EMAIL') || '';
     const resendKey = getEnv(env, 'RESEND_API_KEY');
     const fromEmail = getEnv(env, 'SUPPORT_FROM_EMAIL') || 'IND AI Desk Support <onboarding@resend.dev>';
     const reporterName = session.full_name || session.username;
 
     let emailSent = false;
     let emailError = '';
-    if (resendKey) {
+    if (resendKey && supportEmail) {
       const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       try {
         const res = await fetch('https://api.resend.com/emails', {
