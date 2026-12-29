@@ -501,6 +501,20 @@
     return el('span', { class: `score-badge ${scoreClass(n)}` }, `${n}/100`);
   }
 
+  function formatOverdueLabel(lead) {
+    const raw = lead?.created_at;
+    const ms = raw ? Date.now() - new Date(raw).getTime() : NaN;
+    if (!Number.isFinite(ms) || ms <= 0) return t('badge_overdue');
+    const totalMin = Math.floor(ms / 60000);
+    const days = Math.floor(totalMin / 1440);
+    const hours = Math.floor((totalMin % 1440) / 60);
+    const mins = totalMin % 60;
+    const suffix = window.SwiftI18n?.getLang?.() === 'en' ? 'overdue' : 'sin contactar';
+    if (days > 0) return `${days}d ${hours}h ${suffix}`;
+    if (hours > 0) return `${hours}h ${mins}m ${suffix}`;
+    return `${Math.max(1, mins)}m ${suffix}`;
+  }
+
   function renderOverviewLeads() {
     const tbody = $('#overview-leads-body');
     clear(tbody);
@@ -510,7 +524,7 @@
       const leadTd = el('td');
       leadTd.append(el('span', {}, lead.name));
       if (lead.is_overdue) {
-        leadTd.append(' ', el('span', { class: 'badge overdue' }, t('badge_overdue')));
+        leadTd.append(' ', el('span', { class: 'badge overdue' }, formatOverdueLabel(lead)));
       }
       tr.append(
         leadTd,
@@ -552,7 +566,7 @@
       const nameTd = el('td');
       const nameRow = el('div');
       nameRow.append(el('strong', {}, lead.name));
-      if (lead.is_overdue) nameRow.append(' ', el('span', { class: 'badge overdue' }, t('badge_overdue')));
+      if (lead.is_overdue) nameRow.append(' ', el('span', { class: 'badge overdue' }, formatOverdueLabel(lead)));
       nameTd.append(
         nameRow,
         el('div', { class: 'muted' }, [lead.email, lead.phone].filter(Boolean).join(' · ') || t('no_contact_info'))
@@ -658,7 +672,7 @@
         card.addEventListener('click', () => openLeadDrawer(lead.id));
         const topRow = el('div', { class: 'drawer-badges' });
         topRow.append(el('strong', {}, lead.name), makeScoreBadge(lead.lead_score));
-        if (lead.is_overdue) topRow.append(el('span', { class: 'badge overdue' }, t('badge_overdue')));
+        if (lead.is_overdue) topRow.append(el('span', { class: 'badge overdue' }, formatOverdueLabel(lead)));
         card.append(
           topRow,
           el('span', { class: 'muted' }, lead.company || lead.interest || sourceLabel(lead.source))
@@ -727,7 +741,9 @@
     const scoreBadge = $('#drawer-score-badge');
     scoreBadge.textContent = `${Number(lead.lead_score || 0)}/100`;
     scoreBadge.className = `score-badge ${scoreClass(lead.lead_score)}`;
-    $('#drawer-overdue-badge').hidden = !lead.is_overdue;
+    const drawerOverdue = $('#drawer-overdue-badge');
+    drawerOverdue.hidden = !lead.is_overdue;
+    if (lead.is_overdue) drawerOverdue.textContent = formatOverdueLabel(lead);
     $('#drawer-name').textContent = lead.name;
     $('#drawer-company').textContent = [lead.company, lead.city].filter(Boolean).join(' · ') || t('no_company');
 
