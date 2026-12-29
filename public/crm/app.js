@@ -224,6 +224,7 @@
       populateTaskLeadSelect();
       renderRepPanelsGrid();
       renderConversationsList();
+      if (state.activeTab === 'audit') void loadAuditLogs();
       if (state.activeRepPanelId && !$('#rep-panel-chat-view')?.hidden) {
         const activePanel = state.repPanels.find((r) => r.id === state.activeRepPanelId);
         if (activePanel) {
@@ -3295,7 +3296,7 @@
     clear(tbody);
     if (!res.ok || !data?.ok || !Array.isArray(data.logs) || !data.logs.length) {
       const tr = el('tr');
-      const td = el('td', { colspan: '4', class: 'muted' }, t('audit_empty'));
+      const td = el('td', { colspan: '4', class: 'muted', 'data-i18n': 'audit_empty' }, t('audit_empty'));
       tr.appendChild(td);
       tbody.appendChild(tr);
       return;
