@@ -302,7 +302,7 @@
                     <p class="muted" id="rp-subtitle" data-i18n="rp_sub_admin">Monitor, manage logins, and open each sales rep's individual Indie AI panel.</p>
                   </div>
                   <div class="rep-overview-actions">
-                    <button type="button" class="btn primary small" id="rp-add-rep-btn" hidden>+ Agregar Vendedor</button>
+                    <button type="button" class="btn primary small" id="rp-add-rep-btn" data-i18n="rp_btn_add_rep" hidden>+ Add Sales Rep</button>
                   </div>
                 </div>
                 <button type="button" class="btn ghost small" id="review-memories" data-i18n="review_memories" hidden>Memoria y privacidad</button>
@@ -323,9 +323,9 @@
                 </div>
                 <div class="rp-panel-head-right">
                   <span class="badge off-shift" id="rp-active-shift">--</span>
-                  <button type="button" class="btn ghost small" id="rp-export-pdf-btn" hidden>Exportar PDF</button>
+                  <button type="button" class="btn ghost small" id="rp-export-pdf-btn" data-i18n="rp_btn_export_pdf" hidden>Export PDF</button>
                   <button type="button" class="btn ghost small" id="rp-manage-login-btn" data-i18n="rp_btn_login">Login</button>
-                  <button type="button" class="btn ghost small danger-outline" id="rp-toggle-access-btn" hidden>Revocar acceso</button>
+                  <button type="button" class="btn ghost small danger-outline" id="rp-toggle-access-btn" data-i18n="rp_btn_revoke_access" hidden>Revoke Access</button>
                   <button type="button" class="btn ghost small" id="rp-archive" data-i18n="rp_archive" hidden>Archivo</button>
                   <button type="button" class="btn ghost small" id="rp-reset-chat-btn" data-i18n="rp_btn_reset">Reset chat</button>
                 </div>
@@ -426,43 +426,43 @@
             <dialog id="rep-create-modal" class="rp-dialog" aria-labelledby="rp-create-title">
               <form id="rep-create-form" class="rp-dialog-form">
                 <div class="rp-dialog-head">
-                  <h3 id="rp-create-title">Agregar nuevo vendedor</h3>
+                  <h3 id="rp-create-title" data-i18n="rp_create_title">Add New Sales Rep</h3>
                   <button type="button" class="btn ghost small" id="rp-create-close">✕</button>
                 </div>
-                <p class="muted" id="rp-create-desc">Crea un nuevo vendedor con su propio escritorio IA, leads, Kanban y tareas. El dueño podrá supervisarlo y exportar sus chats en PDF.</p>
+                <p class="muted" id="rp-create-desc" data-i18n="rp_create_desc">Create a new sales rep with their own AI desk, leads, Kanban, and tasks. Only the owner can supervise and export their chats to PDF.</p>
                 <div class="field">
-                  <label for="rp-create-name">Nombre completo</label>
-                  <input id="rp-create-name" name="name" required maxlength="120" autocomplete="off" placeholder="Ej. Sofia Ramirez" />
+                  <label for="rp-create-name" data-i18n="rp_create_name_label">Full Name</label>
+                  <input id="rp-create-name" name="name" required maxlength="120" autocomplete="off" data-i18n-ph="rp_create_name_ph" placeholder="e.g. Sofia Ramirez" />
                 </div>
                 <div class="field">
-                  <label for="rp-create-email">Email</label>
+                  <label for="rp-create-email" data-i18n="rp_create_email_label">Email</label>
                   <input id="rp-create-email" name="email" type="email" required maxlength="254" autocomplete="off" placeholder="sofia@indconstruction.com" />
                 </div>
                 <div class="field">
-                  <label for="rp-create-phone">Teléfono</label>
+                  <label for="rp-create-phone" data-i18n="rp_create_phone_label">Phone</label>
                   <input id="rp-create-phone" name="phone" type="tel" maxlength="40" autocomplete="off" placeholder="+1 (818) 555-0105" />
                 </div>
                 <div class="field">
-                  <label for="rp-create-shift">Turno (hora de California)</label>
+                  <label for="rp-create-shift" data-i18n="rp_create_shift_label">Shift (California Time)</label>
                   <select id="rp-create-shift" name="shift">
-                    <option value="morning">Mañana (08:00–14:00 PT)</option>
-                    <option value="afternoon">Tarde (14:00–21:00 PT)</option>
+                    <option value="morning" data-i18n="rp_shift_morning">Morning (08:00–14:00 PT)</option>
+                    <option value="afternoon" data-i18n="rp_shift_afternoon">Afternoon (14:00–21:00 PT)</option>
                   </select>
                 </div>
                 <hr class="rp-dialog-sep" />
-                <p class="muted" style="font-size:12px;margin:0">Acceso inicial (opcional — también puedes crearlo luego):</p>
+                <p class="muted" style="font-size:12px;margin:0" data-i18n="rp_create_auth_hint">Initial login (optional — you can also set it later):</p>
                 <div class="field">
-                  <label for="rp-create-username">Usuario</label>
+                  <label for="rp-create-username" data-i18n="rp_create_username_label">Username</label>
                   <input id="rp-create-username" name="username" minlength="3" maxlength="80" autocomplete="off" placeholder="sofia" />
                 </div>
                 <div class="field">
-                  <label for="rp-create-password">Contraseña (mín. 8 caracteres)</label>
+                  <label for="rp-create-password" data-i18n="rp_create_password_label">Password (min. 8 chars)</label>
                   <input id="rp-create-password" name="password" type="password" minlength="8" autocomplete="new-password" placeholder="••••••••" />
                 </div>
                 <output id="rp-create-error" class="form-error" aria-live="polite"></output>
                 <div class="rp-dialog-actions">
-                  <button type="button" class="btn ghost small" id="rp-create-cancel">Cancelar</button>
-                  <button type="submit" class="btn primary small">Crear vendedor</button>
+                  <button type="button" class="btn ghost small" id="rp-create-cancel" data-i18n="agent_back">Cancel</button>
+                  <button type="submit" class="btn primary small" data-i18n="rp_create_submit">Create Sales Rep</button>
                 </div>
               </form>
             </dialog>
@@ -471,20 +471,20 @@
             <dialog id="rep-deactivate-modal" class="rp-dialog" aria-labelledby="rp-deactivate-title">
               <form id="rep-deactivate-form" class="rp-dialog-form">
                 <div class="rp-dialog-head">
-                  <h3 id="rp-deactivate-title">Revocar acceso del vendedor</h3>
+                  <h3 id="rp-deactivate-title" data-i18n="rp_deactivate_title">Revoke Sales Rep Access</h3>
                   <button type="button" class="btn ghost small" id="rp-deactivate-close">✕</button>
                 </div>
                 <p class="muted" id="rp-deactivate-desc"></p>
                 <input type="hidden" id="rp-deactivate-rep-id" name="rep_id" />
                 <div class="field">
-                  <label for="rp-reassign-select">Reasignar sus leads abiertos a:</label>
+                  <label for="rp-reassign-select" data-i18n="rp_reassign_label">Reassign open leads to:</label>
                   <select id="rp-reassign-select" name="reassign_to"></select>
-                  <small class="muted">Sus sesiones activas se cerrarán inmediatamente y no podrá iniciar sesión ni usar su agente IA.</small>
+                  <small class="muted" data-i18n="rp_reassign_hint">All active sessions will close immediately and they will no longer be able to log in or use their AI agent.</small>
                 </div>
                 <output id="rp-deactivate-error" class="form-error" aria-live="polite"></output>
                 <div class="rp-dialog-actions">
-                  <button type="button" class="btn ghost small" id="rp-deactivate-cancel">Cancelar</button>
-                  <button type="submit" class="btn danger small">Confirmar baja y revocar</button>
+                  <button type="button" class="btn ghost small" id="rp-deactivate-cancel" data-i18n="agent_back">Cancel</button>
+                  <button type="submit" class="btn danger small" data-i18n="rp_deactivate_submit">Confirm &amp; Revoke Access</button>
                 </div>
               </form>
             </dialog>
