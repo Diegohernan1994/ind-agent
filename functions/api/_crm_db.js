@@ -1897,3 +1897,86 @@ export async function getRepActivitySnapshot(db, tenantId, repId, page = 1) {
     timeline: timeline.slice(0, 120),
   };
 }
+
+let auditTableReady = false;
+export async function ensureAuditLogTable(db) {
+  if (auditTableReady || !db) return;
+  await db.batch([
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS crm_audit_logs (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL,
+        actor_role TEXT NOT NULL,
+        actor_name TEXT NOT NULL,
+        actor_id TEXT DEFAULT '',
+        action TEXT NOT NULL,
+        target_type TEXT DEFAULT '',
+        target_id TEXT DEFAULT '',
+        summary TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`
+    ),
+    db.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant_time ON crm_audit_logs (tenant_id, created_at DESC)'
+    ),
+  ]).catch(() => {});
+  auditTableReady = true;
+}
+
+export async function logAuditEvent(db, tenantId, entry) {
+  try {
+    const tid = requireTenant(tenantId);
+    await ensureAuditLogTable(db);
+    const id = `aud_${generateToken(10)}`;
+    const actorRole = sanitizeEnum(entry?.actor_role || 'owner', ['owner', 'admin', 'rep', 'system'], 'owner');
+    const actorName = sanitizeText(entry?.actor_name || 'Owner', 120) || 'Owner';
+    const actorId = sanitizeText(entry?.actor_id || '', 120);
+    const action = sanitizeText(entry?.action || 'event', 80);
+    const targetType = sanitizeText(entry?.target_type || '', 40);
+    const targetId = sanitizeText(entry?.target_id || '', 120);
+    const summary = sanitizeText(entry?.summary || action, 500);
+    await db
+      .prepare(
+        `INSERT INTO crm_audit_logs (id, tenant_id, actor_role, actor_name, actor_id, action, target_type, target_id, summary, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(id, tid, actorRole, actorName, actorId, action, targetType, targetId, summary, utcNowIso())
+      .run();
+  } catch {
+    // Best-effort audit logging: never block primary CRM actions.
+  }
+}
+
+export async function listAuditLogs(db, tenantId, opts = {}) {
+  const tid = requireTenant(tenantId);
+  await ensureAuditLogTable(db);
+  const roleFilter = String(opts.actorRole || '').toLowerCase();
+  const search = sanitizeText(opts.search || '', 100).toLowerCase();
+  const limit = Math.max(10, Math.min(300, Number(opts.limit || 120)));
+
+  const where = ['tenant_id = ?'];
+  const params = [tid];
+  if (roleFilter === 'owner') {
+    where.push("actor_role IN ('owner', 'admin')");
+  } else if (roleFilter === 'rep') {
+    where.push("actor_role = 'rep'");
+  }
+  if (search) {
+    where.push('(LOWER(actor_name) LIKE ? OR LOWER(action) LIKE ? OR LOWER(summary) LIKE ?)');
+    const like = `%${search}%`;
+    params.push(like, like, like);
+  }
+  params.push(limit);
+
+  const res = await db
+    .prepare(
+      `SELECT id, actor_role, actor_name, actor_id, action, target_type, target_id, summary, created_at
+       FROM crm_audit_logs
+       WHERE ${where.join(' AND ')}
+       ORDER BY created_at DESC
+       LIMIT ?`
+    )
+    .bind(...params)
+    .all();
+  return res?.results || [];
+}

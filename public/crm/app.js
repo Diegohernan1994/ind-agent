@@ -43,6 +43,7 @@
     'web-analytics': 'nav_web_analytics',
     webhooks: 'nav_webhooks',
     tasks: 'nav_tasks',
+    audit: 'nav_audit',
     support: 'nav_support',
   };
 
@@ -359,6 +360,7 @@
     if (clickingSameRepPanels && state.activeRepPanelId) {
       closeRepPanel({ pushHistory: true });
     }
+    if (tab === 'audit') loadAuditLogs();
     if (!opts.fromPopState && window.history?.pushState) {
       const nextHash = `#${tab}`;
       if (window.location.hash !== nextHash) {
@@ -3279,6 +3281,46 @@
       renderSupportPreviews();
     });
   }
+
+  async function loadAuditLogs() {
+    if (!isAdminRole()) return;
+    const tbody = $('#audit-log-body');
+    if (!tbody) return;
+    const role = $('#audit-role-filter')?.value || '';
+    const search = $('#audit-search-input')?.value?.trim() || '';
+    const qs = new URLSearchParams();
+    if (role) qs.set('role', role);
+    if (search) qs.set('search', search);
+    const { res, data } = await api(`/api/crm/audit-logs${qs.toString() ? `?${qs}` : ''}`);
+    clear(tbody);
+    if (!res.ok || !data?.ok || !Array.isArray(data.logs) || !data.logs.length) {
+      const tr = el('tr');
+      const td = el('td', { colspan: '4', class: 'muted' }, t('audit_empty'));
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    for (const row of data.logs) {
+      const tr = el('tr');
+      const roleTag = row.actor_role === 'rep' ? say('Vendedor', 'Rep') : say('Dueño', 'Owner');
+      const actorTd = el('td');
+      actorTd.append(
+        el('span', { class: `badge ${row.actor_role === 'rep' ? 'off-shift' : 'on-shift'}` }, roleTag),
+        document.createTextNode(` ${row.actor_name || ''}`)
+      );
+      tr.append(
+        el('td', { class: 'muted' }, formatPtAndUtc(row.created_at)),
+        actorTd,
+        el('td', {}, row.action || ''),
+        el('td', {}, row.summary || '')
+      );
+      tbody.appendChild(tr);
+    }
+  }
+
+  $('#audit-role-filter')?.addEventListener('change', loadAuditLogs);
+  $('#audit-search-input')?.addEventListener('input', loadAuditLogs);
+  $('#audit-refresh-btn')?.addEventListener('click', loadAuditLogs);
 
   async function loadSupport() {
     const list = $('#support-list');

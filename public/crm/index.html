@@ -127,6 +127,7 @@
           <button type="button" class="nav-item" data-tab="web-analytics"><svg class="crm-icon" aria-hidden="true"><use href="#ci-web"/></svg><span data-i18n="nav_web_analytics">Web Analytics</span></button>
           <button type="button" class="nav-item" data-tab="webhooks"><svg class="crm-icon" aria-hidden="true"><use href="#ci-hooks"/></svg><span data-i18n="nav_webhooks">Webhooks &amp; Setup</span></button>
           <button type="button" class="nav-item" data-tab="tasks"><svg class="crm-icon" aria-hidden="true"><use href="#ci-tasks"/></svg><span data-i18n="nav_tasks">Tasks &amp; Follow-Ups</span></button>
+          <button type="button" class="nav-item" data-tab="audit"><svg class="crm-icon" aria-hidden="true"><use href="#ci-shield"/></svg><span data-i18n="nav_audit">Audit Log</span></button>
           <button type="button" class="nav-item" data-tab="support"><svg class="crm-icon" aria-hidden="true"><use href="#ci-support"/></svg><span data-i18n="nav_support">Support</span></button>
         </nav>
 
@@ -876,6 +877,40 @@
             <div class="card">
               <div class="card-head"><h2 data-i18n="card_all_tasks">All Tasks</h2></div>
               <div id="tasks-list" class="tasks-list"></div>
+            </div>
+          </section>
+
+          <!-- TAB: OWNER-ONLY AUDIT LOG -->
+          <section class="tab-panel" id="tab-audit">
+            <div class="card">
+              <div class="card-head rep-overview-head">
+                <div>
+                  <h2 data-i18n="audit_title">Activity &amp; Audit Log</h2>
+                  <p class="muted" data-i18n="audit_sub">Chronological log of every action performed by the owner and sales reps.</p>
+                </div>
+                <div class="toolbar">
+                  <select id="audit-role-filter" aria-label="Filter by actor">
+                    <option value="" data-i18n="audit_filter_all">All actors</option>
+                    <option value="owner" data-i18n="audit_filter_owner">Owner only</option>
+                    <option value="rep" data-i18n="audit_filter_rep">Sales reps only</option>
+                  </select>
+                  <input id="audit-search-input" type="search" data-i18n-ph="audit_search_ph" placeholder="Search action, actor, or detail..." />
+                  <button type="button" class="btn ghost small" id="audit-refresh-btn" data-i18n="btn_refresh">Refresh</button>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-i18n="audit_col_time">Date / Time (PT · UTC)</th>
+                      <th data-i18n="audit_col_actor">Actor</th>
+                      <th data-i18n="audit_col_action">Action</th>
+                      <th data-i18n="audit_col_detail">Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody id="audit-log-body"></tbody>
+                </table>
+              </div>
             </div>
           </section>
 

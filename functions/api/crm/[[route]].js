@@ -43,6 +43,8 @@ import {
   getSession,
   getTenant,
   getUserByUsername,
+  listAuditLogs,
+  logAuditEvent,
   getWebAnalytics,
   listLeads,
   listRecentCallClicks,
@@ -588,6 +590,18 @@ export async function onRequest(context) {
     return jsonResponse(request, 200, { ok: true, ...snapshot });
   }
 
+  // Owner-only Audit Log
+  if (method === 'GET' && route === 'audit-logs') {
+    if (!isAdmin) {
+      return jsonResponse(request, 403, { ok: false, error: 'Only the business owner can view the audit log.' });
+    }
+    const actorRole = url.searchParams.get('role') || '';
+    const search = url.searchParams.get('search') || '';
+    const limit = url.searchParams.get('limit') || '150';
+    const logs = await listAuditLogs(db, tid, { actorRole, search, limit });
+    return jsonResponse(request, 200, { ok: true, logs });
+  }
+
   if (method === 'GET' && segments[0] === 'rep-panels' && segments[1] && segments[2] === 'export') {
     if (!isAdmin) {
       return jsonResponse(request, 403, {
@@ -603,6 +617,15 @@ export async function onRequest(context) {
       listRepPanelMessages(db, tid, repId, 500, false),
       includeArchive ? listRepPanelMessages(db, tid, repId, 500, true) : Promise.resolve([]),
     ]);
+    await logAuditEvent(db, tid, {
+      actor_role: 'owner',
+      actor_name: session.full_name || session.username || 'Owner',
+      actor_id: session.user_id || '',
+      action: 'chat.export_pdf',
+      target_type: 'rep',
+      target_id: repId,
+      summary: `Exported AI chat transcript PDF for ${rep.name} (${activeMessages.length + archivedMessages.length} msgs).`,
+    });
     return jsonResponse(request, 200, {
       ok: true,
       rep,
@@ -735,6 +758,15 @@ export async function onRequest(context) {
     const error = await leadError(db, tid, payload);
     if (error) return jsonResponse(request, 400, { ok: false, error });
     const lead = await createLead(db, tid, { source: 'manual', ...payload });
+    await logAuditEvent(db, tid, {
+      actor_role: isAdmin ? 'owner' : 'rep',
+      actor_name: session.full_name || session.username || 'Owner',
+      actor_id: session.user_id || '',
+      action: 'lead.create',
+      target_type: 'lead',
+      target_id: lead?.id || '',
+      summary: `Created lead: ${lead?.name || payload.name || ''}${lead?.assigned_to ? ` → ${lead.assigned_to}` : ''}`,
+    });
     const emailNotify = await notifyLeadAssigned(db, env, tid, lead);
     return jsonResponse(request, 201, { ok: true, lead, assignmentEmailSent: emailNotify.sent });
   }
@@ -774,6 +806,18 @@ export async function onRequest(context) {
       const error = await leadError(db, tid, patch, leadId);
       if (error) return jsonResponse(request, 400, { ok: false, error });
       const updated = await updateLead(db, tid, leadId, patch, scope, session.username);
+      if (updated) {
+        const changes = Object.keys(patch).join(', ');
+        await logAuditEvent(db, tid, {
+          actor_role: isAdmin ? 'owner' : 'rep',
+          actor_name: session.full_name || session.username || 'Owner',
+          actor_id: session.user_id || '',
+          action: 'lead.update',
+          target_type: 'lead',
+          target_id: leadId,
+          summary: `Updated lead ${updated.name} (${changes || 'details'}${patch.status ? ` → ${patch.status}` : ''})`,
+        });
+      }
       let assignmentEmailSent = false;
       if (updated && updated.assigned_to && prev && updated.assigned_to !== prev.assigned_to) {
         const emailNotify = await notifyLeadAssigned(db, env, tid, updated);
@@ -865,6 +909,15 @@ export async function onRequest(context) {
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     try {
       const rep = await createSalesRep(db, tid, parsed.data);
+      await logAuditEvent(db, tid, {
+        actor_role: 'owner',
+        actor_name: session.full_name || session.username || 'Owner',
+        actor_id: session.user_id || '',
+        action: 'rep.create',
+        target_type: 'rep',
+        target_id: rep?.id || '',
+        summary: `Created sales rep: ${rep?.name || ''} (${rep?.email || ''})`,
+      });
       return jsonResponse(request, 201, { ok: true, rep });
     } catch (err) {
       return jsonResponse(request, 400, { ok: false, error: err?.message || 'Invalid sales rep.' });
@@ -880,6 +933,25 @@ export async function onRequest(context) {
       updated = await updateSalesRep(db, tid, segments[1], parsed.data);
     } catch (err) {
       return jsonResponse(request, 400, { ok: false, error: err?.message || 'Invalid sales rep.' });
+    }
+    if (updated) {
+      const action =
+        'active' in parsed.data ? (parsed.data.active ? 'rep.reactivate' : 'rep.revoke') : 'rep.update';
+      const detail =
+        action === 'rep.revoke'
+          ? `Revoked access for ${updated.name} (sessions closed, ${updated.reassigned_leads || 0} open leads reassigned).`
+          : action === 'rep.reactivate'
+            ? `Reactivated access for ${updated.name}.`
+            : `Updated sales rep ${updated.name}.`;
+      await logAuditEvent(db, tid, {
+        actor_role: 'owner',
+        actor_name: session.full_name || session.username || 'Owner',
+        actor_id: session.user_id || '',
+        action,
+        target_type: 'rep',
+        target_id: updated.id,
+        summary: detail,
+      });
     }
     return updated
       ? jsonResponse(request, 200, { ok: true, rep: updated })

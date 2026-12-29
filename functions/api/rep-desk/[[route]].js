@@ -23,6 +23,7 @@ import {
   getRepActivitySnapshot,
   getSession,
   listRepPanels,
+  logAuditEvent,
   notifyLeadAssigned,
   recordCallClick,
   updateLead,
@@ -158,12 +159,32 @@ export async function onRequest(context) {
     const lang = parsed.data.lang === 'en' ? 'en' : 'es';
 
     const result=await startRepTurn(db,env,TENANT_ID,rep,question,lang,actorName,actorId);
+    if (result) {
+      await logAuditEvent(db, TENANT_ID, {
+        actor_role: 'rep',
+        actor_name: rep.name,
+        actor_id: rep.id,
+        action: 'chat.send',
+        target_type: 'chat',
+        target_id: rep.id,
+        summary: `Asked Indie AI: "${sanitizeText(question, 120)}"`,
+      });
+    }
     return result ? jsonResponse(request,200,result) : jsonResponse(request,409,{ok:false,error:'Conversation changed.'});
   }
 
   // DELETE /api/rep-desk/:slug/messages
   if (method === 'DELETE' && action === 'messages') {
     const deleted = await clearRepPanelMessages(db, TENANT_ID, rep.id);
+    await logAuditEvent(db, TENANT_ID, {
+      actor_role: 'rep',
+      actor_name: rep.name,
+      actor_id: rep.id,
+      action: 'chat.reset',
+      target_type: 'chat',
+      target_id: rep.id,
+      summary: `Reset personal AI chat (${deleted} messages archived).`,
+    });
     return jsonResponse(request, 200, { ok: true, deleted });
   }
 
@@ -243,6 +264,17 @@ export async function onRequest(context) {
       if (fieldErr) return jsonResponse(request, 400, { ok: false, error: fieldErr });
       // assigned_to is intentionally ignored — rep cannot reassign leads
       const updated = await updateLead(db, TENANT_ID, subId, patch, rep.id);
+      if (updated) {
+        await logAuditEvent(db, TENANT_ID, {
+          actor_role: 'rep',
+          actor_name: rep.name,
+          actor_id: rep.id,
+          action: 'lead.update',
+          target_type: 'lead',
+          target_id: subId,
+          summary: `Updated lead ${updated.name} (${Object.keys(patch).join(', ')}${patch.status ? ` → ${patch.status}` : ''})`,
+        });
+      }
       return updated ? jsonResponse(request, 200, { ok: true, lead: updated }) : jsonResponse(request,409,{ok:false,error:'Assignment changed.'});
     }
 
@@ -252,11 +284,33 @@ export async function onRequest(context) {
       const body = sanitizeText(parsed.data.body || '', 2000);
       if (!body) return jsonResponse(request, 400, { ok: false, error: 'Note body is required.' });
       const note = await addLeadNote(db, TENANT_ID, subId, actorName, body, rep.id);
+      if (note) {
+        await logAuditEvent(db, TENANT_ID, {
+          actor_role: 'rep',
+          actor_name: rep.name,
+          actor_id: rep.id,
+          action: 'lead.note',
+          target_type: 'lead',
+          target_id: subId,
+          summary: `Added note on ${existing.name}: "${sanitizeText(body, 120)}"`,
+        });
+      }
       return note ? jsonResponse(request, 201, { ok: true, note }) : jsonResponse(request,409,{ok:false,error:'Assignment changed.'});
     }
 
     if (method === 'POST' && subAction === 'call-click') {
       const click = await recordCallClick(db, TENANT_ID, subId, actorName, rep.id);
+      if (click) {
+        await logAuditEvent(db, TENANT_ID, {
+          actor_role: 'rep',
+          actor_name: rep.name,
+          actor_id: rep.id,
+          action: 'lead.call_click',
+          target_type: 'lead',
+          target_id: subId,
+          summary: `Clicked Call on lead ${existing.name}.`,
+        });
+      }
       return click ? jsonResponse(request, 201, { ok: true, click }) :
         jsonResponse(request,409,{ok:false,error:'Assignment changed.'});
     }
@@ -267,6 +321,17 @@ export async function onRequest(context) {
       const ch = parsed.data.channel === 'sms' ? 'SMS' : 'Email';
       const summary = sanitizeText(parsed.data.summary || `Abrió ${ch} prellenado desde su cuenta personal.`, 400);
       const note = await addLeadNote(db, TENANT_ID, subId, `${actorName} (${ch})`, summary, rep.id);
+      if (note) {
+        await logAuditEvent(db, TENANT_ID, {
+          actor_role: 'rep',
+          actor_name: rep.name,
+          actor_id: rep.id,
+          action: 'lead.outreach',
+          target_type: 'lead',
+          target_id: subId,
+          summary: `Opened ${ch} outreach for ${existing.name}.`,
+        });
+      }
       return note ? jsonResponse(request, 201, { ok: true, note }) : jsonResponse(request,409,{ok:false,error:'Assignment changed.'});
     }
   }
@@ -307,6 +372,17 @@ export async function onRequest(context) {
       return jsonResponse(request, 400, { ok: false, error: 'Invalid task status.' });
     }
     const ok = await updateTask(db, TENANT_ID, subId, parsed.data.status, rep.id);
+    if (ok) {
+      await logAuditEvent(db, TENANT_ID, {
+        actor_role: 'rep',
+        actor_name: rep.name,
+        actor_id: rep.id,
+        action: 'task.update',
+        target_type: 'task',
+        target_id: subId,
+        summary: `Updated task status → ${parsed.data.status}.`,
+      });
+    }
     return ok ? jsonResponse(request, 200, { ok: true }) : jsonResponse(request, 404, { ok: false, error: 'Task not found.' });
   }
 
