@@ -687,6 +687,18 @@
           );
         }
         const actions = el('div', { class: 'kanban-card-actions' });
+        if (stage === 'new') {
+          const contactBtn = el(
+            'button',
+            { type: 'button', class: 'btn primary small' },
+            window.SwiftI18n?.getLang?.() === 'en' ? '✓ Contacted' : '✓ Contactado'
+          );
+          contactBtn.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            await markLeadContacted(lead.id, contactBtn);
+          });
+          actions.appendChild(contactBtn);
+        }
         const idx = activeStages.indexOf(stage);
         if (idx > 0) {
           const prevBtn = el('button', { type: 'button', class: 'btn ghost small' }, '←');
@@ -721,6 +733,36 @@
     }
   }
 
+  async function markLeadContacted(leadId, btn) {
+    if (!leadId) return;
+    if (btn) btn.disabled = true;
+    try {
+      const { res, data } = await api(`/api/crm/leads/${encodeURIComponent(leadId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'contacted' }),
+      });
+      if (!res.ok || !data?.ok) {
+        window.alert(data?.error || t('save_failed'));
+        return;
+      }
+      const noteText = window.SwiftI18n?.getLang?.() === 'en' ? 'Marked as contacted.' : 'Marcado como contactado.';
+      await api(`/api/crm/leads/${encodeURIComponent(leadId)}/notes`, {
+        method: 'POST',
+        body: JSON.stringify({ body: noteText }),
+      }).catch(() => {});
+      await Promise.all([loadLeads(), loadBoard(), loadAnalytics()]);
+      if (state.selectedLeadId === leadId && !$('#lead-drawer')?.hidden) {
+        await openLeadDrawer(leadId);
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  $('#drawer-mark-contacted-btn')?.addEventListener('click', () => {
+    if (state.selectedLeadId) markLeadContacted(state.selectedLeadId, $('#drawer-mark-contacted-btn'));
+  });
+
   // ---------- Lead Detail Drawer ----------
 
   let drawerRequest = 0;
@@ -744,6 +786,11 @@
     const drawerOverdue = $('#drawer-overdue-badge');
     drawerOverdue.hidden = !lead.is_overdue;
     if (lead.is_overdue) drawerOverdue.textContent = formatOverdueLabel(lead);
+    const markContactedBtn = $('#drawer-mark-contacted-btn');
+    if (markContactedBtn) {
+      markContactedBtn.hidden = lead.status !== 'new';
+      markContactedBtn.textContent = window.SwiftI18n?.getLang?.() === 'en' ? '✓ Contacted' : '✓ Contactado';
+    }
     $('#drawer-name').textContent = lead.name;
     $('#drawer-company').textContent = [lead.company, lead.city].filter(Boolean).join(' · ') || t('no_company');
 
