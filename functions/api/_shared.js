@@ -138,6 +138,7 @@ export async function deliverLead(request, env, lead, handoff = {}) {
     full_name: lead.name.trim(),
     email: lead.email.trim(),
     phone: (lead.phone || '').trim(),
+    city: (lead.city || '').trim(),
     company: (lead.company || '').trim(),
     message: (lead.message || '').trim(),
     Interest: (lead.interest || 'General Inquiry').trim(),
