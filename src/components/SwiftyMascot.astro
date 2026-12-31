@@ -1735,15 +1735,23 @@
         if (acctPanel) acctPanel.hidden = true;
         acctBtn?.setAttribute('aria-expanded', 'false');
 
+        const hadPriorHistory =
+          (Array.isArray(data.messages) && data.messages.length > 0) ||
+          Number(data.migratedGuestMessages || 0) > 0;
         const firstName = currentClient?.first_name || '';
         const statusText = spanish
           ? (currentClient?.lead_status_es || 'Consulta recibida')
           : (currentClient?.lead_status_en || 'Inquiry received');
         const greetMsg = wasRegister
-          ? copy(
-              `All set, ${firstName}! Your account is created and I’ve saved our conversation so you won’t have to repeat anything. What remodeling project can I help you with today?`,
-              `¡Listo, ${firstName}! Tu cuenta ya está creada y guardé nuestra conversación para que no tengas que repetir nada. ¿En qué proyecto de remodelación te gustaría que te ayude hoy?`
-            )
+          ? hadPriorHistory
+            ? copy(
+                `All set, ${firstName}! Your account is created and I’ve saved our conversation so we can pick up right where we left off. You can also check your live status anytime in My Account.`,
+                `¡Listo, ${firstName}! Tu cuenta ya está creada y guardé nuestra conversación para continuar justo donde la dejamos. También puedes ver tu estado en vivo cuando quieras desde Mi Cuenta.`
+              )
+            : copy(
+                `All set, ${firstName}! Your account is created and I’ve saved our conversation so you won’t have to repeat anything. What remodeling project can I help you with today?`,
+                `¡Listo, ${firstName}! Tu cuenta ya está creada y guardé nuestra conversación para que no tengas que repetir nada. ¿En qué proyecto de remodelación te gustaría que te ayude hoy?`
+              )
           : copy(
               `Welcome back, ${firstName}! Great to see you again. Your conversation is synced and your current project status is: ${statusText}. How can I help you today?`,
               `¡Hola de nuevo, ${firstName}! Qué gusto verte por aquí. Tu conversación está sincronizada y el estado actual de tu proyecto es: ${statusText}. ¿Cómo puedo ayudarte hoy?`

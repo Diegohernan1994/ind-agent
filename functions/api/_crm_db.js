@@ -1840,8 +1840,8 @@ export async function getRepActivitySnapshot(db, tenantId, repId, page = 1) {
         type: 'lead_contacted',
         at: l.first_contacted_at,
         title: l.name,
-        detail: `${l.status} · ${l.phone || l.email || ''}`,
-        status: l.status,
+        detail: `Contacted · ${l.phone || l.email || l.interest || ''}`.replace(/\s·\s$/, ''),
+        status: 'contacted',
         lead_id: l.id,
       });
     }

@@ -181,6 +181,70 @@ export async function deliverLead(request, env, lead, handoff = {}) {
           const repeat = await env.DB.prepare('SELECT id FROM lead_notes WHERE id=? AND lead_id=?').bind(noteId,linkedId).first();
           return {delivered:!!repeat,mode:'existing'};
         }
+        const existingLead = await env.DB.prepare('SELECT * FROM leads WHERE tenant_id=? AND id=?').bind('ind-main',linkedId).first();
+        if (existingLead) {
+          const enrichCols = [];
+          const enrichParams = [];
+          const cleanPhone = String(payload.phone || '').trim().slice(0, 40);
+          const cleanCity = String(payload.city || '').trim().slice(0, 100);
+          const cleanInterest = String(payload.interest || '').trim().slice(0, 120);
+          const cleanSummary = String(payload.ai_summary || '').trim().slice(0, 1500);
+          const cleanMsg = String(payload.message || '').trim().slice(0, 2000);
+          if (cleanPhone && !String(existingLead.phone || '').trim()) {
+            enrichCols.push('phone = ?');
+            enrichParams.push(cleanPhone);
+          }
+          if (cleanCity && !String(existingLead.city || '').trim()) {
+            enrichCols.push('city = ?');
+            enrichParams.push(cleanCity);
+          }
+          if (
+            cleanInterest &&
+            cleanInterest.toLowerCase() !== 'home remodeling' &&
+            (!String(existingLead.interest || '').trim() || String(existingLead.interest || '').trim().toLowerCase() === 'home remodeling')
+          ) {
+            enrichCols.push('interest = ?');
+            enrichParams.push(cleanInterest);
+          }
+          if (cleanSummary) {
+            enrichCols.push('ai_summary = ?');
+            enrichParams.push(cleanSummary);
+          }
+          if (
+            cleanMsg &&
+            (!String(existingLead.message || '').trim() || String(existingLead.message || '').trim() === 'Created client account in Indie AI Advisor.')
+          ) {
+            enrichCols.push('message = ?');
+            enrichParams.push(cleanMsg);
+          }
+          if (cleanPhone && String(existingLead.priority || '').toLowerCase() === 'warm') {
+            enrichCols.push('priority = ?');
+            enrichParams.push('hot');
+          }
+          if (enrichCols.length > 0) {
+            enrichCols.push('updated_at = ?');
+            enrichParams.push(now);
+            await env.DB
+              .prepare(`UPDATE leads SET ${enrichCols.join(', ')} WHERE tenant_id = ? AND id = ?`)
+              .bind(...enrichParams, 'ind-main', linkedId)
+              .run()
+              .catch(() => {});
+          }
+          // Also backfill empty phone/city on the linked client_accounts row so /mi-cuenta/ stays in sync
+          if (cleanPhone || cleanCity) {
+            await env.DB
+              .prepare(
+                `UPDATE client_accounts
+                 SET phone = CASE WHEN COALESCE(phone, '') = '' AND ? <> '' THEN ? ELSE phone END,
+                     city = CASE WHEN COALESCE(city, '') = '' AND ? <> '' THEN ? ELSE city END,
+                     updated_at = ?
+                 WHERE tenant_id = ? AND lead_id = ?`
+              )
+              .bind(cleanPhone, cleanPhone, cleanCity, cleanCity, now, 'ind-main', linkedId)
+              .run()
+              .catch(() => {});
+          }
+        }
         createdLead = await env.DB.prepare('SELECT * FROM leads WHERE tenant_id=? AND id=?').bind('ind-main',linkedId).first();
       } else {
         try { createdLead = await createLead(env.DB, 'ind-main', payload, key); }

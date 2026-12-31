@@ -203,23 +203,43 @@ export async function onRequestPost({ request, env }) {
       .join('\n');
 
     let aiSummary = transcript.slice(0, 1200);
+    let extractedCity = String(body.lead.city || '').trim().slice(0, 100);
+    let extractedInterest = interest;
     if (apiKey && sanitizedHistory.length > 0) {
       try {
-        aiSummary = await callOpenAI({
+        const rawSummary = await callOpenAI({
           apiKey,
           model,
           env,
-          temperature: 0.2,
-          maxTokens: 220,
+          temperature: 0.15,
+          maxTokens: 280,
+          jsonMode: true,
           messages: [
             {
               role: 'system',
               content:
-                'Summarize this IND Construction homeowner chat in 3 concise bullet points: Project Type, City/Location, Scope/Preferences.',
+                'Analyze this IND Construction homeowner chat and return ONLY valid JSON: ' +
+                '{"summary":"3 concise bullet points: (1) Confirmed Project & City, (2) Homeowner Questions / Unconfirmed Requests (clearly label any timeline or budget question as asked/unconfirmed, NEVER as an agreed commitment), (3) Preferences / Best Contact Time.", ' +
+                '"city":"California city mentioned by homeowner or empty string", ' +
+                '"interest":"concise project type e.g. Kitchen Remodeling, Detached ADU, Bathroom Remodeling, Home Addition, Backyard Remodeling, or empty string"}',
             },
             { role: 'user', content: transcript },
           ],
         });
+        const parsedSum = JSON.parse(rawSummary || '{}');
+        if (typeof parsedSum.summary === 'string' && parsedSum.summary.trim()) {
+          aiSummary = parsedSum.summary.trim().slice(0, 1500);
+        }
+        if (!extractedCity && typeof parsedSum.city === 'string' && parsedSum.city.trim()) {
+          extractedCity = parsedSum.city.trim().slice(0, 100);
+        }
+        if (
+          (!extractedInterest || extractedInterest.toLowerCase() === 'home remodeling') &&
+          typeof parsedSum.interest === 'string' &&
+          parsedSum.interest.trim()
+        ) {
+          extractedInterest = parsedSum.interest.trim().slice(0, 120);
+        }
       } catch {
         // keep transcript fallback
       }
@@ -234,9 +254,10 @@ export async function onRequestPost({ request, env }) {
       name,
       email,
       phone,
+      city: extractedCity,
       company: company || 'Homeowner',
       message: transcript || 'Requested consultation via Indie AI Advisor.',
-      interest,
+      interest: extractedInterest || 'Home Remodeling',
       source: 'ai_chat',
       url: body.url,
       title: body.title,
