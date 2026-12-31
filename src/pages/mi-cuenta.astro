@@ -104,11 +104,19 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
               </label>
               <label>
                 <span data-i18n="lbl_email">Correo electrónico *</span>
-                <input id="p-email" name="email" type="email" required maxlength="180" placeholder="tu@correo.com" autocomplete="email" />
+                <input id="p-email" name="email" type="email" required maxlength="180" placeholder="you@email.com" autocomplete="email" />
+              </label>
+              <label id="field-phone-wrap" hidden>
+                <span data-i18n="lbl_phone">Teléfono (opcional)</span>
+                <input id="p-phone" name="phone" type="tel" maxlength="40" placeholder="+1 (818) 555-0199" autocomplete="tel" />
+              </label>
+              <label id="field-city-wrap" hidden>
+                <span data-i18n="lbl_city">Ciudad (opcional)</span>
+                <input id="p-city" name="city" maxlength="80" placeholder="e.g. Burbank, Encino" autocomplete="address-level2" />
               </label>
               <label>
                 <span data-i18n="lbl_password">Contraseña *</span>
-                <input id="p-password" name="password" type="password" required minlength="8" maxlength="128" placeholder="Mínimo 8 caracteres" autocomplete="current-password" />
+                <input id="p-password" name="password" type="password" required minlength="8" maxlength="128" placeholder="Minimum 8 characters" autocomplete="current-password" />
               </label>
               <button type="submit" class="btn-primary" id="p-submit" data-i18n="btn_enter">Entrar a Mi Cuenta</button>
               <button type="button" id="p-forgot-link" style="background:none;border:0;color:var(--orange);font-size:0.84rem;font-weight:700;cursor:pointer;padding:0.2rem 0;text-align:center" data-i18n="forgot_link">¿Olvidaste tu contraseña?</button>
@@ -429,6 +437,7 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
         color: #fff;
       }
       .auth-form { display: grid; gap: 0.95rem; }
+      .auth-form[hidden] { display: none; }
       .auth-form label { display: grid; gap: 0.32rem; font-size: 0.85rem; font-weight: 700; }
       .auth-form label[hidden] { display: none; }
       .auth-form input {
@@ -753,6 +762,10 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
           search_ph: 'Buscar en mensajes...',
           name_ph: 'Tu nombre',
           email_ph: 'tu@correo.com',
+          phone_ph: '+1 (818) 555-0199',
+          city_ph: 'Ej. Burbank, Encino',
+          lbl_phone: 'Teléfono (opcional)',
+          lbl_city: 'Ciudad (opcional)',
           password_ph: 'Mínimo 8 caracteres',
           page_title: 'Mi Cuenta | IND Construction',
           err_auth: 'Error al iniciar sesión.',
@@ -801,6 +814,10 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
           search_ph: 'Search messages...',
           name_ph: 'Your full name',
           email_ph: 'you@email.com',
+          phone_ph: '+1 (818) 555-0199',
+          city_ph: 'e.g. Burbank, Encino',
+          lbl_phone: 'Phone (optional)',
+          lbl_city: 'City (optional)',
           password_ph: 'Minimum 8 characters',
           page_title: 'My Account | IND Construction',
           err_auth: 'Could not sign in. Please check your details.',
@@ -823,7 +840,7 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
 
       const LANG_KEY = 'ind_mascot_lang';
       let lang: 'es' | 'en' = (() => {
-        try { return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'es'; } catch { return 'es'; }
+        try { return localStorage.getItem(LANG_KEY) === 'es' ? 'es' : 'en'; } catch { return 'en'; }
       })();
       let authMode: 'login' | 'register' = 'login';
       let histView: 'active' | 'archived' = 'active';
@@ -915,6 +932,14 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
         if (nameIn) nameIn.placeholder = t('name_ph');
         const emailIn = $<HTMLInputElement>('#p-email');
         if (emailIn) emailIn.placeholder = t('email_ph');
+        const phoneIn = $<HTMLInputElement>('#p-phone');
+        if (phoneIn) phoneIn.placeholder = t('phone_ph');
+        const cityIn = $<HTMLInputElement>('#p-city');
+        if (cityIn) cityIn.placeholder = t('city_ph');
+        const fEmailIn = $<HTMLInputElement>('#f-email');
+        if (fEmailIn) fEmailIn.placeholder = t('email_ph');
+        const rPassIn = $<HTMLInputElement>('#r-password');
+        if (rPassIn) rPassIn.placeholder = t('password_ph');
         const passIn = $<HTMLInputElement>('#p-password');
         if (passIn) passIn.placeholder = t('password_ph');
         const pSubmit = $<HTMLButtonElement>('#p-submit');
@@ -1080,14 +1105,22 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
         void loadPortal();
       });
 
+      window.addEventListener('ind-client-chat-updated', () => {
+        if (client) void loadPortal();
+      });
+
       document.querySelectorAll<HTMLButtonElement>('.auth-tab').forEach((tab) => {
         tab.addEventListener('click', () => {
           authMode = tab.dataset.mode === 'register' ? 'register' : 'login';
           document.querySelectorAll('.auth-tab').forEach((tEl) => tEl.classList.toggle('active', tEl === tab));
           const wrap = $('#field-name-wrap');
+          const phoneWrap = $('#field-phone-wrap');
+          const cityWrap = $('#field-city-wrap');
           const nameIn = $<HTMLInputElement>('#p-name');
           const passIn = $<HTMLInputElement>('#p-password');
           if (wrap) wrap.hidden = authMode !== 'register';
+          if (phoneWrap) phoneWrap.hidden = authMode !== 'register';
+          if (cityWrap) cityWrap.hidden = authMode !== 'register';
           if (nameIn) nameIn.required = authMode === 'register';
           if (passIn) passIn.autocomplete = authMode === 'register' ? 'new-password' : 'current-password';
           const status = $('#p-status');
@@ -1212,6 +1245,8 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
               action: authMode,
               full_name: ($<HTMLInputElement>('#p-name')?.value || '').trim(),
               email: ($<HTMLInputElement>('#p-email')?.value || '').trim(),
+              phone: ($<HTMLInputElement>('#p-phone')?.value || '').trim(),
+              city: ($<HTMLInputElement>('#p-city')?.value || '').trim(),
               password: $<HTMLInputElement>('#p-password')?.value || '',
               guestSessionId,
             }),

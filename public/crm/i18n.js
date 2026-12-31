@@ -1000,9 +1000,9 @@
 
   let currentLang = (() => {
     try {
-      return localStorage.getItem('swift_crm_lang') === 'en' ? 'en' : 'es';
+      return localStorage.getItem('swift_crm_lang') === 'es' ? 'es' : 'en';
     } catch {
-      return 'es';
+      return 'en';
     }
   })();
   function t(key, vars = {}) {

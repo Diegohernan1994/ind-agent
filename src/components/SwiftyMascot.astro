@@ -5,7 +5,7 @@
       type="button"
       class="teaser-body"
       id="swifty-teaser-open"
-      aria-label="Abrir chat con Indie Asesor IA"
+      aria-label="Open Indie AI Advisor chat"
     >
       <span class="teaser-eyebrow">
         <span class="live-dot" aria-hidden="true"></span>
@@ -168,7 +168,7 @@
           type="button"
           class="askb__win-btn"
           id="ind-chat-reset-btn"
-          aria-label="Reiniciar conversación"
+          aria-label="Reset conversation"
           title="Nuevo chat"
           hidden
         >
@@ -304,6 +304,7 @@
         <input name="name" required maxlength="120" placeholder="Your Name *" aria-label="Your Name" />
         <input name="email" type="email" required maxlength="254" placeholder="Email *" aria-label="Email" />
         <input name="phone" type="tel" maxlength="40" placeholder="Phone (optional)" aria-label="Phone" />
+        <input name="interest" maxlength="120" placeholder="Project (e.g. Kitchen, ADU)" aria-label="Project interest" />
         <label id="ind-new-project" hidden><input type="checkbox" name="new_project" /> <span>Otro proyecto</span></label>
         <button type="submit" class="handoff-submit">Send to IND Team</button>
       </div>
@@ -314,7 +315,7 @@
     <section class="askb__client-panel" id="ind-client-panel" aria-label="Client Account" hidden>
       <div class="handoff-head">
         <span id="ind-acct-title">Guarda tu chat y revisa tu proyecto</span>
-        <button type="button" class="handoff-hide" id="ind-acct-hide-btn" aria-label="Cerrar panel">×</button>
+        <button type="button" class="handoff-hide" id="ind-acct-hide-btn" aria-label="Close panel">×</button>
       </div>
 
       <!-- Logged-out Auth Form -->
@@ -1291,6 +1292,9 @@
       aiDiv.removeAttribute('data-live');
       streaming = false;
       syncBarState();
+      if (currentClient) {
+        window.dispatchEvent(new CustomEvent('ind-client-chat-updated'));
+      }
       if (openAuthMode !== 'none' && !currentClient) {
         window.dispatchEvent(new CustomEvent('ind:open-account', { detail: { mode: openAuthMode } }));
       } else if (shouldShowHandoff && handoffForm) {
@@ -1365,6 +1369,7 @@
             name: String(fd.get('name') || ''),
             email: String(fd.get('email') || ''),
             phone: String(fd.get('phone') || ''),
+            interest: String(fd.get('interest') || '').trim() || 'Home Remodeling',
           },
           url: window.location.href.slice(0, 500),
           title: document.title.slice(0, 240),
@@ -1383,6 +1388,10 @@
         submissionId = crypto.randomUUID();
         setMascotState('happy', copy('Brief received', 'Consulta recibida'));
         if (handoffStatus) handoffStatus.textContent = copy('Thank you! We received your details.', '¡Gracias! Recibimos tu consulta.');
+        setTimeout(() => {
+          if (handoffForm) handoffForm.hidden = true;
+          if (handoffOpenBtn) handoffOpenBtn.setAttribute('aria-expanded', 'false');
+        }, 2200);
       } else {
         setMascotState('idle');
         if (handoffStatus) handoffStatus.textContent = copy(data.error || 'Could not save your details. Please try again.', 'No pudimos guardar la consulta. Revisa tus datos y vuelve a intentar.');

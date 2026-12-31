@@ -279,7 +279,7 @@ export async function listAgentConversations(db, tenantId = CLIENT_TENANT_ID) {
   const guests = (guestRows || []).map((g) => ({
     kind: 'guest',
     id: g.id,
-    label: `Visitante #${String(g.id).slice(-6).toUpperCase()}`,
+    label: `Guest #${String(g.id).slice(-6).toUpperCase()}`,
     message_count: Number(g.message_count || 0),
     started_at: g.started_at || '',
     last_message_at: g.last_message_at || '',
@@ -327,8 +327,8 @@ export async function getAgentConversationDetail(db, kind, id, tenantId = CLIENT
       kind: 'guest',
       meta: {
         id,
-        label: `Visitante #${String(id).slice(-6).toUpperCase()}`,
-        lang: messages[0]?.lang || 'es',
+        label: `Guest #${String(id).slice(-6).toUpperCase()}`,
+        lang: messages[0]?.lang || 'en',
         page_url: messages[0]?.page_url || '/',
         started_at: messages[0]?.created_at || '',
         last_message_at: messages[messages.length - 1]?.created_at || '',
@@ -433,19 +433,54 @@ export async function registerClientAccount(db, { full_name, email, password, ph
     return { ok: false, status: 409, error: 'An account with this email already exists. Please sign in.' };
   }
 
-  // An email match alone cannot establish ownership of a preexisting project.
+  // Link to an existing lead with the same email if present (avoids duplicate leads when
+  // a visitor submits the chat handoff form and then registers in /mi-cuenta/).
   let lead = null;
+  let reusedExistingLead = false;
   try {
-    lead = await createLead(db, tenantId, {
-      name: cleanName,
-      email: cleanEmail,
-      phone: cleanPhone,
-      city: cleanCity,
-      company: 'Homeowner',
-      interest: 'Home Remodeling',
-      source: 'ai_chat',
-      message: 'Created client account in Indie AI Advisor.',
-    });
+    const existingLead = await db
+      .prepare(`SELECT * FROM leads WHERE tenant_id = ? AND lower(email) = lower(?) ORDER BY created_at DESC LIMIT 1`)
+      .bind(tenantId, cleanEmail)
+      .first()
+      .catch(() => null);
+    if (existingLead?.id) {
+      reusedExistingLead = true;
+      const updates = [];
+      const params = [];
+      if (cleanPhone && !String(existingLead.phone || '').trim()) {
+        updates.push('phone = ?');
+        params.push(cleanPhone);
+      }
+      if (cleanCity && !String(existingLead.city || '').trim()) {
+        updates.push('city = ?');
+        params.push(cleanCity);
+      }
+      if (updates.length > 0) {
+        updates.push('updated_at = ?');
+        params.push(new Date().toISOString());
+        await db
+          .prepare(`UPDATE leads SET ${updates.join(', ')} WHERE id = ? AND tenant_id = ?`)
+          .bind(...params, existingLead.id, tenantId)
+          .run()
+          .catch(() => {});
+      }
+      lead = {
+        ...existingLead,
+        phone: existingLead.phone || cleanPhone,
+        city: existingLead.city || cleanCity,
+      };
+    } else {
+      lead = await createLead(db, tenantId, {
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        city: cleanCity,
+        company: 'Homeowner',
+        interest: 'Home Remodeling',
+        source: 'ai_chat',
+        message: 'Created client account in Indie AI Advisor.',
+      });
+    }
   } catch {
     // Accounts can still be created while the sales tables are unavailable.
   }
@@ -453,16 +488,18 @@ export async function registerClientAccount(db, { full_name, email, password, ph
   const now = new Date().toISOString();
   const accountId = `cli_${generateToken(10)}`;
   const passwordHash = await hashPassword(String(password), 8);
+  const resolvedPhone = cleanPhone || sanitizeText(lead?.phone || '', 40);
+  const resolvedCity = cleanCity || sanitizeText(lead?.city || '', 80);
 
   await db
     .prepare(`
       INSERT INTO client_accounts (id, tenant_id, email, full_name, phone, city, password_hash, lead_id, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
-    .bind(accountId, tenantId, cleanEmail, cleanName, cleanPhone, cleanCity, passwordHash, lead?.id || '', now, now)
+    .bind(accountId, tenantId, cleanEmail, cleanName, resolvedPhone, resolvedCity, passwordHash, lead?.id || '', now, now)
     .run();
 
-  if (lead && env) await notifyLeadAssigned(db, env, tenantId, lead).catch(() => {});
+  if (lead && !reusedExistingLead && env) await notifyLeadAssigned(db, env, tenantId, lead).catch(() => {});
   let migratedGuestMessages = 0;
   if (guestSessionId) {
     migratedGuestMessages = await migrateGuestMessagesToClient(db, guestSessionId, accountId, tenantId);
@@ -480,7 +517,7 @@ export async function registerClientAccount(db, { full_name, email, password, ph
       .bind(token, accountId, tenantId, expiresAt, now),
   ]);
 
-  const account = { id: accountId, tenant_id: tenantId, email: cleanEmail, full_name: cleanName, phone: cleanPhone, city: cleanCity, lead_id: lead?.id || '', updated_at: now };
+  const account = { id: accountId, tenant_id: tenantId, email: cleanEmail, full_name: cleanName, phone: resolvedPhone, city: resolvedCity, lead_id: lead?.id || '', updated_at: now };
   const messages = await listClientMessages(db, accountId);
 
   return {

@@ -180,7 +180,7 @@ const TEMP_ADMIN_SESSION = {
   tenant_id: 'ind-main',
   csrf_token: 'temp-csrf-token',
   username: 'admin',
-  full_name: 'Administrador General',
+  full_name: 'Owner / CEO',
   role: 'superadmin',
   rep_id: '',
 };

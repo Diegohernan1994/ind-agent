@@ -806,7 +806,7 @@ const { repName } = Astro.props;
           <button type="button" class="rep-sidebar-close" id="rep-sidebar-close" data-t-aria="btn_close" aria-label="Cerrar">✕</button>
         </div>
 
-        <nav class="rep-nav" aria-label="Mi CRM">
+        <nav class="rep-nav" aria-label="My CRM">
           <button type="button" class="rep-nav-btn active" data-tab="agent">
             <svg viewBox="0 0 24 24"><path d="M10 3c.8 6.4 2.6 8.2 9 9-6.4.8-8.2 2.6-9 9-.8-6.4-2.6-8.2-9-9 6.4-.8 8.2-2.6 9-9Z"/></svg>
             <span data-t="nav_agent">Mi Agente IA</span>
@@ -838,7 +838,7 @@ const { repName } = Astro.props;
             </div>
           </div>
           <button type="button" class="rep-nav-btn" id="btn-pwd-reset" style="margin-top:10px;padding:7px 10px;font-size:12.5px;color:#b8b3ad">
-            <span>Recuperar contraseña</span>
+            <span data-t="btn_pwd_reset">Password recovery</span>
           </button>
         </div>
       </aside>
@@ -851,11 +851,11 @@ const { repName } = Astro.props;
             <span class="shift-pill off" id="topbar-shift">--</span>
           </div>
           <div class="rep-topbar-actions">
-            <div class="lang-pill" role="group" data-t-aria="lbl_language" aria-label="Idioma">
-              <button type="button" data-lang="en">EN</button>
-              <button type="button" class="active" data-lang="es">ES</button>
+            <div class="lang-pill" role="group" data-t-aria="lbl_language" aria-label="Language">
+              <button type="button" class="active" data-lang="en">EN</button>
+              <button type="button" data-lang="es">ES</button>
             </div>
-            <button type="button" class="btn ghost" id="btn-rep-tour" aria-label="Guía interactiva">? Guía</button>
+            <button type="button" class="btn ghost" id="btn-rep-tour" aria-label="Guided tour">? Tour</button>
             <button type="button" class="btn ghost" id="btn-refresh" data-t="btn_refresh">Actualizar</button>
             <button type="button" class="btn ghost" id="btn-reset-chat" data-t="btn_new_chat">Nuevo chat</button>
           </div>
@@ -1123,6 +1123,7 @@ const { repName } = Astro.props;
             btn_close: 'Cerrar',
             btn_menu: 'Menú',
             btn_send: 'Enviar',
+            btn_pwd_reset: 'Recuperar contraseña',
             lbl_language: 'Idioma',
             lbl_filter_stage: 'Filtrar por etapa',
             lbl_due_date: 'Fecha límite',
@@ -1291,6 +1292,7 @@ const { repName } = Astro.props;
             btn_send_sms: '💬 Open SMS',
             btn_copy_text: '📋 Copy text',
             btn_copied: '✓ Copied',
+            btn_pwd_reset: 'Password recovery',
             email_subject_default: 'Your project with IND Construction',
             email_subject_followup: 'Follow-up — IND Construction',
             outreach_email_summary: 'Opened personal email to message {email}',
@@ -1315,7 +1317,7 @@ const { repName } = Astro.props;
         };
 
         let lang = (() => {
-          try { return localStorage.getItem('ind_rep_lang') === 'en' ? 'en' : 'es'; } catch { return 'es'; }
+          try { return localStorage.getItem('ind_rep_lang') === 'es' ? 'es' : 'en'; } catch { return 'en'; }
         })();
         let activeTab = 'agent';
         let toastTimer = 0;
@@ -2151,7 +2153,10 @@ const { repName } = Astro.props;
 
         function syncRepTourBtn() {
           const b = $('#btn-rep-tour');
-          if (b) b.textContent = lang === 'en' ? '? Tour' : '? Guía';
+          if (b) {
+            b.textContent = lang === 'en' ? '? Tour' : '? Guía';
+            b.setAttribute('aria-label', lang === 'en' ? 'Guided tour' : 'Guía interactiva');
+          }
         }
         syncRepTourBtn();
         $$('.lang-pill button').forEach((b) => b.addEventListener('click', () => setTimeout(syncRepTourBtn, 20)));
