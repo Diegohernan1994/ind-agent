@@ -303,6 +303,7 @@
       phone,
       interest: String(data.get('interest') || 'Home Remodeling'),
       message: `${String(data.get('message') || '').trim()}\nReferral: ${String(data.get('referral') || '')}`.trim(),
+      sms_consent: Boolean(form.querySelector<HTMLInputElement>('input[name="sms_consent"]')?.checked),
       source: 'contact_form',
       url: window.location.href,
       title: document.title,

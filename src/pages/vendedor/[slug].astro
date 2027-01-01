@@ -938,6 +938,9 @@ const { repName } = Astro.props;
             <div class="card">
               <form id="task-form" class="toolbar" style="margin-bottom:0">
                 <input id="task-title" type="text" required maxlength="200" data-t-ph="ph_task_title" placeholder="Nueva tarea de seguimiento (ej. Llamar a Diego mañana 10am)..." />
+                <select id="task-lead" style="flex:0 1 220px" data-t-aria="lbl_task_lead" aria-label="Lead asociado">
+                  <option value="" data-t="opt_no_lead">Sin lead asociado</option>
+                </select>
                 <input id="task-due" type="date" style="flex:0 0 auto" data-t-aria="lbl_due_date" aria-label="Fecha límite" />
                 <button type="submit" class="btn primary" data-t="btn_add_task">Agregar tarea</button>
               </form>
@@ -979,6 +982,17 @@ const { repName } = Astro.props;
         <div id="dr-contact" style="font-size:13.5px;color:#5b6066"></div>
         <div id="dr-call-wrap"></div>
 
+        <div id="dr-context-wrap" style="display:grid;gap:8px" hidden>
+          <div id="dr-msg-box" class="note-box" hidden>
+            <div style="font-size:11px;font-weight:700;color:#6b7280;margin-bottom:4px" data-t="lbl_client_msg">Mensaje original del cliente</div>
+            <div id="dr-message" style="font-size:13px;white-space:pre-wrap"></div>
+          </div>
+          <div id="dr-ai-box" class="note-box" style="border-left:3px solid #f04a23;background:#fff7f5" hidden>
+            <div style="font-size:11px;font-weight:700;color:#b43514;margin-bottom:4px" data-t="lbl_ai_summary">Resumen IA (Indie)</div>
+            <div id="dr-ai-summary" style="font-size:13px;white-space:pre-wrap"></div>
+          </div>
+        </div>
+
         <form id="dr-edit-form">
           <div class="field">
             <label for="dr-status" data-t="th_stage">Etapa</label>
@@ -1002,6 +1016,22 @@ const { repName } = Astro.props;
           <div class="field">
             <label for="dr-value" data-t="lbl_value">Valor estimado (USD)</label>
             <input id="dr-value" name="deal_value" type="number" min="0" step="0.01" />
+          </div>
+          <div class="field">
+            <label for="dr-phone" data-t="lbl_phone">Teléfono</label>
+            <input id="dr-phone" name="phone" type="tel" maxlength="40" />
+          </div>
+          <div class="field">
+            <label for="dr-email" data-t="lbl_email">Correo</label>
+            <input id="dr-email" name="email" type="email" maxlength="160" />
+          </div>
+          <div class="field">
+            <label for="dr-city" data-t="lbl_city">Ciudad</label>
+            <input id="dr-city" name="city" maxlength="100" />
+          </div>
+          <div class="field">
+            <label for="dr-interest" data-t="lbl_interest">Interés / Proyecto</label>
+            <input id="dr-interest" name="interest" maxlength="120" />
           </div>
           <button type="submit" class="btn primary" style="width:100%" data-t="btn_save">Guardar cambios</button>
         </form>
@@ -1133,6 +1163,10 @@ const { repName } = Astro.props;
             lbl_city: 'Ciudad',
             lbl_interest: 'Interés / Proyecto',
             lbl_initial_note: 'Nota inicial',
+            lbl_client_msg: 'Mensaje original del cliente',
+            lbl_ai_summary: 'Resumen IA (Indie)',
+            lbl_task_lead: 'Lead asociado',
+            opt_no_lead: 'Sin lead asociado',
             ph_chat: 'Pregúntale a Indie o pídele actualizar un lead, agregar nota o crear tarea...',
             ph_lead_search: 'Buscar por nombre, teléfono, correo o ciudad...',
             ph_task_title: 'Nueva tarea de seguimiento (ej. Llamar a propietario mañana 10am)...',
@@ -1237,6 +1271,10 @@ const { repName } = Astro.props;
             lbl_city: 'City',
             lbl_interest: 'Interest / Project',
             lbl_initial_note: 'Initial note',
+            lbl_client_msg: 'Original Client Message',
+            lbl_ai_summary: 'AI Summary (Indie)',
+            lbl_task_lead: 'Linked lead',
+            opt_no_lead: 'No linked lead',
             ph_chat: 'Ask Indie or tell me to update a lead, add a note, or create a task...',
             ph_lead_search: 'Search by name, phone, email, or city...',
             ph_task_title: 'New follow-up task (e.g. Call homeowner tomorrow 10am)...',
@@ -1592,9 +1630,23 @@ const { repName } = Astro.props;
           }
         }
 
+        function populateTaskLeadSelect() {
+          const sel = $('#task-lead');
+          if (!sel) return;
+          const prev = sel.value;
+          sel.replaceChildren();
+          sel.appendChild(el('option', { value: '' }, t('opt_no_lead')));
+          for (const l of state.leads || []) {
+            sel.appendChild(el('option', { value: l.id }, l.name || l.email || l.id));
+          }
+          if (prev && (state.leads || []).some((l) => l.id === prev)) sel.value = prev;
+        }
+
         function renderTasks() {
+          populateTaskLeadSelect();
           const box = $('#tasks-list');
           box.replaceChildren();
+          const leadMap = Object.fromEntries((state.leads || []).map((l) => [l.id, l.name]));
           const tasks = state.tasks || [];
           if (!tasks.length) {
             const p = el('p', {}, t('empty_tasks'));
@@ -1623,7 +1675,8 @@ const { repName } = Astro.props;
               }
               await loadAll({ preserveChat: true });
             });
-            left.append(cb, document.createTextNode(tk.title || ''));
+            const leadLabel = tk.lead_id && leadMap[tk.lead_id] ? ` · ${leadMap[tk.lead_id]}` : '';
+            left.append(cb, document.createTextNode((tk.title || '') + leadLabel));
             const right = el('small', {}, tk.due_date || '');
             right.style.color = '#6b7280';
             row.append(left, right);
@@ -1790,9 +1843,28 @@ const { repName } = Astro.props;
           }
           callWrap.appendChild(btnRow);
 
+          const msgText = String(l.message || '').trim();
+          const sumText = String(l.ai_summary || '').trim();
+          const ctxWrap = $('#dr-context-wrap');
+          const msgBox = $('#dr-msg-box');
+          const aiBox = $('#dr-ai-box');
+          if (msgBox) {
+            msgBox.hidden = !msgText;
+            $('#dr-message').textContent = msgText;
+          }
+          if (aiBox) {
+            aiBox.hidden = !sumText;
+            $('#dr-ai-summary').textContent = sumText;
+          }
+          if (ctxWrap) ctxWrap.hidden = !msgText && !sumText;
+
           $('#dr-status').value = l.status || 'new';
           $('#dr-priority').value = l.priority || 'warm';
           $('#dr-value').value = l.deal_value || 0;
+          $('#dr-phone').value = l.phone || '';
+          $('#dr-email').value = l.email || '';
+          $('#dr-city').value = l.city || '';
+          $('#dr-interest').value = l.interest || '';
 
           const notesBox = $('#dr-notes-list');
           notesBox.replaceChildren();
@@ -1938,12 +2010,17 @@ const { repName } = Astro.props;
           e.preventDefault();
           const id=state.selectedLeadId;
           if (!id) return;
+          const rawVal = $('#dr-value').value;
           const { res, data } = await api(`/leads/${encodeURIComponent(id)}`, {
             method: 'PATCH',
             body: JSON.stringify({
               status: $('#dr-status').value,
               priority: $('#dr-priority').value,
-              deal_value: Number($('#dr-value').value || 0),
+              deal_value: rawVal === '' ? 0 : Number(rawVal),
+              phone: $('#dr-phone').value.trim(),
+              email: $('#dr-email').value.trim(),
+              city: $('#dr-city').value.trim(),
+              interest: $('#dr-interest').value.trim(),
             }),
           });
           if (!res.ok || !data?.ok) {
@@ -1981,13 +2058,18 @@ const { repName } = Astro.props;
           if (!title) return;
           const { res, data } = await api('/tasks', {
             method: 'POST',
-            body: JSON.stringify({ title, due_date: $('#task-due').value || '' }),
+            body: JSON.stringify({
+              title,
+              due_date: $('#task-due').value || '',
+              lead_id: $('#task-lead')?.value || '',
+            }),
           });
           if (!res.ok || !data?.ok) {
             showApiError(res, data);
             return;
           }
           $('#task-title').value = '';
+          if ($('#task-lead')) $('#task-lead').value = '';
           await loadAll({ preserveChat: true });
         });
 
@@ -2088,7 +2170,10 @@ const { repName } = Astro.props;
             out.textContent = data.message || data.error || 'Error';
             if (res.ok && data.ok) {
               repResetToken = '';
-              history.replaceState({}, '', location.pathname);
+              const nextParams = new URLSearchParams(location.search);
+              nextParams.delete('reset_token');
+              const qs = nextParams.toString();
+              history.replaceState({}, '', location.pathname + (qs ? '?' + qs : ''));
               setTimeout(() => prDlg.close(), 1400);
             }
           } catch {

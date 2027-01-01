@@ -321,6 +321,9 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
         var interest = entries['dropdown'] || entries.interest || 'Home Remodeling';
         var referral = entries['dropdown_1'] || '';
         var description = entries['description'] || entries.message || entries['form_fields[message]'] || '';
+        var city = entries.city || entries['form_fields[city]'] || '';
+        var smsCheckbox = form.querySelector('input[name="terms-n-condition_1"]');
+        var smsConsent = smsCheckbox ? Boolean(smsCheckbox.checked) : (entries['terms-n-condition_1'] === 'on' || entries.sms_consent === 'true');
         var honeypot = entries['item_3__fluent_sf'] || entries['_gotcha'] || '';
 
         if (!name || !email || !phone) {
@@ -349,8 +352,8 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
           if (nameEl) nameEl.focus();
           return;
         }
-        if (!phone || !phoneCharsOk || phoneDigits.length < 6) {
-          showFeedback('error', 'Please enter a valid phone number (at least 6 digits).');
+        if (!phone || !phoneCharsOk || phoneDigits.length < 7 || phoneDigits.length > 15) {
+          showFeedback('error', 'Please enter a valid phone number (7 to 15 digits).');
           var phoneEl = form.querySelector('[name="input_text"], [name="phone"]');
           if (phoneEl) phoneEl.focus();
           return;
@@ -392,9 +395,11 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
               name: name,
               email: email,
               phone: phone,
+              city: city,
               company: 'Homeowner',
               interest: interest,
               message: message,
+              sms_consent: smsConsent,
               source: 'contact_form',
               url: window.location.href,
               title: document.title,

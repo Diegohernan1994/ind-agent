@@ -26,6 +26,7 @@ import {
   logAuditEvent,
   notifyLeadAssigned,
   recordCallClick,
+  syncClientAccountFromLead,
   updateLead,
   updateTask,
   VALID_LEAD_STATUSES,
@@ -121,10 +122,13 @@ export async function onRequest(context) {
   }
 
   const actorId = activeSession?.user_id || rep.id;
+  const isOwnerActor = Boolean(activeSession && activeSession.role !== 'agent');
+  const auditActorRole = isOwnerActor ? 'owner' : 'rep';
+  const auditActorName = isOwnerActor ? actorName : rep.name;
+  const auditActorId = isOwnerActor ? (activeSession?.user_id || '') : rep.id;
   if (method === 'POST' && action === 'proposals' && subId) {
     const parsed=await readJson(request);
-    const result=await decideRepTurn(db,TENANT_ID,rep,subId,actorId,actorName,parsed.data?.decision,
-      activeSession && activeSession.role !== 'agent' ? 'owner' : 'rep');
+    const result=await decideRepTurn(db,TENANT_ID,rep,subId,actorId,actorName,parsed.data?.decision, auditActorRole);
     return result ? jsonResponse(request,200,result) :
       jsonResponse(request,409,{ok:false,error:'Proposal unavailable. Refresh the desk.'});
   }
@@ -147,6 +151,17 @@ export async function onRequest(context) {
   // DELETE /api/rep-desk/:slug/memories/:memId
   if (method === 'DELETE' && action === 'memories' && subId) {
     const ok = await deleteMemory(db, TENANT_ID, subId, rep.id);
+    if (ok) {
+      await logAuditEvent(db, TENANT_ID, {
+        actor_role: auditActorRole,
+        actor_name: auditActorName,
+        actor_id: auditActorId,
+        action: 'memory.delete',
+        target_type: 'memory',
+        target_id: subId,
+        summary: `Deleted memory ${subId} from ${rep.name}'s desk.`,
+      });
+    }
     return ok ? jsonResponse(request, 200, { ok: true }) : jsonResponse(request, 404, { ok: false, error: 'Memory not found.' });
   }
 
@@ -162,9 +177,9 @@ export async function onRequest(context) {
     const result=await startRepTurn(db,env,TENANT_ID,rep,question,lang,actorName,actorId);
     if (result) {
       await logAuditEvent(db, TENANT_ID, {
-        actor_role: 'rep',
-        actor_name: rep.name,
-        actor_id: rep.id,
+        actor_role: auditActorRole,
+        actor_name: auditActorName,
+        actor_id: auditActorId,
         action: 'chat.send',
         target_type: 'chat',
         target_id: rep.id,
@@ -178,9 +193,9 @@ export async function onRequest(context) {
   if (method === 'DELETE' && action === 'messages') {
     const deleted = await clearRepPanelMessages(db, TENANT_ID, rep.id);
     await logAuditEvent(db, TENANT_ID, {
-      actor_role: 'rep',
-      actor_name: rep.name,
-      actor_id: rep.id,
+      actor_role: auditActorRole,
+      actor_name: auditActorName,
+      actor_id: auditActorId,
       action: 'chat.reset',
       target_type: 'chat',
       target_id: rep.id,
@@ -195,6 +210,12 @@ export async function onRequest(context) {
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     const name = sanitizeText(parsed.data.name || '', 120);
     if (!name) return jsonResponse(request, 400, { ok: false, error: 'Lead name is required.' });
+    if ('status' in parsed.data && parsed.data.status !== '' && !VALID_LEAD_STATUSES.includes(parsed.data.status)) {
+      return jsonResponse(request, 400, { ok: false, error: 'Invalid stage.' });
+    }
+    if ('priority' in parsed.data && parsed.data.priority !== '' && !VALID_PRIORITIES.includes(parsed.data.priority)) {
+      return jsonResponse(request, 400, { ok: false, error: 'Invalid priority.' });
+    }
     const toValidate = {
       name,
       email: typeof parsed.data.email === 'string' ? parsed.data.email.trim() : '',
@@ -214,13 +235,22 @@ export async function onRequest(context) {
       company: 'Homeowner',
       city: sanitizeText(parsed.data.city || '', 100),
       interest: sanitizeText(toValidate.interest || 'Home Remodeling', 120),
-      priority: VALID_PRIORITIES.includes(parsed.data.priority) ? parsed.data.priority : 'warm',
-      status: VALID_LEAD_STATUSES.includes(parsed.data.status) ? parsed.data.status : 'new',
+      priority: parsed.data.priority || 'warm',
+      status: parsed.data.status || 'new',
       deal_value: Number(parsed.data.deal_value || 0) || 0,
       message: sanitizeText(parsed.data.message || '', 1500),
       source: 'manual',
       assigned_to: rep.name,
       owner_id: rep.id,
+    });
+    await logAuditEvent(db, TENANT_ID, {
+      actor_role: auditActorRole,
+      actor_name: auditActorName,
+      actor_id: auditActorId,
+      action: 'lead.create',
+      target_type: 'lead',
+      target_id: lead?.id || '',
+      summary: `Created lead: ${lead?.name || name} → ${rep.name}`,
     });
     await notifyLeadAssigned(db, env, TENANT_ID, lead).catch(() => {});
     return jsonResponse(request, 201, { ok: true, lead });
@@ -240,13 +270,20 @@ export async function onRequest(context) {
     if (method === 'PATCH' && !subAction) {
       const parsed = await readJson(request);
       if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
+      if ('status' in parsed.data && !VALID_LEAD_STATUSES.includes(parsed.data.status)) {
+        return jsonResponse(request, 400, { ok: false, error: 'Invalid stage.' });
+      }
+      if ('priority' in parsed.data && !VALID_PRIORITIES.includes(parsed.data.priority)) {
+        return jsonResponse(request, 400, { ok: false, error: 'Invalid priority.' });
+      }
       const patch = {};
       const checkPayload = {};
-      if ('status' in parsed.data && VALID_LEAD_STATUSES.includes(parsed.data.status)) patch.status = parsed.data.status;
-      if ('priority' in parsed.data && VALID_PRIORITIES.includes(parsed.data.priority)) patch.priority = parsed.data.priority;
-      if ('deal_value' in parsed.data && parsed.data.deal_value !== '' && parsed.data.deal_value != null) {
-        checkPayload.deal_value = parsed.data.deal_value;
-        patch.deal_value = Number(parsed.data.deal_value || 0) || 0;
+      if ('status' in parsed.data) patch.status = parsed.data.status;
+      if ('priority' in parsed.data) patch.priority = parsed.data.priority;
+      if ('deal_value' in parsed.data) {
+        const coerced = parsed.data.deal_value === '' || parsed.data.deal_value == null ? 0 : parsed.data.deal_value;
+        checkPayload.deal_value = coerced;
+        patch.deal_value = Number(coerced) || 0;
       }
       if ('phone' in parsed.data) {
         checkPayload.phone = typeof parsed.data.phone === 'string' ? parsed.data.phone.trim() : '';
@@ -266,10 +303,11 @@ export async function onRequest(context) {
       // assigned_to is intentionally ignored — rep cannot reassign leads
       const updated = await updateLead(db, TENANT_ID, subId, patch, rep.id);
       if (updated) {
+        await syncClientAccountFromLead(db, TENANT_ID, subId, patch);
         await logAuditEvent(db, TENANT_ID, {
-          actor_role: 'rep',
-          actor_name: rep.name,
-          actor_id: rep.id,
+          actor_role: auditActorRole,
+          actor_name: auditActorName,
+          actor_id: auditActorId,
           action: 'lead.update',
           target_type: 'lead',
           target_id: subId,
@@ -287,9 +325,9 @@ export async function onRequest(context) {
       const note = await addLeadNote(db, TENANT_ID, subId, actorName, body, rep.id);
       if (note) {
         await logAuditEvent(db, TENANT_ID, {
-          actor_role: 'rep',
-          actor_name: rep.name,
-          actor_id: rep.id,
+          actor_role: auditActorRole,
+          actor_name: auditActorName,
+          actor_id: auditActorId,
           action: 'lead.note',
           target_type: 'lead',
           target_id: subId,
@@ -303,9 +341,9 @@ export async function onRequest(context) {
       const click = await recordCallClick(db, TENANT_ID, subId, actorName, rep.id);
       if (click) {
         await logAuditEvent(db, TENANT_ID, {
-          actor_role: 'rep',
-          actor_name: rep.name,
-          actor_id: rep.id,
+          actor_role: auditActorRole,
+          actor_name: auditActorName,
+          actor_id: auditActorId,
           action: 'lead.call_click',
           target_type: 'lead',
           target_id: subId,
@@ -324,9 +362,9 @@ export async function onRequest(context) {
       const note = await addLeadNote(db, TENANT_ID, subId, `${actorName} (${ch})`, summary, rep.id);
       if (note) {
         await logAuditEvent(db, TENANT_ID, {
-          actor_role: 'rep',
-          actor_name: rep.name,
-          actor_id: rep.id,
+          actor_role: auditActorRole,
+          actor_name: auditActorName,
+          actor_id: auditActorId,
           action: 'lead.outreach',
           target_type: 'lead',
           target_id: subId,
@@ -360,6 +398,15 @@ export async function onRequest(context) {
         due_date: dueDate,
         assignee: rep.name,
       }, rep.id);
+      await logAuditEvent(db, TENANT_ID, {
+        actor_role: auditActorRole,
+        actor_name: auditActorName,
+        actor_id: auditActorId,
+        action: 'task.create',
+        target_type: 'task',
+        target_id: task.id,
+        summary: `Created task: "${sanitizeText(task.title, 120)}"${leadId ? ` [lead=${leadId}]` : ''}`,
+      });
       return jsonResponse(request, 201, { ok: true, task });
     } catch (err) {
       return jsonResponse(request, 400, { ok: false, error: err?.message || 'Invalid task.' });
@@ -375,9 +422,9 @@ export async function onRequest(context) {
     const ok = await updateTask(db, TENANT_ID, subId, parsed.data.status, rep.id);
     if (ok) {
       await logAuditEvent(db, TENANT_ID, {
-        actor_role: 'rep',
-        actor_name: rep.name,
-        actor_id: rep.id,
+        actor_role: auditActorRole,
+        actor_name: auditActorName,
+        actor_id: auditActorId,
         action: 'task.update',
         target_type: 'task',
         target_id: subId,

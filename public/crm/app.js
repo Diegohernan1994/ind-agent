@@ -59,6 +59,7 @@
     voiceMode: 'browser',
     activeTab: 'agent',
     user: null,
+    copilotHistory: [],
     repPanels: [],
     activeRepPanelId: '',
     convData: { logged_in: [], guests: [], total_messages: 0 },
@@ -172,18 +173,21 @@
     selectResponseMode(responseMode);
 
     if (!state.authenticated) {
+      const forgotBtn = $('#auth-forgot-link');
       if (state.setupAllowed) {
         $('#auth-mode-pill').textContent = t('auth_pill_setup');
         $('#auth-title').textContent = t('auth_title_setup');
         $('#auth-subtitle').textContent = t('auth_sub_setup');
         $('#auth-fullname-wrap').hidden = false;
         $('#auth-submit').textContent = t('auth_btn_setup');
+        if (forgotBtn) forgotBtn.hidden = true;
       } else {
         $('#auth-mode-pill').textContent = t('auth_pill_login');
         $('#auth-title').textContent = t('auth_title_login');
         $('#auth-subtitle').textContent = t('auth_sub_login');
         $('#auth-fullname-wrap').hidden = true;
         $('#auth-submit').textContent = t('auth_btn_login');
+        if (forgotBtn) forgotBtn.hidden = false;
       }
     }
   }
@@ -252,6 +256,14 @@
 
     window.SwiftI18n?.applyStaticTranslations();
 
+    if (pendingCrmResetToken) {
+      $('#app-view').hidden = true;
+      $('#auth-view').hidden = false;
+      showCrmAuthSubForm('reset');
+      updateDynamicLabels();
+      return;
+    }
+
     if (state.authenticated) {
       state.user = data.user || null;
       const isAdminUser = isAdminRole();
@@ -264,7 +276,7 @@
       $('#user-name').textContent = state.user?.full_name || state.user?.username || 'Admin';
       $('#tenant-label').textContent = data.tenant?.name || 'IND Construction';
       $$('.nav-item').forEach((btn) => {
-        const restricted = ['agent', 'conversations', 'crm-analytics', 'web-analytics', 'webhooks', 'team'].includes(btn.dataset.tab);
+        const restricted = ['agent', 'conversations', 'crm-analytics', 'web-analytics', 'webhooks', 'team', 'audit', 'overview'].includes(btn.dataset.tab);
         btn.hidden = !isAdminUser && restricted;
       });
       if (!isAdminUser) {
@@ -322,6 +334,97 @@
     });
   }
 
+  let pendingCrmResetToken = new URLSearchParams(window.location.search).get('reset_token') || '';
+  function showCrmAuthSubForm(which) {
+    const mainForm = $('#auth-form');
+    const forgotForm = $('#auth-forgot-form');
+    const resetForm = $('#auth-reset-form');
+    if (mainForm) mainForm.hidden = which !== 'main';
+    if (forgotForm) forgotForm.hidden = which !== 'forgot';
+    if (resetForm) resetForm.hidden = which !== 'reset';
+  }
+  $('#auth-forgot-link')?.addEventListener('click', () => {
+    const src = $('#auth-username')?.value?.trim() || '';
+    if (src && $('#auth-forgot-email')) $('#auth-forgot-email').value = src;
+    if ($('#auth-forgot-status')) $('#auth-forgot-status').textContent = '';
+    showCrmAuthSubForm('forgot');
+  });
+  $('#auth-forgot-back')?.addEventListener('click', () => showCrmAuthSubForm('main'));
+  $('#auth-reset-back')?.addEventListener('click', () => {
+    pendingCrmResetToken = '';
+    const nextParams = new URLSearchParams(window.location.search);
+    nextParams.delete('reset_token');
+    const qs = nextParams.toString();
+    window.history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : ''));
+    showCrmAuthSubForm('main');
+    void checkAuth();
+  });
+  $('#auth-forgot-form')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = $('#auth-forgot-submit');
+    const out = $('#auth-forgot-status');
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    if (out) out.textContent = '';
+    try {
+      const lang = window.SwiftI18n?.getLang?.() === 'en' ? 'en' : 'es';
+      const { res, data } = await api('/api/crm/auth/forgot', {
+        method: 'POST',
+        body: JSON.stringify({ email: $('#auth-forgot-email')?.value?.trim() || '', lang }),
+      });
+      if (out) {
+        out.style.color = res.ok && data?.ok ? '#047857' : '';
+        const note = data?.emailConfigured === false
+          ? say(' (Nota: RESEND_API_KEY aún no está configurado.)', ' (Note: RESEND_API_KEY is not configured yet.)')
+          : '';
+        out.textContent = (data?.message || data?.error || t('save_failed')) + note;
+      }
+    } catch {
+      if (out) out.textContent = t('save_failed');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $('#auth-reset-form')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = $('#auth-reset-submit');
+    const out = $('#auth-reset-status');
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    if (out) out.textContent = '';
+    try {
+      const lang = window.SwiftI18n?.getLang?.() === 'en' ? 'en' : 'es';
+      const { res, data } = await api('/api/crm/auth/reset', {
+        method: 'POST',
+        body: JSON.stringify({
+          token: pendingCrmResetToken,
+          password: $('#auth-reset-password')?.value || '',
+          lang,
+        }),
+      });
+      if (out) {
+        out.style.color = res.ok && data?.ok ? '#047857' : '';
+        out.textContent = data?.message || data?.error || t('save_failed');
+      }
+      if (res.ok && data?.ok) {
+        pendingCrmResetToken = '';
+        const nextParams = new URLSearchParams(window.location.search);
+        nextParams.delete('reset_token');
+        const qs = nextParams.toString();
+        window.history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : ''));
+        $('#auth-reset-form')?.reset();
+        setTimeout(() => {
+          showCrmAuthSubForm('main');
+          void checkAuth();
+        }, 1200);
+      }
+    } catch {
+      if (out) out.textContent = t('save_failed');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   bindSave('#auth-form', fd => api(state.setupAllowed ? '/api/crm/auth/setup' : '/api/crm/auth/login', {
     method: 'POST',
     body: JSON.stringify(Object.fromEntries(fd)),
@@ -346,7 +449,7 @@
   // ---------- Tabs ----------
 
   function switchTab(tab, opts = {}) {
-    if (!TAB_TITLE_KEYS[tab] || (!isAdminRole() && !['rep-panels','leads','tasks','pipeline','overview','support'].includes(tab))) return;
+    if (!TAB_TITLE_KEYS[tab] || (!isAdminRole() && !['rep-panels','leads','tasks','pipeline','support'].includes(tab))) return;
     closeAgentPopover();
     if (tab !== 'agent' && (state.recording || recognition || micPending)) {
       chatTurn++;
@@ -860,6 +963,12 @@
     form.elements.status.value = lead.status;
     form.elements.priority.value = lead.priority;
     form.elements.deal_value.value = lead.deal_value || 0;
+    if (form.elements.name) form.elements.name.value = lead.name || '';
+    if (form.elements.email) form.elements.email.value = lead.email || '';
+    if (form.elements.phone) form.elements.phone.value = lead.phone || '';
+    if (form.elements.company) form.elements.company.value = lead.company || '';
+    if (form.elements.city) form.elements.city.value = lead.city || '';
+    if (form.elements.interest) form.elements.interest.value = lead.interest || '';
     const owner = form.elements.assigned_to;
     clear(owner);
     owner.appendChild(el('option', { value: '' }, t('no_rep_assigned')));
@@ -932,6 +1041,10 @@
     if (!state.selectedLeadId) return;
     const owner = $('#drawer-edit-form').elements.assigned_to;
     const payload = Object.fromEntries(fd);
+    if (payload.deal_value === '' || payload.deal_value == null) payload.deal_value = '0';
+    for (const k of ['name', 'email', 'phone', 'company', 'city', 'interest']) {
+      if (typeof payload[k] === 'string') payload[k] = payload[k].trim();
+    }
     if (owner.dataset.initial === owner.value) delete payload.assigned_to;
     else payload.owner_id = owner.selectedOptions[0]?.dataset.ownerId;
     return api(`/api/crm/leads/${state.selectedLeadId}`, { method: 'PATCH', body: JSON.stringify(payload) });
@@ -1350,6 +1463,7 @@
     chatTurn++;
     stopDictation();
     state.chatFlow = state.chatContext = null;
+    state.copilotHistory = [];
     closeAgentPopover();
     messageList.replaceChildren();
     agentPanel.classList.remove('is-thread');
@@ -1815,7 +1929,11 @@
     const saved = data?.[key];
     if (!res.ok || !data?.ok) return chatReply(t('cf_error', { error: data?.error || t('save_failed') }));
     if (!saved?.id || (edit && saved.id !== f[key]?.id) || (f.lead && !edit && saved.lead_id !== f.lead.id) ||
-        Object.entries(f.data).some(([k, v]) => String(saved[k] ?? '') !== String(v))) {
+        Object.entries(f.data).some(([k, v]) => {
+          const got = String(saved[k] ?? '').trim();
+          const exp = String(v ?? '').trim();
+          return k === 'email' ? got.toLowerCase() !== exp.toLowerCase() : got !== exp;
+        })) {
       return chatReply(say('La respuesta no coincide con el cambio. Revisa la ficha.', 'The response did not match the change. Check the record.'), flowTabs[f.type]);
     }
     const field = Object.keys(f.data)[0];
@@ -1870,8 +1988,10 @@
       const context = state.chatContext;
       state.chatContext = null;
       const effectiveMode = responseMode === 'auto' ? detectResponseMode(clean) : responseMode;
+      const priorHistory = state.copilotHistory.slice(-8);
       const { res, data } = await api('/api/crm/copilot/chat', {
-        method: 'POST', body: JSON.stringify({ question: clean, context, lang: window.SwiftI18n.getLang(), responseMode: effectiveMode }),
+        method: 'POST',
+        body: JSON.stringify({ question: clean, context, lang: window.SwiftI18n.getLang(), responseMode: effectiveMode, history: priorHistory }),
       });
       if (session !== state.csrfToken) return;
       if (!res.ok || !data?.ok) return chatReply(t('copilot_err'));
@@ -1894,6 +2014,8 @@
       const replyText = String(data.reply ?? data.answer ?? '');
       const suggestedTab = data.suggestedTab ?? data.suggested_tab ?? '';
       const learnedMemories = Array.isArray(data.learned_memories) ? data.learned_memories : [];
+      state.copilotHistory.push({ role: 'user', body: clean }, { role: 'assistant', body: replyText });
+      if (state.copilotHistory.length > 12) state.copilotHistory.splice(0, state.copilotHistory.length - 12);
       const reminder = f ? '\n\n' + (f.review ? promptFor(f) : say('Pendiente · ', 'Pending · ') + promptFor(f)) : '';
       appendCopilotMsg('assistant', replyText + reminder, suggestedTab, effectiveMode === 'scholar' && data.mode !== 'guide', learnedMemories);
       if ($('#copilot-autospeak').checked && replyText) speakText(replyText, true);
@@ -2110,8 +2232,22 @@
           saveBtn.disabled = toggleCb.disabled = false;
         }
       };
-      saveBtn.addEventListener('click', () => saveRep({ phone: phoneInput.value.trim(), shift: shiftSelect.value, active: toggleCb.checked }));
-      toggleCb.addEventListener('change', () => saveRep({ active: toggleCb.checked }));
+      saveBtn.addEventListener('click', () => {
+        if (rep.active && !toggleCb.checked) {
+          toggleCb.checked = true;
+          void toggleRepAccess(rep);
+          return;
+        }
+        saveRep({ phone: phoneInput.value.trim(), shift: shiftSelect.value, active: toggleCb.checked });
+      });
+      toggleCb.addEventListener('change', () => {
+        if (rep.active && !toggleCb.checked) {
+          toggleCb.checked = true;
+          void toggleRepAccess(rep);
+          return;
+        }
+        saveRep({ active: toggleCb.checked });
+      });
       const openPanelBtn = el('button', { type: 'button', class: 'btn ghost small' }, t('rp_btn_open'));
       openPanelBtn.addEventListener('click', () => {
         switchTab('rep-panels');
@@ -2770,7 +2906,6 @@
     <span>IND Construction · Owner Supervision Report</span>
     <span>Private &amp; Confidential — Owner Only</span>
   </div>
-  <script>window.addEventListener('load', () => setTimeout(() => window.print(), 250));</script>
 </body>
 </html>`;
       const win = window.open('', '_blank', 'width=920,height=740');
@@ -2781,6 +2916,9 @@
       win.document.open();
       win.document.write(html);
       win.document.close();
+      setTimeout(() => {
+        try { win.focus(); win.print(); } catch {}
+      }, 250);
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -2815,7 +2953,8 @@
     const sel = $('#rp-reassign-select');
     clear(sel);
     sel.append(el('option', { value: '' }, say('Dejar sin asignar (para revisar luego)', 'Leave unassigned (review later)')));
-    for (const other of state.repPanels.filter((r) => r.active && r.id !== panel.id)) {
+    const pool = state.repPanels.length ? state.repPanels : state.reps;
+    for (const other of pool.filter((r) => r.active && r.id !== panel.id)) {
       sel.append(el('option', { value: other.id }, `${other.name} (${other.email || ''})`));
     }
     $('#rp-deactivate-error').textContent = '';
@@ -2846,7 +2985,7 @@
       return;
     }
     closeDeactivateDialog();
-    await Promise.all([loadRepPanels(), loadTeam(), loadLeads(), loadBoard()]);
+    await Promise.all([loadRepPanels(), loadTeam(), loadLeads(), loadBoard(), loadTasks()]);
   });
 
   const closeCreateDialog = () => $('#rep-create-modal')?.close();
@@ -2870,7 +3009,7 @@
       phone: String(fd.get('phone') || '').trim(),
       shift,
       shift_start: shift === 'morning' ? 8 : 14,
-      shift_end: shift === 'morning' ? 14 : 21,
+      shift_end: shift === 'morning' ? 14 : 18,
       active: true,
     };
     const { res, data } = await api('/api/crm/team', {
@@ -3367,11 +3506,17 @@
       if (Array.isArray(tk.attachments) && tk.attachments.length) {
         const thumbs = el('div', { class: 'sup-previews' });
         for (const att of tk.attachments) {
-          const wrap = el('div', { class: 'sup-thumb' });
-          const img = el('img', { src: att.dataUrl, alt: att.name || 'Screenshot' });
-          img.addEventListener('click', () => openSupportLightbox(att));
-          wrap.appendChild(img);
-          thumbs.appendChild(wrap);
+          if (att.dataUrl) {
+            const wrap = el('div', { class: 'sup-thumb' });
+            const img = el('img', { src: att.dataUrl, alt: att.name || 'Screenshot' });
+            img.addEventListener('click', () => openSupportLightbox(att));
+            wrap.appendChild(img);
+            thumbs.appendChild(wrap);
+          } else {
+            thumbs.appendChild(
+              el('span', { class: 'badge' }, `📎 ${att.name || 'Attachment'} (${say('solo por correo', 'email only')})`)
+            );
+          }
         }
         card.appendChild(thumbs);
       }
@@ -3409,7 +3554,9 @@
         renderSupportPreviews();
         status.textContent = data.emailSent
           ? t('sup_sent_email', { email: data.supportEmail })
-          : t('sup_saved_only', { email: data.supportEmail });
+          : data.supportEmail
+            ? t('sup_saved_only', { email: data.supportEmail })
+            : say('Reporte guardado en el panel de soporte.', 'Report saved in the support panel.');
         await loadSupport();
       } catch {
         status.textContent = t('save_failed');

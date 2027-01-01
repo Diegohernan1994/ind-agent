@@ -1,4 +1,4 @@
-import { checkRateLimit, getClientIp } from './_shared.js';
+import { checkRateLimit, getClientIp, getEnv } from './_shared.js';
 import { buildSecurityHeaders, sanitizeText } from './_crm_security.js';
 import {
   archiveClientMessages,
@@ -234,7 +234,8 @@ export async function onRequestPost({ request, env }) {
         .first()
         .catch(() => null);
 
-      let emailConfigured = true;
+      // Compute emailConfigured independently of whether the email exists to avoid account enumeration.
+      const emailConfigured = Boolean(getEnv(env, 'RESEND_API_KEY'));
       if (account) {
         const { rawToken } = await createPasswordResetToken(env.DB, {
           tenantId: account.tenant_id,
@@ -244,16 +245,13 @@ export async function onRequestPost({ request, env }) {
         });
         const origin = new URL(request.url).origin;
         const resetUrl = `${origin}/mi-cuenta/?reset_token=${encodeURIComponent(rawToken)}`;
-        const sent = await sendPasswordResetEmail(env, {
+        await sendPasswordResetEmail(env, {
           to: account.email,
           name: account.full_name,
           resetUrl,
           lang,
           subjectType: 'client',
         });
-        if (!sent.sent && sent.reason === 'RESEND_API_KEY not configured') {
-          emailConfigured = false;
-        }
       }
 
       return respond(request, 200, {

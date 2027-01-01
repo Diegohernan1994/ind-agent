@@ -63,6 +63,8 @@ CREATE TABLE IF NOT EXISTS leads (
   user_agent TEXT NOT NULL DEFAULT '',
   submission_date_time TEXT NOT NULL DEFAULT '',
   first_contacted_at TEXT NOT NULL DEFAULT '',
+  sms_consent INTEGER NOT NULL DEFAULT 0,
+  sms_consent_at TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

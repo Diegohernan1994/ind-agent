@@ -5,6 +5,7 @@ import { resolve, extname, sep } from 'node:path';
 import { onRequest as crm } from '../functions/api/crm/[[route]].js';
 import { onRequest as rep } from '../functions/api/rep-desk/[[route]].js';
 import { onRequestPost as chat } from '../functions/api/ai-chat.js';
+import { onRequestPost as contact } from '../functions/api/contact.js';
 import * as client from '../functions/api/client-auth.js';
 
 export async function localDatabase(schema = null) {
@@ -43,6 +44,7 @@ export function dispatch(request, env) {
     crm,
     'rep-desk': rep,
     'ai-chat': chat,
+    contact,
     'client-auth': request.method === 'GET' ? client.onRequestGet : client.onRequestPost,
   }[group];
   if (!handler) return new Response(null, { status: 404 });

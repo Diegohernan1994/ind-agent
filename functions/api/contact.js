@@ -1,4 +1,5 @@
 import { checkRateLimit, deliverLead, getClientIp } from './_shared.js';
+import { getAuthenticatedClient } from './_client_db.js';
 
 const requiredLimits = { name: 120, email: 254, phone: 40, message: 4000 };
 const optionalCompanyLimit = 160;
@@ -50,6 +51,8 @@ export async function onRequestPost({ request, env }) {
           for (const [uk, uv] of Object.entries(v)) {
             rawUtms[uk] = typeof uv === 'string' ? uv : '';
           }
+        } else if (typeof v === 'boolean') {
+          raw[k] = v;
         } else {
           raw[k] = typeof v === 'string' ? v : '';
         }
@@ -87,31 +90,58 @@ export async function onRequestPost({ request, env }) {
   if (
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email) ||
     !/^[0-9+(). -]+$/.test(data.phone) ||
-    phoneDigits.length < 6 ||
+    phoneDigits.length < 7 ||
     phoneDigits.length > 15
   ) {
     return reply(400, 'Please check your email address and phone number.');
   }
 
-  const isAudit = raw.source === 'ai_audit' && Boolean(raw.ai_summary?.trim());
+  const rawConsent = raw.sms_consent ?? raw['terms-n-condition_1'];
+  const smsConsent =
+    rawConsent === true ||
+    rawConsent === 'true' ||
+    rawConsent === '1' ||
+    rawConsent === 'on';
+  const rawCity = typeof raw.city === 'string' ? raw.city.trim().slice(0, 120) : '';
+  const customer = await getAuthenticatedClient(request, env).catch(() => null);
+  const sameClientEmail =
+    customer?.account &&
+    customer.account.email.toLowerCase() === data.email.toLowerCase();
+  const linkedId = sameClientEmail && customer.lead?.id ? customer.lead.id : '';
+  const relinkAccountId = sameClientEmail && !customer.lead?.id ? customer.account.id : '';
+
+  const isAudit = raw.source === 'ai_audit' && Boolean(typeof raw.ai_summary === 'string' && raw.ai_summary.trim());
   try {
-    const result = await deliverLead(request, env, {
-      name: data.name,
-      email: data.email,
-      phone: data.phone,
-      company: data.company,
-      message: data.message,
-      interest: raw.interest?.trim() || 'Home Remodeling',
-      source: isAudit ? 'ai_audit' : 'contact_form',
-      url: raw.url,
-      title: raw.title,
-      utm_source: raw.utm_source || rawUtms.utm_source || '',
-      utm_medium: raw.utm_medium || rawUtms.utm_medium || '',
-      utm_campaign: raw.utm_campaign || rawUtms.utm_campaign || '',
-      utm_content: raw.utm_content || rawUtms.utm_content || '',
-      utm_term: raw.utm_term || rawUtms.utm_term || '',
-      ai_summary: raw.ai_summary || '',
-    });
+    const result = await deliverLead(
+      request,
+      env,
+      {
+        name: data.name,
+        email: data.email,
+        phone: data.phone,
+        city: rawCity,
+        company: data.company,
+        message: data.message,
+        interest: (typeof raw.interest === 'string' ? raw.interest.trim() : '') || 'Home Remodeling',
+        source: isAudit ? 'ai_audit' : 'contact_form',
+        url: typeof raw.url === 'string' ? raw.url : '',
+        title: typeof raw.title === 'string' ? raw.title : '',
+        utm_source: (typeof raw.utm_source === 'string' ? raw.utm_source : '') || rawUtms.utm_source || '',
+        utm_medium: (typeof raw.utm_medium === 'string' ? raw.utm_medium : '') || rawUtms.utm_medium || '',
+        utm_campaign: (typeof raw.utm_campaign === 'string' ? raw.utm_campaign : '') || rawUtms.utm_campaign || '',
+        utm_content: (typeof raw.utm_content === 'string' ? raw.utm_content : '') || rawUtms.utm_content || '',
+        utm_term: (typeof raw.utm_term === 'string' ? raw.utm_term : '') || rawUtms.utm_term || '',
+        ai_summary: typeof raw.ai_summary === 'string' ? raw.ai_summary : '',
+        sms_consent: smsConsent,
+        sms_consent_at: smsConsent ? new Date().toISOString() : '',
+      },
+      {
+        linkedId,
+        relinkAccountId,
+        accountId: sameClientEmail ? customer.account.id : '',
+        dedupeByContact: !linkedId && !relinkAccountId,
+      }
+    );
 
     if (!result.delivered) {
       return reply(502, 'We couldn’t deliver your message right now. Please try again.');

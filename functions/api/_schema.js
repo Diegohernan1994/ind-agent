@@ -39,11 +39,21 @@ export async function ensureOwnership(db) {
   const fill = (table, field) => `UPDATE ${table} SET owner_rep_id = COALESCE(
     (SELECT MIN(r.id) FROM sales_reps r WHERE r.tenant_id = ${table}.tenant_id
       AND r.name = ${table}.${field} HAVING COUNT(*) = 1), '') WHERE owner_rep_id = ''`;
-  await upgrade(db, 'leads', { owner_rep_id: emptyText, handoff_id: emptyText }, [
-    fill('leads', 'assigned_to'),
-    "CREATE UNIQUE INDEX IF NOT EXISTS idx_ind_handoff ON leads(tenant_id, handoff_id) WHERE handoff_id <> ''",
-    'CREATE INDEX IF NOT EXISTS idx_ind_owner ON leads(tenant_id, owner_rep_id, created_at)',
-  ]);
+  await upgrade(
+    db,
+    'leads',
+    {
+      owner_rep_id: emptyText,
+      handoff_id: emptyText,
+      sms_consent: 'INTEGER NOT NULL DEFAULT 0',
+      sms_consent_at: emptyText,
+    },
+    [
+      fill('leads', 'assigned_to'),
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_ind_handoff ON leads(tenant_id, handoff_id) WHERE handoff_id <> ''",
+      'CREATE INDEX IF NOT EXISTS idx_ind_owner ON leads(tenant_id, owner_rep_id, created_at)',
+    ],
+  );
   await upgrade(db, 'tasks', { owner_rep_id: emptyText }, [
     fill('tasks', 'assignee'),
     `UPDATE tasks SET (assignee, owner_rep_id) = (SELECT assigned_to,owner_rep_id FROM leads

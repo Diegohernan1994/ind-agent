@@ -99,7 +99,7 @@ async function fetchSafeLeadForClient(db, tenantId, account) {
   let lead = null;
   if (account.lead_id) {
     lead = await db
-      .prepare(`SELECT id, status, interest, city, assigned_to, updated_at, created_at FROM leads WHERE id = ? AND tenant_id = ? LIMIT 1`)
+      .prepare(`SELECT id, status, interest, city, phone, assigned_to, updated_at, created_at FROM leads WHERE id = ? AND tenant_id = ? LIMIT 1`)
       .bind(account.lead_id, tenantId)
       .first()
       .catch(() => null);
@@ -114,7 +114,7 @@ export function buildPublicClientProfile(account, lead) {
     full_name: account.full_name,
     first_name: String(account.full_name || '').trim().split(/\s+/)[0] || account.full_name,
     email: account.email,
-    phone: account.phone || '',
+    phone: lead?.phone || account.phone || '',
     city: lead?.city || account.city || '',
     interest: lead?.interest || '',
     lead_status: lead?.status || 'new',
@@ -433,54 +433,21 @@ export async function registerClientAccount(db, { full_name, email, password, ph
     return { ok: false, status: 409, error: 'An account with this email already exists. Please sign in.' };
   }
 
-  // Link to an existing lead with the same email if present (avoids duplicate leads when
-  // a visitor submits the chat handoff form and then registers in /mi-cuenta/).
+  // Option A (Security): Never auto-link or expose an unrelated preexisting CRM lead by raw email alone
+  // on unverified registration. Create an isolated lead bound to this new client account.
   let lead = null;
-  let reusedExistingLead = false;
+  const reusedExistingLead = false;
   try {
-    const existingLead = await db
-      .prepare(`SELECT * FROM leads WHERE tenant_id = ? AND lower(email) = lower(?) ORDER BY created_at DESC LIMIT 1`)
-      .bind(tenantId, cleanEmail)
-      .first()
-      .catch(() => null);
-    if (existingLead?.id) {
-      reusedExistingLead = true;
-      const updates = [];
-      const params = [];
-      if (cleanPhone && !String(existingLead.phone || '').trim()) {
-        updates.push('phone = ?');
-        params.push(cleanPhone);
-      }
-      if (cleanCity && !String(existingLead.city || '').trim()) {
-        updates.push('city = ?');
-        params.push(cleanCity);
-      }
-      if (updates.length > 0) {
-        updates.push('updated_at = ?');
-        params.push(new Date().toISOString());
-        await db
-          .prepare(`UPDATE leads SET ${updates.join(', ')} WHERE id = ? AND tenant_id = ?`)
-          .bind(...params, existingLead.id, tenantId)
-          .run()
-          .catch(() => {});
-      }
-      lead = {
-        ...existingLead,
-        phone: existingLead.phone || cleanPhone,
-        city: existingLead.city || cleanCity,
-      };
-    } else {
-      lead = await createLead(db, tenantId, {
-        name: cleanName,
-        email: cleanEmail,
-        phone: cleanPhone,
-        city: cleanCity,
-        company: 'Homeowner',
-        interest: 'Home Remodeling',
-        source: 'ai_chat',
-        message: 'Created client account in Indie AI Advisor.',
-      });
-    }
+    lead = await createLead(db, tenantId, {
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      city: cleanCity,
+      company: 'Homeowner',
+      interest: 'Home Remodeling',
+      source: 'ai_chat',
+      message: 'Created client account in Indie AI Advisor.',
+    });
   } catch {
     // Accounts can still be created while the sales tables are unavailable.
   }

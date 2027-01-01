@@ -64,6 +64,7 @@ import {
   VALID_TASK_STATUSES,
   registerWebhookEventAtomic,
   rotateWebhookSecret,
+  syncClientAccountFromLead,
   updateLead,
   updateSalesRep,
   updateSupportTicketStatus,
@@ -359,7 +360,7 @@ export async function onRequest(context) {
   }
 
   if (method === 'POST' && route === 'auth/logout') {
-    const auth = await requireAuth(request, db, true);
+    const auth = await requireAuth(request, db, env, true);
     if (auth.errorRes) return auth.errorRes;
     await deleteSession(db, auth.session.token);
     return jsonResponse(request, 200, { ok: true }, { 'Set-Cookie': makeSessionCookie(request, '', 0) });
@@ -377,26 +378,27 @@ export async function onRequest(context) {
     const lang = parsed.data.lang === 'en' ? 'en' : 'es';
     if (!query) return jsonResponse(request, 400, { ok: false, error: 'Email or username is required.' });
 
+    // Compute emailConfigured before account lookup to prevent email/account enumeration.
+    const emailConfigured = Boolean(getEnv(env, 'RESEND_API_KEY'));
+
     // Match user by username or via linked sales_reps.email
     let user = await getUserByUsername(db, query);
     let targetEmail = user && user.username.includes('@') ? user.username : '';
-    let repSlug = '';
+    let repRow = null;
     if (user?.rep_id) {
-      const repRow = await db.prepare('SELECT email, name FROM sales_reps WHERE id = ? LIMIT 1').bind(user.rep_id).first().catch(() => null);
+      repRow = await db.prepare('SELECT id, email, name, active FROM sales_reps WHERE id = ? LIMIT 1').bind(user.rep_id).first().catch(() => null);
       if (repRow?.email) targetEmail = repRow.email;
-      if (repRow?.email && repRow.email.includes('@')) repSlug = repRow.email.split('@')[0].toLowerCase();
     }
     if (!user && query.includes('@')) {
-      const repRow = await db.prepare('SELECT id, email, name FROM sales_reps WHERE lower(email) = lower(?) LIMIT 1').bind(query).first().catch(() => null);
+      repRow = await db.prepare('SELECT id, email, name, active FROM sales_reps WHERE lower(email) = lower(?) LIMIT 1').bind(query).first().catch(() => null);
       if (repRow?.id) {
         user = await db.prepare('SELECT * FROM users WHERE rep_id = ? LIMIT 1').bind(repRow.id).first().catch(() => null);
         targetEmail = repRow.email;
-        repSlug = repRow.email.split('@')[0].toLowerCase();
       }
     }
 
-    let emailConfigured = true;
-    if (user && targetEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+    const isInactiveRep = Boolean((user?.rep_id && (!repRow || !repRow.active)) || (repRow?.id && !repRow.active));
+    if (user && !isInactiveRep && targetEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
       const { rawToken } = await createPasswordResetToken(db, {
         tenantId: user.tenant_id,
         subjectType: 'staff',
@@ -404,18 +406,32 @@ export async function onRequest(context) {
         email: targetEmail,
       });
       const origin = new URL(request.url).origin;
-      const targetPath = user.role === 'agent' && repSlug ? `/vendedor/${encodeURIComponent(repSlug)}/` : '/crm/';
-      const resetUrl = `${origin}${targetPath}?reset_token=${encodeURIComponent(rawToken)}`;
-      const sent = await sendPasswordResetEmail(env, {
+      const staticDeskById = {
+        [`${user.tenant_id}_rep_camila`]: 'ethan',
+        [`${user.tenant_id}_rep_ethan`]: 'ethan',
+        [`${user.tenant_id}_rep_lucas`]: 'noah',
+        [`${user.tenant_id}_rep_noah`]: 'noah',
+        [`${user.tenant_id}_rep_valentina`]: 'liam',
+        [`${user.tenant_id}_rep_liam`]: 'liam',
+        [`${user.tenant_id}_rep_mateo`]: 'mason',
+        [`${user.tenant_id}_rep_mason`]: 'mason',
+      };
+      let resetUrl;
+      if (user.role === 'agent' && user.rep_id) {
+        const staticSlug = staticDeskById[user.rep_id];
+        resetUrl = staticSlug
+          ? `${origin}/vendedor/${staticSlug}/?reset_token=${encodeURIComponent(rawToken)}`
+          : `${origin}/vendedor/desk/?id=${encodeURIComponent(user.rep_id)}&reset_token=${encodeURIComponent(rawToken)}`;
+      } else {
+        resetUrl = `${origin}/crm/?reset_token=${encodeURIComponent(rawToken)}`;
+      }
+      await sendPasswordResetEmail(env, {
         to: targetEmail,
         name: user.full_name || user.username,
         resetUrl,
         lang,
         subjectType: 'staff',
       });
-      if (!sent.sent && sent.reason === 'RESEND_API_KEY not configured') {
-        emailConfigured = false;
-      }
     }
 
     return jsonResponse(request, 200, {
@@ -718,6 +734,15 @@ export async function onRequest(context) {
         String(parsed.data.password || ''),
         String(parsed.data.full_name || '').trim()
       );
+      await logAuditEvent(db, tid, {
+        actor_role: 'owner',
+        actor_name: session.full_name || session.username || 'Owner',
+        actor_id: session.user_id || '',
+        action: 'rep.account_upsert',
+        target_type: 'rep',
+        target_id: account.rep_id || '',
+        summary: `${account.updated ? 'Updated' : 'Created'} login account "${account.username}" for ${account.full_name}`,
+      });
       return jsonResponse(request, account.updated ? 200 : 201, { ok: true, account });
     } catch (err) {
       return jsonResponse(request, 400, { ok: false, error: err?.message || 'Could not save rep account.' });
@@ -796,6 +821,9 @@ export async function onRequest(context) {
       const prev = await getLead(db, tid, leadId, scope);
       if (!prev) return jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
       const patch = { ...parsed.data };
+      if ('deal_value' in patch && (patch.deal_value === '' || patch.deal_value == null)) {
+        patch.deal_value = 0;
+      }
       if (!isAdmin) {
         const ownRep = await getOwnRep();
         if (!ownRep?.name || prev.owner_rep_id !== ownRep.id) {
@@ -808,6 +836,7 @@ export async function onRequest(context) {
       if (error) return jsonResponse(request, 400, { ok: false, error });
       const updated = await updateLead(db, tid, leadId, patch, scope, session.username);
       if (updated) {
+        await syncClientAccountFromLead(db, tid, leadId, patch);
         const changes = Object.keys(patch).join(', ');
         await logAuditEvent(db, tid, {
           actor_role: isAdmin ? 'owner' : 'rep',
@@ -830,7 +859,19 @@ export async function onRequest(context) {
     }
     if (method === 'DELETE') {
       if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
+      const prev = await getLead(db, tid, leadId);
       const ok = await deleteLead(db, tid, leadId);
+      if (ok) {
+        await logAuditEvent(db, tid, {
+          actor_role: 'owner',
+          actor_name: session.full_name || session.username || 'Owner',
+          actor_id: session.user_id || '',
+          action: 'lead.delete',
+          target_type: 'lead',
+          target_id: leadId,
+          summary: `Deleted lead: ${prev?.name || leadId}`,
+        });
+      }
       return ok
         ? jsonResponse(request, 200, { ok: true })
         : jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
@@ -850,6 +891,17 @@ export async function onRequest(context) {
     }
     try {
       const note = await addLeadNote(db, tid, segments[1], session.full_name || session.username, parsed.data.body, scope);
+      if (note) {
+        await logAuditEvent(db, tid, {
+          actor_role: isAdmin ? 'owner' : 'rep',
+          actor_name: session.full_name || session.username || 'Owner',
+          actor_id: isAdmin ? (session.user_id || '') : sessionRepId,
+          action: 'lead.note',
+          target_type: 'lead',
+          target_id: segments[1],
+          summary: `Added note on lead ${segments[1]}: "${sanitizeText(note.body, 120)}"`,
+        });
+      }
       return note
         ? jsonResponse(request, 201, { ok: true, note })
         : jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
@@ -885,6 +937,17 @@ export async function onRequest(context) {
       }
     }
     const click = await recordCallClick(db, tid, segments[1], session.full_name || session.username, scope);
+    if (click) {
+      await logAuditEvent(db, tid, {
+        actor_role: isAdmin ? 'owner' : 'rep',
+        actor_name: session.full_name || session.username || 'Owner',
+        actor_id: isAdmin ? (session.user_id || '') : sessionRepId,
+        action: 'lead.call_click',
+        target_type: 'lead',
+        target_id: segments[1],
+        summary: `Clicked Call on lead ${segments[1]} (${click.lead_phone || '—'}).`,
+      });
+    }
     return click
       ? jsonResponse(request, 201, { ok: true, click })
       : jsonResponse(request, 404, { ok: false, error: 'Lead not found.' });
@@ -940,7 +1003,7 @@ export async function onRequest(context) {
         'active' in parsed.data ? (parsed.data.active ? 'rep.reactivate' : 'rep.revoke') : 'rep.update';
       const detail =
         action === 'rep.revoke'
-          ? `Revoked access for ${updated.name} (sessions closed, ${updated.reassigned_leads || 0} open leads reassigned).`
+          ? `Revoked access for ${updated.name} (sessions closed, ${updated.reassigned_leads || 0} open leads & ${updated.reassigned_tasks || 0} open tasks reassigned).`
           : action === 'rep.reactivate'
             ? `Reactivated access for ${updated.name}.`
             : `Updated sales rep ${updated.name}.`;
@@ -981,6 +1044,15 @@ export async function onRequest(context) {
     }
     try {
       const task = await createTask(db, tid, taskPayload, scope);
+      await logAuditEvent(db, tid, {
+        actor_role: isAdmin ? 'owner' : 'rep',
+        actor_name: session.full_name || session.username || 'Owner',
+        actor_id: isAdmin ? (session.user_id || '') : sessionRepId,
+        action: 'task.create',
+        target_type: 'task',
+        target_id: task.id,
+        summary: `Created task: "${sanitizeText(task.title, 120)}"${task.assignee ? ` (${task.assignee})` : ''}`,
+      });
       return jsonResponse(request, 201, { ok: true, task });
     } catch (err) {
       return jsonResponse(request, 400, { ok: false, error: err?.message || 'Invalid task.' });
@@ -991,6 +1063,17 @@ export async function onRequest(context) {
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     if (!VALID_TASK_STATUSES.includes(parsed.data.status)) return jsonResponse(request, 400, { ok: false, error: 'Invalid task status.' });
     const ok = await updateTask(db, tid, segments[1], parsed.data.status, scope);
+    if (ok) {
+      await logAuditEvent(db, tid, {
+        actor_role: isAdmin ? 'owner' : 'rep',
+        actor_name: session.full_name || session.username || 'Owner',
+        actor_id: isAdmin ? (session.user_id || '') : sessionRepId,
+        action: 'task.update',
+        target_type: 'task',
+        target_id: segments[1],
+        summary: `Updated task ${segments[1]} status → ${parsed.data.status}`,
+      });
+    }
     return ok ? jsonResponse(request, 200, { ok: true }) : jsonResponse(request, 404, { ok: false, error: 'Task not found.' });
   }
 
@@ -1155,6 +1238,15 @@ export async function onRequest(context) {
     if (parsed.error) return jsonResponse(request, parsed.status, { ok: false, error: parsed.error });
     const kind = parsed.data.kind === 'analytics' ? 'analytics' : 'leads';
     const secret = await rotateWebhookSecret(db, tid, kind);
+    await logAuditEvent(db, tid, {
+      actor_role: 'owner',
+      actor_name: session.full_name || session.username || 'Owner',
+      actor_id: session.user_id || '',
+      action: 'webhook.rotate',
+      target_type: 'webhook',
+      target_id: kind,
+      summary: `Rotated ${kind} webhook secret.`,
+    });
     return jsonResponse(request, 200, { ok: true, kind, secret });
   }
 
@@ -1197,12 +1289,34 @@ export async function onRequest(context) {
   if (method === 'PATCH' && segments[0] === 'memories' && segments[1] && isAdmin) {
     const parsed = await readJson(request);
     const ok = await changeAudience(db,tid,segments[1],parsed.data?.audience);
+    if (ok) {
+      await logAuditEvent(db, tid, {
+        actor_role: 'owner',
+        actor_name: session.full_name || session.username || 'Owner',
+        actor_id: session.user_id || '',
+        action: 'memory.update',
+        target_type: 'memory',
+        target_id: segments[1],
+        summary: `Updated memory audience → ${sanitizeText(parsed.data?.audience || '', 40)}`,
+      });
+    }
     return jsonResponse(request,ok ? 200 : 400,{ok});
   }
 
   if (method === 'DELETE' && segments[0] === 'memories' && segments[1]) {
     if (!isAdmin) return jsonResponse(request, 403, { ok: false, error: 'Admin access required.' });
     const ok = await deleteMemory(db, tid, segments[1]);
+    if (ok) {
+      await logAuditEvent(db, tid, {
+        actor_role: 'owner',
+        actor_name: session.full_name || session.username || 'Owner',
+        actor_id: session.user_id || '',
+        action: 'memory.delete',
+        target_type: 'memory',
+        target_id: segments[1],
+        summary: `Deleted memory ${segments[1]}.`,
+      });
+    }
     return ok ? jsonResponse(request, 200, { ok: true }) : jsonResponse(request, 404, { ok: false, error: 'Memory not found.' });
   }
 
@@ -1217,9 +1331,10 @@ export async function onRequest(context) {
 
     // Resolve verified totals and CRM commands before considering model output.
     const result = await askCrmCopilot(db,tid,q,parsed.data);
-    const learning = /^(recuerda|recorda|aprende|remember|learn)\b/i.test(q);
+    const learning = /\b(recuerda|recorda|aprende|memoriza|guarda (?:esta |la )?(?:regla|nota|preferencia)|ten en cuenta|siempre prioriza|remember|learn|keep in mind|always prioritize)\b/i.test(q);
     if ((learning || result?.mode === 'fallback') && getEnv(env, 'OPENAI_API_KEY')) {
-      const ai = await askAdminMemoryCopilot(db,env,tid,q,lang);
+      const history = Array.isArray(parsed.data.history) ? parsed.data.history : [];
+      const ai = await askAdminMemoryCopilot(db,env,tid,q,lang,history);
       if (ai) return jsonResponse(request,200,{ok:true,...ai});
     }
     return jsonResponse(request, 200, { ok: true, ...result });

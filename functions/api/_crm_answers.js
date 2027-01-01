@@ -98,7 +98,14 @@ function contactRequest(q) {
     if (re.test(head)) { keys.push(field); head = head.replace(re, ' '); }
   }
   if (!keys.length || head.replace(/\b(el|la|los|las|y|su|sus|the|and|their|his|her)\b/g, '').trim()) return null;
-  return { target: parts?.[2], keys };
+  const target = parts?.[2]?.trim();
+  if (
+    target &&
+    /^(?:(?:el|la|los|las|mi|mis|nuestr[oa]s?|todos? los|todas las|the|my|our|all)\s+)*(?:pipeline(?: activo)?|leads?|contactos?|clientes?|prospectos?|contacts?|clients?|equipo(?: de ventas)?|vendedores?|asesores?|team|sales team|reps?|sales reps?|crm|tareas?|tasks?|ventas?|sales|embudo|funnel|visitas?|sitio web|web|trafico|traffic|negocio)$/i.test(target)
+  ) {
+    return null;
+  }
+  return { target, keys };
 }
 
 async function contactAnswer(db, tid, request, context, es) {
@@ -434,8 +441,11 @@ export async function askCrmCopilot(db, tid, question, { context, lang, response
   }
   if (/\b(tareas?|tasks?|recordatorios?|reminders?)\b/.test(q)) return taskAnswer(db, tid, q, es, deep);
   if (/\b(leads|clientes|contactos|contacts|clients|prospectos|puntaje|score)\b/.test(q) && !/^(resumen del crm|briefing)$/.test(q)) {
-    if (/\b(por fuente|por origen|by source|por etapa|por estado|by stage|by status)\b/.test(q) &&
-        /^(?:mostrar |mostrame |show )?(?:leads|contactos|contacts) (por fuente|por origen|by source|por etapa|por estado|by stage|by status)$/.test(q)) {
+    if (
+      (/\b(por fuente|por origen|by source|por etapa|por estado|by stage|by status)\b/.test(q) &&
+        /^(?:mostrar |mostrame |show )?(?:leads|contactos|contacts) (por fuente|por origen|by source|por etapa|por estado|by stage|by status)$/.test(q)) ||
+      /^(?:(?:cual es |dame |ver |mostrar |mostrame |show |what is )?(?:el |los |las |the )?)?(?:estado|etapas?|status|stages?) (?:de los |de |of )?(?:leads|contactos|contacts|clientes|clients)$/.test(q)
+    ) {
       const a = await getCrmAnalytics(db, tid);
       return answer((/fuente|origen|source/.test(q) ? a.by_source.map(r => r.source + ' · ' + r.count) :
         Object.keys(stages).map(k => label(stages, k, es) + ' · ' + (a.by_status[k]?.count || 0))).join('\n') || (es ? 'Sin registros.' : 'No records.'), 'crm-analytics');

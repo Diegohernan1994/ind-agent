@@ -304,6 +304,7 @@
         <input name="name" required maxlength="120" placeholder="Your Name *" aria-label="Your Name" />
         <input name="email" type="email" required maxlength="254" placeholder="Email *" aria-label="Email" />
         <input name="phone" type="tel" maxlength="40" placeholder="Phone (optional)" aria-label="Phone" />
+        <input name="city" maxlength="100" placeholder="City (optional)" aria-label="City" />
         <input name="interest" maxlength="120" placeholder="Project (e.g. Kitchen, ADU)" aria-label="Project interest" />
         <label id="ind-new-project" hidden><input type="checkbox" name="new_project" /> <span>Otro proyecto</span></label>
         <button type="submit" class="handoff-submit">Send to IND Team</button>
@@ -512,15 +513,17 @@
   const history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
   const MASCOT_LANG_KEY = 'ind_mascot_lang';
   let spanish = (() => {
-    try { return localStorage.getItem(MASCOT_LANG_KEY) !== 'en'; } catch { return true; }
+    try { return localStorage.getItem(MASCOT_LANG_KEY) === 'es'; } catch { return false; }
   })();
   let statusLabel = 'IND Construction';
   const copy = (en: string, es: string) => spanish ? es : en;
   const langBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mascot-lang]'));
 
-  function applyMascotLanguage(lang: 'en' | 'es', opts?: { broadcast?: boolean }) {
+  function applyMascotLanguage(lang: 'en' | 'es', opts?: { broadcast?: boolean; persist?: boolean }) {
     spanish = lang === 'es';
-    try { localStorage.setItem(MASCOT_LANG_KEY, lang); } catch {}
+    if (opts?.persist !== false) {
+      try { localStorage.setItem(MASCOT_LANG_KEY, lang); } catch {}
+    }
     langBtns.forEach((b) => {
       const active = b.dataset.mascotLang === lang;
       b.classList.toggle('active', active);
@@ -565,11 +568,11 @@
 
   langBtns.forEach((b) => {
     b.addEventListener('click', () => {
-      applyMascotLanguage(b.dataset.mascotLang === 'es' ? 'es' : 'en', { broadcast: true });
+      applyMascotLanguage(b.dataset.mascotLang === 'es' ? 'es' : 'en', { broadcast: true, persist: true });
       syncAccountCopy();
     });
   });
-  queueMicrotask(() => applyMascotLanguage(spanish ? 'es' : 'en', { broadcast: false }));
+  queueMicrotask(() => applyMascotLanguage(spanish ? 'es' : 'en', { broadcast: false, persist: false }));
 
   function setHandoffLanguage() {
     if (!handoffForm) return;
@@ -581,8 +584,11 @@
       ['name', 'Your Name *', 'Tu nombre *'],
       ['email', 'Email *', 'Correo electrónico *'],
       ['phone', 'Phone (optional)', 'Teléfono (opcional)'],
+      ['city', 'City (optional)', 'Ciudad (opcional)'],
+      ['interest', 'Project (e.g. Kitchen, ADU)', 'Proyecto (ej. Cocina, ADU)'],
     ]) {
-      const field = handoffForm.querySelector<HTMLInputElement>(`[name="${key}"]`)!;
+      const field = handoffForm.querySelector<HTMLInputElement>(`[name="${key}"]`);
+      if (!field) continue;
       field.placeholder = copy(en, es);
       field.setAttribute('aria-label', field.placeholder.replace(' *', ''));
     }
@@ -902,6 +908,7 @@
       handoffForm.hidden = !isHidden;
       handoffOpenBtn.setAttribute('aria-expanded', String(isHidden));
       if (isHidden) {
+        prefillHandoffFromClient();
         handoffForm.scrollTop = 0;
         handoffForm.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
       }
@@ -1299,6 +1306,7 @@
         window.dispatchEvent(new CustomEvent('ind:open-account', { detail: { mode: openAuthMode } }));
       } else if (shouldShowHandoff && handoffForm) {
         setHandoffLanguage();
+        prefillHandoffFromClient();
         if (handoffStatus) handoffStatus.textContent = '';
         const compact = matchMedia('(max-width: 540px) and (max-height: 510px)').matches;
         if (handoffOpenBtn) {
@@ -1369,6 +1377,7 @@
             name: String(fd.get('name') || ''),
             email: String(fd.get('email') || ''),
             phone: String(fd.get('phone') || ''),
+            city: String(fd.get('city') || '').trim(),
             interest: String(fd.get('interest') || '').trim() || 'Home Remodeling',
           },
           url: window.location.href.slice(0, 500),
@@ -1388,6 +1397,12 @@
         submissionId = crypto.randomUUID();
         setMascotState('happy', copy('Brief received', 'Consulta recibida'));
         if (handoffStatus) handoffStatus.textContent = copy('Thank you! We received your details.', '¡Gracias! Recibimos tu consulta.');
+        if (currentClient) {
+          await refreshClientSession();
+          window.dispatchEvent(new CustomEvent('ind-client-auth-change', {
+            detail: { client: currentClient, spanish, action: 'handoff', source: 'mascot' },
+          }));
+        }
         setTimeout(() => {
           if (handoffForm) handoffForm.hidden = true;
           if (handoffOpenBtn) handoffOpenBtn.setAttribute('aria-expanded', 'false');
@@ -1414,6 +1429,7 @@
     full_name: string;
     first_name: string;
     email: string;
+    phone?: string;
     city?: string;
     interest?: string;
     lead_status?: string;
@@ -1452,6 +1468,19 @@
 
   let currentClient: ClientProfile | null = null;
   let acctMode: 'login' | 'register' = 'login';
+
+  function prefillHandoffFromClient() {
+    if (!handoffForm || !currentClient) return;
+    const fill = (name: string, val?: string) => {
+      const inp = handoffForm.querySelector<HTMLInputElement>(`[name="${name}"]`);
+      if (inp && !inp.value.trim() && val) inp.value = val;
+    };
+    fill('name', currentClient.full_name);
+    fill('email', currentClient.email);
+    fill('phone', currentClient.phone);
+    fill('city', currentClient.city);
+    fill('interest', currentClient.interest);
+  }
 
   function renderRichInto(target: HTMLElement, text: string) {
     while (target.firstChild) target.removeChild(target.firstChild);
@@ -1628,9 +1657,11 @@
     logEl.scrollTop = logEl.scrollHeight;
   }
 
-  async function resetConversation(opts?: { skipServer?: boolean; broadcast?: boolean }) {
+  async function resetConversation(opts?: { skipServer?: boolean; broadcast?: boolean; preserveGuestId?: boolean }) {
     interruptReply();
-    try { sessionStorage.removeItem('ind_guest_chat_id'); } catch {}
+    if (!opts?.preserveGuestId) {
+      try { sessionStorage.removeItem('ind_guest_chat_id'); } catch {}
+    }
     submissionId = crypto.randomUUID();
     if (handoffForm) { handoffForm.hidden=true; handoffForm.reset(); }
     panel?.removeAttribute('data-started');
@@ -1814,7 +1845,7 @@
         }
       } else {
         currentClient = null;
-        await resetConversation({ skipServer: true, broadcast: false });
+        await resetConversation({ skipServer: true, broadcast: false, preserveGuestId: true });
       }
     } catch {
       // ignore offline/dev without D1

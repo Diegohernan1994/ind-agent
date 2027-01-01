@@ -1021,12 +1021,13 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
 
         if (loading) loading.hidden = true;
 
-        if (!client) {
+        if (!client || pendingResetToken) {
           if (authSec) authSec.hidden = false;
           if (dashSec) dashSec.hidden = true;
-          if (logoutBtn) logoutBtn.hidden = true;
+          if (logoutBtn) logoutBtn.hidden = !client;
           if (heroTitle) heroTitle.textContent = t('hero_title_guest');
           if (heroSub) heroSub.textContent = t('hero_sub_guest');
+          if (pendingResetToken) showAuthSubForm('reset');
           return;
         }
 
@@ -1162,6 +1163,7 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
         pendingResetToken = '';
         history.replaceState({}, '', window.location.pathname);
         showAuthSubForm('main');
+        renderDashboard();
       });
 
       forgotForm?.addEventListener('submit', async (ev) => {
@@ -1220,8 +1222,16 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
           }
           if (res.ok && data.ok) {
             pendingResetToken = '';
+            client = null;
+            allMsgs = [];
             history.replaceState({}, '', window.location.pathname);
-            setTimeout(() => showAuthSubForm('main'), 1400);
+            window.dispatchEvent(new CustomEvent('ind-client-auth-change', {
+              detail: { client: null, action: 'logout', source: 'portal' },
+            }));
+            setTimeout(() => {
+              showAuthSubForm('main');
+              renderDashboard();
+            }, 1400);
           }
         } catch {
           if (status) status.textContent = t('err_conn');

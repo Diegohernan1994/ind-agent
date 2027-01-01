@@ -102,7 +102,28 @@
             <input id="auth-password" name="password" type="password" required autocomplete="current-password" data-i18n-ph="ph_password" placeholder="Min. 12 characters" />
           </div>
           <button type="submit" class="btn primary full" id="auth-submit" data-i18n="auth_btn_login">Sign In</button>
+          <button type="button" class="btn ghost small full" id="auth-forgot-link" data-i18n="auth_forgot_link">Forgot password?</button>
           <output id="auth-error" class="form-error" aria-live="polite"></output>
+        </form>
+
+        <form id="auth-forgot-form" class="auth-form" hidden>
+          <div class="field">
+            <label for="auth-forgot-email" data-i18n="auth_forgot_label">Email or username</label>
+            <input id="auth-forgot-email" name="email" required autocomplete="username" placeholder="admin or email@indconstruction.com" />
+          </div>
+          <button type="submit" class="btn primary full" id="auth-forgot-submit" data-i18n="auth_forgot_submit">Send reset link</button>
+          <button type="button" class="btn ghost small full" id="auth-forgot-back" data-i18n="auth_back_login">Back to sign in</button>
+          <output id="auth-forgot-status" class="form-error" aria-live="polite"></output>
+        </form>
+
+        <form id="auth-reset-form" class="auth-form" hidden>
+          <div class="field">
+            <label for="auth-reset-password" data-i18n="auth_reset_label">New password (min. 8 characters)</label>
+            <input id="auth-reset-password" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" />
+          </div>
+          <button type="submit" class="btn primary full" id="auth-reset-submit" data-i18n="auth_reset_submit">Save new password</button>
+          <button type="button" class="btn ghost small full" id="auth-reset-back" data-i18n="auth_back_login">Back to sign in</button>
+          <output id="auth-reset-status" class="form-error" aria-live="polite"></output>
         </form>
       </div>
     </main>
@@ -400,98 +421,6 @@
               </div>
             </div>
 
-            <!-- Admin modal to create or reset login account for a sales rep -->
-            <dialog id="rep-account-modal" class="rp-dialog" aria-labelledby="rp-account-title">
-              <form id="rep-account-form" class="rp-dialog-form">
-                <div class="rp-dialog-head">
-                  <h3 id="rp-account-title" data-i18n="rp_modal_title">Sales Rep Login Access</h3>
-                  <button type="button" class="btn ghost small" id="rp-account-close">✕</button>
-                </div>
-                <p class="muted" id="rp-account-desc"></p>
-                <input type="hidden" id="rp-account-rep-id" name="rep_id" />
-                <div class="field">
-                  <label for="rp-account-username" data-i18n="label_username">Username</label>
-                  <input id="rp-account-username" name="username" required minlength="3" maxlength="80" autocomplete="off" placeholder="ethan" />
-                </div>
-                <div class="field">
-                  <label for="rp-account-password" data-i18n="rp_modal_pass">Password (min. 8 chars)</label>
-                  <input id="rp-account-password" name="password" type="password" minlength="8" autocomplete="new-password" placeholder="••••••••" />
-                  <small class="muted" id="rp-account-pass-hint"></small>
-                </div>
-                <output id="rp-account-error" class="form-error" aria-live="polite"></output>
-                <div class="rp-dialog-actions">
-                  <button type="button" class="btn ghost small" id="rp-account-cancel" data-i18n="agent_back">Cancel</button>
-                  <button type="submit" class="btn primary small" data-i18n="btn_save_rep">Save</button>
-                </div>
-              </form>
-            </dialog>
-
-            <!-- Admin modal to add a new sales representative -->
-            <dialog id="rep-create-modal" class="rp-dialog" aria-labelledby="rp-create-title">
-              <form id="rep-create-form" class="rp-dialog-form">
-                <div class="rp-dialog-head">
-                  <h3 id="rp-create-title" data-i18n="rp_create_title">Add New Sales Rep</h3>
-                  <button type="button" class="btn ghost small" id="rp-create-close">✕</button>
-                </div>
-                <p class="muted" id="rp-create-desc" data-i18n="rp_create_desc">Create a new sales rep with their own AI desk, leads, Kanban, and tasks. Only the owner can supervise and export their chats to PDF.</p>
-                <div class="field">
-                  <label for="rp-create-name" data-i18n="rp_create_name_label">Full Name</label>
-                  <input id="rp-create-name" name="name" required maxlength="120" autocomplete="off" data-i18n-ph="rp_create_name_ph" placeholder="e.g. Sofia Ramirez" />
-                </div>
-                <div class="field">
-                  <label for="rp-create-email" data-i18n="rp_create_email_label">Email</label>
-                  <input id="rp-create-email" name="email" type="email" required maxlength="254" autocomplete="off" placeholder="sofia@indconstruction.com" />
-                </div>
-                <div class="field">
-                  <label for="rp-create-phone" data-i18n="rp_create_phone_label">Phone</label>
-                  <input id="rp-create-phone" name="phone" type="tel" maxlength="40" autocomplete="off" placeholder="+1 (818) 555-0105" />
-                </div>
-                <div class="field">
-                  <label for="rp-create-shift" data-i18n="rp_create_shift_label">Shift (California Time)</label>
-                  <select id="rp-create-shift" name="shift">
-                    <option value="morning" data-i18n="rp_shift_morning">Morning (08:00–14:00 PT)</option>
-                    <option value="afternoon" data-i18n="rp_shift_afternoon">Afternoon (14:00–21:00 PT)</option>
-                  </select>
-                </div>
-                <hr class="rp-dialog-sep" />
-                <p class="muted" style="font-size:12px;margin:0" data-i18n="rp_create_auth_hint">Initial login (optional — you can also set it later):</p>
-                <div class="field">
-                  <label for="rp-create-username" data-i18n="rp_create_username_label">Username</label>
-                  <input id="rp-create-username" name="username" minlength="3" maxlength="80" autocomplete="off" placeholder="sofia" />
-                </div>
-                <div class="field">
-                  <label for="rp-create-password" data-i18n="rp_create_password_label">Password (min. 8 chars)</label>
-                  <input id="rp-create-password" name="password" type="password" minlength="8" autocomplete="new-password" placeholder="••••••••" />
-                </div>
-                <output id="rp-create-error" class="form-error" aria-live="polite"></output>
-                <div class="rp-dialog-actions">
-                  <button type="button" class="btn ghost small" id="rp-create-cancel" data-i18n="agent_back">Cancel</button>
-                  <button type="submit" class="btn primary small" data-i18n="rp_create_submit">Create Sales Rep</button>
-                </div>
-              </form>
-            </dialog>
-
-            <!-- Admin modal to deactivate / revoke access and optionally reassign leads -->
-            <dialog id="rep-deactivate-modal" class="rp-dialog" aria-labelledby="rp-deactivate-title">
-              <form id="rep-deactivate-form" class="rp-dialog-form">
-                <div class="rp-dialog-head">
-                  <h3 id="rp-deactivate-title" data-i18n="rp_deactivate_title">Revoke Sales Rep Access</h3>
-                  <button type="button" class="btn ghost small" id="rp-deactivate-close">✕</button>
-                </div>
-                <p class="muted" id="rp-deactivate-desc"></p>
-                <input type="hidden" id="rp-deactivate-rep-id" name="rep_id" />
-                <div class="field">
-                  <label for="rp-reassign-select" data-i18n="rp_reassign_label">Reassign open leads to:</label>
-                  <select id="rp-reassign-select" name="reassign_to"></select>
-                  <small class="muted" data-i18n="rp_reassign_hint">All active sessions will close immediately and they will no longer be able to log in or use their AI agent.</small>
-                </div>
-                <output id="rp-deactivate-error" class="form-error" aria-live="polite"></output>
-                <div class="rp-dialog-actions">
-                  <button type="button" class="btn ghost small" id="rp-deactivate-cancel" data-i18n="agent_back">Cancel</button>
-                  <button type="submit" class="btn danger small" data-i18n="rp_deactivate_submit">Confirm &amp; Revoke Access</button>
-                </div>
-              </form>
-            </dialog>
           </section>
 
           <!-- TAB: ALL AGENT CONVERSATIONS (LOGGED-IN VS GUESTS) -->
@@ -1020,6 +949,30 @@
             <label data-i18n="label_assigned">Assigned To</label>
             <select name="assigned_to" aria-label="Assigned to"></select>
           </div>
+          <div class="field">
+            <label data-i18n="label_name">Name</label>
+            <input name="name" maxlength="140" />
+          </div>
+          <div class="field">
+            <label data-i18n="label_email">Email</label>
+            <input name="email" type="email" maxlength="254" />
+          </div>
+          <div class="field">
+            <label data-i18n="label_phone">Phone</label>
+            <input name="phone" type="tel" maxlength="40" />
+          </div>
+          <div class="field">
+            <label data-i18n="label_company">Company</label>
+            <input name="company" maxlength="160" />
+          </div>
+          <div class="field">
+            <label data-i18n="label_city">City</label>
+            <input name="city" maxlength="120" />
+          </div>
+          <div class="field">
+            <label data-i18n="th_interest">Interest</label>
+            <input name="interest" maxlength="160" />
+          </div>
           <button type="submit" class="btn primary small full" data-i18n="btn_save">Save Changes</button>
         </form>
 
@@ -1120,6 +1073,99 @@
           <img id="support-lightbox-img" alt="Screenshot preview" />
         </div>
       </div>
+    </dialog>
+
+    <!-- Admin modal to create or reset login account for a sales rep -->
+    <dialog id="rep-account-modal" class="rp-dialog" aria-labelledby="rp-account-title">
+      <form id="rep-account-form" class="rp-dialog-form">
+        <div class="rp-dialog-head">
+          <h3 id="rp-account-title" data-i18n="rp_modal_title">Sales Rep Login Access</h3>
+          <button type="button" class="btn ghost small" id="rp-account-close">✕</button>
+        </div>
+        <p class="muted" id="rp-account-desc"></p>
+        <input type="hidden" id="rp-account-rep-id" name="rep_id" />
+        <div class="field">
+          <label for="rp-account-username" data-i18n="label_username">Username</label>
+          <input id="rp-account-username" name="username" required minlength="3" maxlength="80" autocomplete="off" placeholder="ethan" />
+        </div>
+        <div class="field">
+          <label for="rp-account-password" data-i18n="rp_modal_pass">Password (min. 8 chars)</label>
+          <input id="rp-account-password" name="password" type="password" minlength="8" autocomplete="new-password" placeholder="••••••••" />
+          <small class="muted" id="rp-account-pass-hint"></small>
+        </div>
+        <output id="rp-account-error" class="form-error" aria-live="polite"></output>
+        <div class="rp-dialog-actions">
+          <button type="button" class="btn ghost small" id="rp-account-cancel" data-i18n="agent_back">Cancel</button>
+          <button type="submit" class="btn primary small" data-i18n="btn_save_rep">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Admin modal to add a new sales representative -->
+    <dialog id="rep-create-modal" class="rp-dialog" aria-labelledby="rp-create-title">
+      <form id="rep-create-form" class="rp-dialog-form">
+        <div class="rp-dialog-head">
+          <h3 id="rp-create-title" data-i18n="rp_create_title">Add New Sales Rep</h3>
+          <button type="button" class="btn ghost small" id="rp-create-close">✕</button>
+        </div>
+        <p class="muted" id="rp-create-desc" data-i18n="rp_create_desc">Create a new sales rep with their own AI desk, leads, Kanban, and tasks. Only the owner can supervise and export their chats to PDF.</p>
+        <div class="field">
+          <label for="rp-create-name" data-i18n="rp_create_name_label">Full Name</label>
+          <input id="rp-create-name" name="name" required maxlength="120" autocomplete="off" data-i18n-ph="rp_create_name_ph" placeholder="e.g. Sofia Ramirez" />
+        </div>
+        <div class="field">
+          <label for="rp-create-email" data-i18n="rp_create_email_label">Email</label>
+          <input id="rp-create-email" name="email" type="email" required maxlength="254" autocomplete="off" placeholder="sofia@indconstruction.com" />
+        </div>
+        <div class="field">
+          <label for="rp-create-phone" data-i18n="rp_create_phone_label">Phone</label>
+          <input id="rp-create-phone" name="phone" type="tel" maxlength="40" autocomplete="off" placeholder="+1 (818) 555-0105" />
+        </div>
+        <div class="field">
+          <label for="rp-create-shift" data-i18n="rp_create_shift_label">Shift (California Time)</label>
+          <select id="rp-create-shift" name="shift">
+            <option value="morning" data-i18n="rp_shift_morning">Morning (08:00–14:00 PT)</option>
+            <option value="afternoon" data-i18n="rp_shift_afternoon">Afternoon (14:00–18:00 PT)</option>
+          </select>
+        </div>
+        <hr class="rp-dialog-sep" />
+        <p class="muted" style="font-size:12px;margin:0" data-i18n="rp_create_auth_hint">Initial login (optional — you can also set it later):</p>
+        <div class="field">
+          <label for="rp-create-username" data-i18n="rp_create_username_label">Username</label>
+          <input id="rp-create-username" name="username" minlength="3" maxlength="80" autocomplete="off" placeholder="sofia" />
+        </div>
+        <div class="field">
+          <label for="rp-create-password" data-i18n="rp_create_password_label">Password (min. 8 chars)</label>
+          <input id="rp-create-password" name="password" type="password" minlength="8" autocomplete="new-password" placeholder="••••••••" />
+        </div>
+        <output id="rp-create-error" class="form-error" aria-live="polite"></output>
+        <div class="rp-dialog-actions">
+          <button type="button" class="btn ghost small" id="rp-create-cancel" data-i18n="agent_back">Cancel</button>
+          <button type="submit" class="btn primary small" data-i18n="rp_create_submit">Create Sales Rep</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Admin modal to deactivate / revoke access and optionally reassign leads -->
+    <dialog id="rep-deactivate-modal" class="rp-dialog" aria-labelledby="rp-deactivate-title">
+      <form id="rep-deactivate-form" class="rp-dialog-form">
+        <div class="rp-dialog-head">
+          <h3 id="rp-deactivate-title" data-i18n="rp_deactivate_title">Revoke Sales Rep Access</h3>
+          <button type="button" class="btn ghost small" id="rp-deactivate-close">✕</button>
+        </div>
+        <p class="muted" id="rp-deactivate-desc"></p>
+        <input type="hidden" id="rp-deactivate-rep-id" name="rep_id" />
+        <div class="field">
+          <label for="rp-reassign-select" data-i18n="rp_reassign_label">Reassign open leads to:</label>
+          <select id="rp-reassign-select" name="reassign_to"></select>
+          <small class="muted" data-i18n="rp_reassign_hint">All active sessions will close immediately and they will no longer be able to log in or use their AI agent.</small>
+        </div>
+        <output id="rp-deactivate-error" class="form-error" aria-live="polite"></output>
+        <div class="rp-dialog-actions">
+          <button type="button" class="btn ghost small" id="rp-deactivate-cancel" data-i18n="agent_back">Cancel</button>
+          <button type="submit" class="btn danger small" data-i18n="rp_deactivate_submit">Confirm &amp; Revoke Access</button>
+        </div>
+      </form>
     </dialog>
 
     <dialog id="review-dialog" class="rp-dialog" aria-labelledby="review-title">

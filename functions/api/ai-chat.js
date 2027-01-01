@@ -194,7 +194,7 @@ export async function onRequestPost({ request, env }) {
     }
     if (phone) {
       const phoneDigits = phone.replace(/\D/g, '');
-      if (phone.length > 40 || !/^[0-9+(). -]+$/.test(phone) || phoneDigits.length < 6 || phoneDigits.length > 15) {
+      if (phone.length > 40 || !/^[0-9+(). -]+$/.test(phone) || phoneDigits.length < 7 || phoneDigits.length > 15) {
         return Response.json(
           { ok: false, error: 'Please provide a valid phone number.' },
           { status: 400, headers: { 'Cache-Control': 'no-store' } }
@@ -251,8 +251,9 @@ export async function onRequestPost({ request, env }) {
     }
 
     const customer = await getAuthenticatedClient(request,env).catch(()=>null);
-    const linkedId = customer?.lead?.id && customer.account.email.toLowerCase() === email.toLowerCase() && !body.newProject
-      ? customer.lead.id : '';
+    const sameClient = Boolean(customer?.account && customer.account.email.toLowerCase() === email.toLowerCase());
+    const linkedId = sameClient && customer.lead?.id && !body.newProject ? customer.lead.id : '';
+    const relinkAccountId = sameClient && !customer.lead?.id && !body.newProject ? customer.account.id : '';
     const formKey = /^[a-z0-9_-]{16,80}$/i.test(body.submissionId || '') ? String(body.submissionId) : '';
     const key = formKey ? (linkedId || 'guest')+'_'+formKey : '';
     const delivery = await deliverLead(request, env, {
@@ -272,7 +273,13 @@ export async function onRequestPost({ request, env }) {
       utm_content: body.utms?.utm_content,
       utm_term: body.utms?.utm_term,
       ai_summary: aiSummary,
-    }, {linkedId,key,accountId: customer?.account?.id || ''}).catch(() => ({ delivered: false }));
+    }, {
+      linkedId,
+      relinkAccountId,
+      key,
+      accountId: sameClient ? customer.account.id : '',
+      dedupeByContact: !body.newProject && !linkedId && !relinkAccountId && !sameClient,
+    }).catch(() => ({ delivered: false }));
 
     if (!delivery.delivered) {
       return Response.json(
@@ -336,8 +343,7 @@ export async function onRequestPost({ request, env }) {
     if (request.signal.aborted) return new Response(null,{status:499});
     const parsed = JSON.parse(raw);
     const rawReply = String(parsed.reply || '').trim();
-    const contactChange = /\b(actualiz\w*|corrij\w*|corrig\w*|correg\w*|cambi\w*|modific\w*|updat\w*|correct\w*|chang\w*)\b/i.test(latestUserMsg)
-      && /\b(tel[eé]fono|phone|n[uú]mero|number|horario|contacto|contact|budget|presupuesto|ciudad|city)\b/i.test(latestUserMsg);
+    const contactChange = /\b(?:actualiz\w*|corrij\w*|corrig\w*|correg\w*|cambi\w*|modific\w*|updat\w*|correct\w*|chang\w*)\s+(?:(?:mi|mis|el|la|los|las|su|nuestr[oa]s?|my|our|the|new|nuev[oa])\s+){0,3}(?:tel[eé]fono|phone(?:\s+number)?|n[uú]mero(?:\s+de\s+tel[eé]fono)?|number|correo(?:\s+electr[oó]nico)?|e-?mail|nombre|name|horario(?:\s+de\s+contacto)?|contacto|contact(?:\s+info)?|budget|presupuesto|ciudad|city)\b/i.test(latestUserMsg);
     // Only the handoff endpoint writes contact changes. Do not let generated
     // prose report success before that endpoint has actually committed them.
     const safeReply = contactChange

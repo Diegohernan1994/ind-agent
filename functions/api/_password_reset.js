@@ -149,6 +149,24 @@ export async function consumePasswordResetToken(db, { rawToken, subjectType, new
     return { ok: false, status: 400, error: 'Invalid or expired reset link.' };
   }
 
+  if (subjectType === 'staff') {
+    const staffRow = await db
+      .prepare(
+        `SELECT u.id, u.rep_id, COALESCE(r.active, 1) AS rep_active
+         FROM users u
+         LEFT JOIN sales_reps r ON r.id = u.rep_id AND r.tenant_id = u.tenant_id
+         WHERE u.id = ? AND u.tenant_id = ?
+         LIMIT 1`
+      )
+      .bind(row.subject_id, row.tenant_id)
+      .first()
+      .catch(() => null);
+    if (!staffRow || (staffRow.rep_id && Number(staffRow.rep_active) === 0)) {
+      await db.prepare(`UPDATE password_reset_tokens SET used = 1 WHERE token_hash = ?`).bind(tokenHash).run().catch(() => {});
+      return { ok: false, status: 403, error: 'This sales rep account has been deactivated.' };
+    }
+  }
+
   const newHash = await hashPassword(String(newPassword), minLen);
 
   if (subjectType === 'client') {

@@ -289,7 +289,7 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
     params.push(patch.active ? 1 : 0);
   }
   const deactivating = 'active' in patch && !patch.active;
-  const reassignTo = deactivating && 'reassign_to' in patch ? sanitizeText(patch.reassign_to || '', 120) : null;
+  const reassignTo = deactivating ? sanitizeText(patch.reassign_to || '', 120) : null;
   if (!updates.length && reassignTo === null) return existing;
   const statements = [];
   if (updates.length) {
@@ -304,16 +304,19 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
     );
   }
   if (deactivating) {
-    // Immediately revoke all active CRM / rep-desk sessions for this rep.
+    await ensureRepPanelTables(db);
+    // Immediately revoke all active CRM / rep-desk sessions and archive open agent chat for this rep.
     statements.push(
       db
         .prepare(
           'DELETE FROM sessions WHERE tenant_id = ? AND user_id IN (SELECT id FROM users WHERE tenant_id = ? AND rep_id = ?)'
         )
-        .bind(tid, tid, repId)
+        .bind(tid, tid, repId),
+      ...archiveStatements(db, tid, repId),
     );
   }
   let reassignedCount = 0;
+  let reassignedTasksCount = 0;
   if (reassignTo !== null) {
     let targetName = '';
     let targetId = '';
@@ -328,17 +331,29 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
       targetId = targetRep.id;
       targetName = targetRep.name;
     }
-    const openCountRow = await db
-      .prepare("SELECT COUNT(*) AS cnt FROM leads WHERE tenant_id = ? AND owner_rep_id = ? AND status NOT IN ('won', 'lost')")
-      .bind(tid, repId)
-      .first();
+    const [openCountRow, openTasksRow] = await Promise.all([
+      db
+        .prepare("SELECT COUNT(*) AS cnt FROM leads WHERE tenant_id = ? AND owner_rep_id = ? AND status NOT IN ('won', 'lost')")
+        .bind(tid, repId)
+        .first(),
+      db
+        .prepare("SELECT COUNT(*) AS cnt FROM tasks WHERE tenant_id = ? AND owner_rep_id = ? AND status = 'open'")
+        .bind(tid, repId)
+        .first(),
+    ]);
     reassignedCount = Number(openCountRow?.cnt || 0);
+    reassignedTasksCount = Number(openTasksRow?.cnt || 0);
     statements.push(
       db
         .prepare(
           "UPDATE leads SET owner_rep_id = ?, assigned_to = ?, updated_at = ? WHERE tenant_id = ? AND owner_rep_id = ? AND status NOT IN ('won', 'lost')"
         )
-        .bind(targetId, targetName, utcNowIso(), tid, repId)
+        .bind(targetId, targetName, utcNowIso(), tid, repId),
+      db
+        .prepare(
+          "UPDATE tasks SET owner_rep_id = ?, assignee = ? WHERE tenant_id = ? AND owner_rep_id = ? AND status = 'open'"
+        )
+        .bind(targetId, targetName, tid, repId)
     );
   }
   if (statements.length) await db.batch(statements);
@@ -346,7 +361,7 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
     // Best-effort cleanup of any pending password-reset tokens for revoked rep accounts.
     await db
       .prepare(
-        'DELETE FROM password_reset_tokens WHERE user_id IN (SELECT id FROM users WHERE tenant_id = ? AND rep_id = ?)'
+        "DELETE FROM password_reset_tokens WHERE subject_type = 'staff' AND subject_id IN (SELECT id FROM users WHERE tenant_id = ? AND rep_id = ?)"
       )
       .bind(tid, repId)
       .run()
@@ -357,6 +372,7 @@ export async function updateSalesRep(db, tenantId, repId, patch) {
   if (updated && deactivating) {
     updated.sessions_revoked = true;
     updated.reassigned_leads = reassignedCount;
+    updated.reassigned_tasks = reassignedTasksCount;
   }
   return updated;
 }
@@ -704,6 +720,8 @@ export async function createLead(db, tenantId, data, handoffId = '') {
   const owner = autoRep || (assignedToInput ? await resolveOwner(db, tid, assignedToInput, data.owner_id) : null);
   if (assignedToInput && !owner) throw new Error('Choose one active sales rep.');
   const assignedTo = owner?.name || '';
+  const smsConsent = data.sms_consent === true || data.sms_consent === 1 || data.sms_consent === '1' || data.sms_consent === 'true' || data.sms_consent === 'on' ? 1 : 0;
+  const smsConsentAt = smsConsent ? sanitizeText(data.sms_consent_at || now, 80) : '';
 
   await db
     .prepare(
@@ -712,8 +730,9 @@ export async function createLead(db, tenantId, data, handoffId = '') {
         source, status, priority, deal_value, assigned_to, city, website,
         ai_summary, ai_qualification_json, page_url, page_title,
         utm_source, utm_medium, utm_campaign, utm_content, utm_term,
-        client_ip, user_agent, submission_date_time, created_at, updated_at, owner_rep_id, handoff_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        client_ip, user_agent, submission_date_time, sms_consent, sms_consent_at,
+        created_at, updated_at, owner_rep_id, handoff_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       id,
@@ -743,6 +762,8 @@ export async function createLead(db, tenantId, data, handoffId = '') {
       sanitizeText(data.client_ip || '', 64),
       sanitizeText(data.user_agent || '', 300),
       sanitizeText(data.submission_date_time || now, 80),
+      smsConsent,
+      smsConsentAt,
       now,
       now,
       owner?.id || '',
@@ -972,6 +993,33 @@ export async function updateLead(db, tenantId, leadId, patch, repId = '', actor 
   return getLead(db, tid, leadId, repId);
 }
 
+export async function syncClientAccountFromLead(db, tenantId, leadId, patch) {
+  const tid = requireTenant(tenantId);
+  if (!db || !leadId || !patch || typeof patch !== 'object') return;
+  const acctUpdates = [];
+  const acctParams = [];
+  if ('name' in patch && sanitizeText(patch.name, 140)) {
+    acctUpdates.push('full_name = ?');
+    acctParams.push(sanitizeText(patch.name, 120));
+  }
+  if ('phone' in patch) {
+    acctUpdates.push('phone = ?');
+    acctParams.push(sanitizeText(patch.phone, 40));
+  }
+  if ('city' in patch) {
+    acctUpdates.push('city = ?');
+    acctParams.push(sanitizeText(patch.city, 80));
+  }
+  if (!acctUpdates.length) return;
+  acctUpdates.push('updated_at = ?');
+  acctParams.push(utcNowIso(), tid, leadId);
+  await db
+    .prepare(`UPDATE client_accounts SET ${acctUpdates.join(', ')} WHERE tenant_id = ? AND lead_id = ?`)
+    .bind(...acctParams)
+    .run()
+    .catch(() => {});
+}
+
 export async function deleteLead(db, tenantId, leadId) {
   const tid = requireTenant(tenantId);
   await ensureRepPanelTables(db);
@@ -986,6 +1034,11 @@ export async function deleteLead(db, tenantId, leadId) {
     await db
       .prepare("DELETE FROM ai_memories WHERE tenant_id = ? AND scope_type = 'client' AND scope_id = ?")
       .bind(tid, leadId)
+      .run()
+      .catch(() => {});
+    await db
+      .prepare("UPDATE client_accounts SET lead_id = '', updated_at = ? WHERE tenant_id = ? AND lead_id = ?")
+      .bind(utcNowIso(), tid, leadId)
       .run()
       .catch(() => {});
   }
