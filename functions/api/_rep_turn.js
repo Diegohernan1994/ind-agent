@@ -1,5 +1,5 @@
 import { askRepIndieAgent } from './_crm_copilot.js';
-import { addRepPanelMessage, listRepPanelMessages } from './_crm_db.js';
+import { addRepPanelMessage, listRepPanelMessages, ensureAuditLogTable } from './_crm_db.js';
 import { generateToken, sanitizeText } from './_crm_security.js';
 
 // Only the server-issued message ID is accepted for confirmation. Never take
@@ -43,7 +43,7 @@ export async function startRepTurn(db, env, tid, rep, question, lang, author, ac
   };
 }
 
-export async function decideRepTurn(db, tid, rep, id, actorId, author, decision) {
+export async function decideRepTurn(db, tid, rep, id, actorId, author, decision, actorRole = 'rep') {
   if (!['confirm', 'cancel'].includes(decision)) return null;
   const read = () =>
     db
@@ -71,11 +71,16 @@ export async function decideRepTurn(db, tid, rep, id, actorId, author, decision)
     }
   const now = new Date().toISOString();
   const statements = [];
+  if (confirm) await ensureAuditLogTable(db);
   // All statements share the same predicate in one D1 transaction. Changing
   // details last consumes the proposal exactly once, even on concurrent retries.
   if (confirm)
     for (const a of p.actions) {
+      let targetId = a.lead_id;
+      let action, summary, targetType = 'lead';
       if (a.type === 'update_lead_stage') {
+        action = 'lead.update';
+        summary = `${a.lead_name}: ${a.status ? 'stage → '+a.status : ''}${a.priority ? ' priority → '+a.priority : ''}`;
         statements.push(
           db
             .prepare(
@@ -98,6 +103,8 @@ export async function decideRepTurn(db, tid, rep, id, actorId, author, decision)
             ),
         );
       } else if (a.type === 'add_lead_note') {
+        action = 'lead.note';
+        summary = `${a.lead_name}: ${a.body}`;
         statements.push(
           db
             .prepare(
@@ -112,15 +119,26 @@ export async function decideRepTurn(db, tid, rep, id, actorId, author, decision)
             .bind(now, a.lead_id, tid, ...args),
         );
       } else if (a.type === 'create_task') {
+        targetId = generateToken(10);
+        targetType = 'task';
+        action = 'task.create';
+        summary = `${a.lead_name || rep.name}: ${a.title} (${a.due_date || 'unscheduled'})`;
         statements.push(
           db
             .prepare(
               `INSERT INTO tasks(id,tenant_id,lead_id,title,due_date,status,assignee,owner_rep_id,created_at)
         SELECT ?,?,?,?,?,'open',name,id,? FROM sales_reps WHERE tenant_id=? AND id=? AND ${guard}`,
             )
-            .bind(generateToken(10), tid, a.lead_id, a.title, a.due_date, now, tid, rep.id, ...args),
+            .bind(targetId, tid, a.lead_id, a.title, a.due_date, now, tid, rep.id, ...args),
         );
       } else return null;
+      // The same guard and transaction protect both the action and its audit
+      // entry. Repeated confirmation and cancellation cannot duplicate entries.
+      statements.push(db.prepare(`INSERT INTO crm_audit_logs
+        (id,tenant_id,actor_role,actor_name,actor_id,action,target_type,target_id,summary,created_at)
+        SELECT ?,?,?,?,?,?,?,?,?,? WHERE ${guard}`)
+        .bind(generateToken(10),tid,actorRole === 'owner' ? 'owner' : 'rep',sanitizeText(author,120),actorId,
+          action,targetType,targetId,sanitizeText(`[Indie proposal ${id}] ${summary}`,500),now,...args));
     }
   p.state = confirm ? 'confirmed' : 'cancelled';
   p.reviewedBy = author;

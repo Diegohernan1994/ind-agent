@@ -1,4 +1,5 @@
-import { createLead, ensureDefaultTenant, notifyLeadAssigned, recordAiTokens, reserveAiQuota } from './_crm_db.js';
+import { createLead, ensureDefaultTenant, notifyLeadAssigned, recordAiTokens, reserveAiQuota, ensureAuditLogTable } from './_crm_db.js';
+import { sanitizeText } from './_crm_security.js';
 
 const buckets = new Map();
 
@@ -170,81 +171,48 @@ export async function deliverLead(request, env, lead, handoff = {}) {
       if (linkedId) {
         const noteId = key ? 'consult_'+key : crypto.randomUUID();
         const now = new Date().toISOString();
-        const note = ['Consulta de Indie',payload.name,payload.phone,payload.email,payload.ai_summary || payload.message].filter(Boolean).join(' · ');
-        const [written] = await env.DB.batch([
-          env.DB.prepare(`INSERT OR IGNORE INTO lead_notes(id,lead_id,author,body,created_at)
-            SELECT ?,id,'Indie',?,? FROM leads WHERE tenant_id=? AND id=?`)
-            .bind(noteId,note.slice(0,2000),now,'ind-main',linkedId),
-          env.DB.prepare('UPDATE leads SET updated_at=? WHERE tenant_id=? AND id=? AND changes()>0')
-            .bind(now,'ind-main',linkedId),
+        const phone = sanitizeText(payload.phone,40);
+        const city = sanitizeText(payload.city,100);
+        const interest = sanitizeText(payload.interest,160);
+        const summary = sanitizeText(payload.ai_summary,1500);
+        const message = sanitizeText(payload.message,4000);
+        const accountId = handoff.accountId || '';
+        // The note is inserted last. All preceding writes share this guard in
+        // one D1 transaction, so a retried submission cannot revert newer data.
+        const guard = `NOT EXISTS(SELECT 1 FROM lead_notes WHERE id=?)
+          AND EXISTS(SELECT 1 FROM leads WHERE tenant_id=? AND id=?)`;
+        const check = [noteId,'ind-main',linkedId];
+        await ensureAuditLogTable(env.DB);
+        const results = await env.DB.batch([
+          // Capture the previous value before updating the actual contact.
+          env.DB.prepare(`INSERT INTO crm_audit_logs
+            (id,tenant_id,actor_role,actor_name,actor_id,action,target_type,target_id,summary,created_at)
+            SELECT ?,'ind-main','system','Indie consultation',?,'lead.update','lead',id,
+              name||' [id='||id||'] Consultation received; phone: '||COALESCE(phone,'')||' → '||
+              CASE WHEN ?<>'' THEN ? ELSE COALESCE(phone,'') END,?
+            FROM leads WHERE tenant_id=? AND id=? AND ${guard}`)
+            .bind(crypto.randomUUID(),accountId,phone,phone,now,'ind-main',linkedId,...check),
+          env.DB.prepare(`UPDATE leads SET
+            phone=CASE WHEN ?<>'' THEN ? ELSE phone END,
+            city=CASE WHEN ?<>'' THEN ? ELSE city END,
+            interest=CASE WHEN ?<>'' AND lower(?)<>'home remodeling' THEN ? ELSE interest END,
+            ai_summary=CASE WHEN ?<>'' THEN ? ELSE ai_summary END,
+            message=CASE WHEN COALESCE(message,'') IN ('','Created client account in Indie AI Advisor.') THEN ? ELSE message END,
+            updated_at=? WHERE tenant_id=? AND id=? AND ${guard}`)
+            .bind(phone,phone,city,city,interest,interest,interest,summary,summary,message,now,'ind-main',linkedId,...check),
+          env.DB.prepare(`UPDATE client_accounts SET
+            phone=CASE WHEN ?<>'' THEN ? ELSE phone END,
+            city=CASE WHEN ?<>'' THEN ? ELSE city END,updated_at=?
+            WHERE tenant_id=? AND lead_id=? AND id=? AND ${guard}`)
+            .bind(phone,phone,city,city,now,'ind-main',linkedId,accountId,...check),
+          env.DB.prepare(`INSERT INTO lead_notes(id,lead_id,author,body,created_at)
+            SELECT ?,id,'Indie',?,? FROM leads WHERE tenant_id=? AND id=? AND ${guard}`)
+            .bind(noteId,['Consulta de Indie',payload.name,phone,payload.email,summary || message].filter(Boolean).join(' · ').slice(0,2000),
+              now,'ind-main',linkedId,...check),
         ]);
-        if (!written.meta?.changes) {
+        if (!results.at(-1).meta?.changes) {
           const repeat = await env.DB.prepare('SELECT id FROM lead_notes WHERE id=? AND lead_id=?').bind(noteId,linkedId).first();
           return {delivered:!!repeat,mode:'existing'};
-        }
-        const existingLead = await env.DB.prepare('SELECT * FROM leads WHERE tenant_id=? AND id=?').bind('ind-main',linkedId).first();
-        if (existingLead) {
-          const enrichCols = [];
-          const enrichParams = [];
-          const cleanPhone = String(payload.phone || '').trim().slice(0, 40);
-          const cleanCity = String(payload.city || '').trim().slice(0, 100);
-          const cleanInterest = String(payload.interest || '').trim().slice(0, 120);
-          const cleanSummary = String(payload.ai_summary || '').trim().slice(0, 1500);
-          const cleanMsg = String(payload.message || '').trim().slice(0, 2000);
-          if (cleanPhone && !String(existingLead.phone || '').trim()) {
-            enrichCols.push('phone = ?');
-            enrichParams.push(cleanPhone);
-          }
-          if (cleanCity && !String(existingLead.city || '').trim()) {
-            enrichCols.push('city = ?');
-            enrichParams.push(cleanCity);
-          }
-          if (
-            cleanInterest &&
-            cleanInterest.toLowerCase() !== 'home remodeling' &&
-            (!String(existingLead.interest || '').trim() || String(existingLead.interest || '').trim().toLowerCase() === 'home remodeling')
-          ) {
-            enrichCols.push('interest = ?');
-            enrichParams.push(cleanInterest);
-          }
-          if (cleanSummary) {
-            enrichCols.push('ai_summary = ?');
-            enrichParams.push(cleanSummary);
-          }
-          if (
-            cleanMsg &&
-            (!String(existingLead.message || '').trim() || String(existingLead.message || '').trim() === 'Created client account in Indie AI Advisor.')
-          ) {
-            enrichCols.push('message = ?');
-            enrichParams.push(cleanMsg);
-          }
-          if (cleanPhone && String(existingLead.priority || '').toLowerCase() === 'warm') {
-            enrichCols.push('priority = ?');
-            enrichParams.push('hot');
-          }
-          if (enrichCols.length > 0) {
-            enrichCols.push('updated_at = ?');
-            enrichParams.push(now);
-            await env.DB
-              .prepare(`UPDATE leads SET ${enrichCols.join(', ')} WHERE tenant_id = ? AND id = ?`)
-              .bind(...enrichParams, 'ind-main', linkedId)
-              .run()
-              .catch(() => {});
-          }
-          // Also backfill empty phone/city on the linked client_accounts row so /mi-cuenta/ stays in sync
-          if (cleanPhone || cleanCity) {
-            await env.DB
-              .prepare(
-                `UPDATE client_accounts
-                 SET phone = CASE WHEN COALESCE(phone, '') = '' AND ? <> '' THEN ? ELSE phone END,
-                     city = CASE WHEN COALESCE(city, '') = '' AND ? <> '' THEN ? ELSE city END,
-                     updated_at = ?
-                 WHERE tenant_id = ? AND lead_id = ?`
-              )
-              .bind(cleanPhone, cleanPhone, cleanCity, cleanCity, now, 'ind-main', linkedId)
-              .run()
-              .catch(() => {});
-          }
         }
         createdLead = await env.DB.prepare('SELECT * FROM leads WHERE tenant_id=? AND id=?').bind('ind-main',linkedId).first();
       } else {

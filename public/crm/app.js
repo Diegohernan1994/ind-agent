@@ -3303,7 +3303,8 @@
     }
     for (const row of data.logs) {
       const tr = el('tr');
-      const roleTag = row.actor_role === 'rep' ? say('Vendedor', 'Rep') : say('Dueño', 'Owner');
+      const roleTag = row.actor_role === 'system' ? say('Sistema', 'System')
+        : row.actor_role === 'rep' ? say('Vendedor', 'Rep') : say('Dueño', 'Owner');
       const actorTd = el('td');
       actorTd.append(
         el('span', { class: `badge ${row.actor_role === 'rep' ? 'off-shift' : 'on-shift'}` }, roleTag),

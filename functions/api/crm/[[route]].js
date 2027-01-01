@@ -671,7 +671,8 @@ export async function onRequest(context) {
     if (scope !== segments[1]) return jsonResponse(request,403,{ok:false,error:'Restricted desk.'});
     const rep=await getSalesRepById(db,tid,segments[1]);
     const parsed=await readJson(request);
-    const result=rep?.active && await decideRepTurn(db,tid,rep,segments[3],session.user_id,session.username,parsed.data?.decision);
+    const result=rep?.active && await decideRepTurn(db,tid,rep,segments[3],session.user_id,session.username,parsed.data?.decision,
+      isAdmin ? 'owner' : 'rep');
     return result ? jsonResponse(request,200,result) : jsonResponse(request,409,{ok:false,error:'Proposal unavailable. Refresh the desk.'});
   }
 

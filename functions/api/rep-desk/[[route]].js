@@ -123,7 +123,8 @@ export async function onRequest(context) {
   const actorId = activeSession?.user_id || rep.id;
   if (method === 'POST' && action === 'proposals' && subId) {
     const parsed=await readJson(request);
-    const result=await decideRepTurn(db,TENANT_ID,rep,subId,actorId,actorName,parsed.data?.decision);
+    const result=await decideRepTurn(db,TENANT_ID,rep,subId,actorId,actorName,parsed.data?.decision,
+      activeSession && activeSession.role !== 'agent' ? 'owner' : 'rep');
     return result ? jsonResponse(request,200,result) :
       jsonResponse(request,409,{ok:false,error:'Proposal unavailable. Refresh the desk.'});
   }

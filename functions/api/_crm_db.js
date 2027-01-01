@@ -1898,9 +1898,9 @@ export async function getRepActivitySnapshot(db, tenantId, repId, page = 1) {
   };
 }
 
-let auditTableReady = false;
+const auditTableReady = new WeakSet();
 export async function ensureAuditLogTable(db) {
-  if (auditTableReady || !db) return;
+  if (!db || auditTableReady.has(db)) return;
   await db.batch([
     db.prepare(
       `CREATE TABLE IF NOT EXISTS crm_audit_logs (
@@ -1919,8 +1919,8 @@ export async function ensureAuditLogTable(db) {
     db.prepare(
       'CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant_time ON crm_audit_logs (tenant_id, created_at DESC)'
     ),
-  ]).catch(() => {});
-  auditTableReady = true;
+  ]);
+  auditTableReady.add(db);
 }
 
 export async function logAuditEvent(db, tenantId, entry) {

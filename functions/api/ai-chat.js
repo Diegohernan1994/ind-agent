@@ -68,10 +68,12 @@ function getCaliforniaBusinessStatus(now = new Date()) {
   };
 }
 
-function stripCallSmsWhenClosed(text) {
+export function stripCallSmsWhenClosed(text, lang) {
   return String(text || '')
     .replace(/\[([^\]]+)\]\((?:tel|sms):[^)\s]+\)/gi, '$1')
-    .replace(/(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g, '[available during business hours]');
+    .replace(/(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g, number =>
+      /^(?:1)?8886411555$/.test(number.replace(/\D/g,''))
+        ? (lang === 'es' ? 'nuestro equipo' : 'our team') : number);
 }
 
 function buildSystemPrompt({ biz, uiLang, clientProfile, clientMemories = [], isFirstTurn }) {
@@ -110,6 +112,7 @@ HOW YOU COMMUNICATE:
 - Reply in the same language the visitor is using. In Spanish, always use warm, natural US/neutral Spanish with "tú" (never "vos"). If the visitor sends a single ambiguous word like a city name ("Burbank", "OK"), default to ${uiLang === 'es' ? 'Spanish' : 'English'}.
 
 KNOWLEDGE & HONESTY:
+- This chat saves conversation messages and may remember preferences, but it cannot edit CRM contact fields, budget, stage, tasks or appointments. NEVER claim those changes were saved or executed. For changes to the inquiry, ask the client to submit the consultation form and leave "another project" unchecked for the same project.
 - Base all facts about IND Construction exclusively on the official website information in <SITE_KNOWLEDGE> below.
 - Never invent prices, per-square-foot costs, loan APRs, timelines, warranties, or service-area claims that aren't in <SITE_KNOWLEDGE>. When someone asks for exact pricing or a detail that depends on seeing the property, explain warmly that every home is unique and our advisor covers those exact details during the consultation.
 - Stay focused on IND Construction, home remodeling, construction, design, permits, financing, and helping the homeowner. If someone asks something unrelated (like math, recipes, coding, or trivia), gently and naturally redirect the conversation back to how you can help with their home—in your own warm words.
@@ -202,7 +205,8 @@ export async function onRequestPost({ request, env }) {
       .map((m) => `${m.role === 'user' ? 'Homeowner' : 'Indie'}: ${m.content}`)
       .join('\n');
 
-    let aiSummary = transcript.slice(0, 1200);
+    // Keep the latest corrections when the summarizer is unavailable.
+    let aiSummary = transcript.slice(-1500);
     let extractedCity = String(body.lead.city || '').trim().slice(0, 100);
     let extractedInterest = interest;
     if (apiKey && sanitizedHistory.length > 0) {
@@ -267,7 +271,7 @@ export async function onRequestPost({ request, env }) {
       utm_content: body.utms?.utm_content,
       utm_term: body.utms?.utm_term,
       ai_summary: aiSummary,
-    }, {linkedId,key}).catch(() => ({ delivered: false }));
+    }, {linkedId,key,accountId: customer?.account?.id || ''}).catch(() => ({ delivered: false }));
 
     if (!delivery.delivered) {
       return Response.json(
@@ -331,7 +335,16 @@ export async function onRequestPost({ request, env }) {
     if (request.signal.aborted) return new Response(null,{status:499});
     const parsed = JSON.parse(raw);
     const rawReply = String(parsed.reply || '').trim();
-    let finalReply = biz.isOpen ? rawReply : stripCallSmsWhenClosed(rawReply);
+    const contactChange = /\b(actualiz\w*|corrig\w*|correg\w*|cambi\w*|modific\w*|updat\w*|correct\w*|chang\w*)\b/i.test(latestUserMsg)
+      && /\b(tel[eé]fono|phone|n[uú]mero|number|horario|contacto|contact|budget|presupuesto|ciudad|city)\b/i.test(latestUserMsg);
+    // Only the handoff endpoint writes contact changes. Do not let generated
+    // prose report success before that endpoint has actually committed them.
+    const safeReply = contactChange
+      ? (uiLang === 'es'
+        ? 'Para guardar estos cambios en tu consulta, completa y envía el formulario «Solicitar consulta». Si es el mismo proyecto, deja desmarcado «Es otro proyecto».'
+        : 'To save these changes to your inquiry, complete and submit the consultation form. For the same project, leave “another project” unchecked.')
+      : rawReply;
+    let finalReply = biz.isOpen ? safeReply : stripCallSmsWhenClosed(safeReply,uiLang);
 
     // Ensure first reply for signed-out visitors ALWAYS asks if they already have an account or want to create one
     if (isFirstTurn && !clientSession?.profile && !/\b(tienes\s+(?:ya\s+)?(?:una\s+)?cuenta|already\s+have\s+an?\s+account|crear\s+una\s+cuenta|create\s+an?\s+account)\b/i.test(finalReply)) {
@@ -383,7 +396,7 @@ export async function onRequestPost({ request, env }) {
         mode: 'gpt',
         afterHours: !biz.isOpen,
         reply: finalReply,
-        showHandoff: Boolean(parsed.showHandoff),
+        showHandoff: contactChange || Boolean(parsed.showHandoff),
         openAuth,
         suggestedPrompts: [],
       },

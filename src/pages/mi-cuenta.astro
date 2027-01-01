@@ -161,7 +161,7 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
             <article class="kpi-card">
               <span class="kpi-label" data-i18n="kpi_advisor">Asesor asignado</span>
               <strong id="kpi-advisor-val">—</strong>
-              <small data-i18n="kpi_hours">Lun–Vie · 8:00 AM – 6:00 PM PT</small>
+              <small data-i18n="kpi_hours">Atención de IND · Lun–Vie · 8:00 AM – 6:00 PM PT</small>
             </article>
             <article class="kpi-card">
               <span class="kpi-label" data-i18n="kpi_project">Proyecto / Ciudad</span>
@@ -749,7 +749,7 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
           btn_register: 'Crear Cuenta',
           kpi_status: 'Estado del proyecto',
           kpi_advisor: 'Asesor asignado',
-          kpi_hours: 'Lun–Vie · 8:00 AM – 6:00 PM PT',
+          kpi_hours: 'Atención de IND · Lun–Vie · 8:00 AM – 6:00 PM PT',
           kpi_project: 'Proyecto / Ciudad',
           kpi_msgs: 'Mensajes guardados',
           hist_active: 'Conversación actual',
@@ -801,7 +801,7 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
           btn_register: 'Create Account',
           kpi_status: 'Project status',
           kpi_advisor: 'Assigned advisor',
-          kpi_hours: 'Mon–Fri · 8:00 AM – 6:00 PM PT',
+          kpi_hours: 'IND office hours · Mon–Fri · 8:00 AM – 6:00 PM PT',
           kpi_project: 'Project / City',
           kpi_msgs: 'Saved messages',
           hist_active: 'Current chat',
@@ -856,6 +856,8 @@ import AnalyticsBeacon from '../components/AnalyticsBeacon.astro';
         const d = new Date(iso);
         if (Number.isNaN(d.getTime())) return '';
         return new Intl.DateTimeFormat(lang === 'es' ? 'es-US' : 'en-US', {
+          timeZone: 'America/Los_Angeles',
+          timeZoneName: 'short',
           month: 'short',
           day: 'numeric',
           hour: 'numeric',
