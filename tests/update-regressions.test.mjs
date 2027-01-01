@@ -143,7 +143,7 @@ test('Una escritura fallida revierte teléfono, nota, cuenta y auditoría juntos
 test('El chat ES/EN solicita enviar las correcciones y nunca confirma un cambio inexistente', async t => {
   const client = await account('bruno-publico');
   model(t,()=>({ reply:'He actualizado tu teléfono a (818) 555-0193.',showHandoff:false,learnedFacts:[] }));
-  for(const [lang,content] of [['es','Actualizo mi teléfono a (818) 555-0193.'],['en','Please correct my phone to (818) 555-0193.']]) {
+  for(const [lang,content] of [['es','Actualizo mi teléfono a (818) 555-0193.'],['es','Corrijo mi teléfono a (818) 555-0198.'],['en','Please correct my phone to (818) 555-0193.']]) {
     const response = await api('ai-chat',{lang,messages:[{role:'user',content}]},client,{OPENAI_API_KEY:'mock'});
     assert.equal(response.showHandoff,true);
     assert.match(response.reply,/formulario|form/);

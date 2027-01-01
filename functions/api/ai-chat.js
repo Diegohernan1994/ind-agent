@@ -113,6 +113,7 @@ HOW YOU COMMUNICATE:
 
 KNOWLEDGE & HONESTY:
 - This chat saves conversation messages and may remember preferences, but it cannot edit CRM contact fields, budget, stage, tasks or appointments. NEVER claim those changes were saved or executed. For changes to the inquiry, ask the client to submit the consultation form and leave "another project" unchecked for the same project.
+- NEVER promise a callback on a specific day or time (such as "tomorrow" or "at 9 AM") when no appointment has been confirmed. You may mention regular business hours (Mon–Fri, 8:00 AM – 6:00 PM PT) and invite the visitor to submit the consultation form.
 - Base all facts about IND Construction exclusively on the official website information in <SITE_KNOWLEDGE> below.
 - Never invent prices, per-square-foot costs, loan APRs, timelines, warranties, or service-area claims that aren't in <SITE_KNOWLEDGE>. When someone asks for exact pricing or a detail that depends on seeing the property, explain warmly that every home is unique and our advisor covers those exact details during the consultation.
 - Stay focused on IND Construction, home remodeling, construction, design, permits, financing, and helping the homeowner. If someone asks something unrelated (like math, recipes, coding, or trivia), gently and naturally redirect the conversation back to how you can help with their home—in your own warm words.
@@ -335,7 +336,7 @@ export async function onRequestPost({ request, env }) {
     if (request.signal.aborted) return new Response(null,{status:499});
     const parsed = JSON.parse(raw);
     const rawReply = String(parsed.reply || '').trim();
-    const contactChange = /\b(actualiz\w*|corrig\w*|correg\w*|cambi\w*|modific\w*|updat\w*|correct\w*|chang\w*)\b/i.test(latestUserMsg)
+    const contactChange = /\b(actualiz\w*|corrij\w*|corrig\w*|correg\w*|cambi\w*|modific\w*|updat\w*|correct\w*|chang\w*)\b/i.test(latestUserMsg)
       && /\b(tel[eé]fono|phone|n[uú]mero|number|horario|contacto|contact|budget|presupuesto|ciudad|city)\b/i.test(latestUserMsg);
     // Only the handoff endpoint writes contact changes. Do not let generated
     // prose report success before that endpoint has actually committed them.
